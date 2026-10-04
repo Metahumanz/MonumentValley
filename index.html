@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+  <title>纪念碑谷 · Monument Valley (Three.js)</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Load Three.js and TWEEN from local libs -->
+  <script src="libs/three.min.js"></script>
+  <script src="libs/tween.umd.js"></script>
+</head>
+<body>
+  <!-- Dynamic Sky Gradient Background -->
+  <div id="bg-gradient"></div>
+
+  <!-- Three.js Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Game UI Overlay -->
+  <div id="ui-overlay">
+    <!-- Header: Level Info & Action Buttons -->
+    <header class="game-header">
+      <div class="level-meta">
+        <h1 id="level-title">第一章 · 起步之谷</h1>
+        <h2 id="level-subtitle">The Valley of Beginnings</h2>
+        <p id="level-hint">轻触石阶，唤醒沉睡的几何遗迹。</p>
+      </div>
+
+      <div class="header-actions">
+        <button id="btn-menu" class="icon-btn" title="关卡选择">
+          <span>☰</span>
+        </button>
+        <button id="btn-restart" class="icon-btn" title="重新开始">
+          <span>↺</span>
+        </button>
+        <button id="btn-mute" class="icon-btn" title="音乐开关">
+          <span>🎵</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Bottom Controls: Interactive Mechanism Rotator Helpers -->
+    <footer class="game-footer">
+      <div class="mechanism-controls">
+        <button id="btn-rotate-ccw" class="mech-btn" title="逆时针旋转机关">
+          <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none">
+            <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+            <path d="M3 3v5h5"/>
+          </svg>
+          <span>逆旋</span>
+        </button>
+        <div class="touch-hint">点击砖块行走 · 旋转枢轴拼接路径</div>
+        <button id="btn-rotate-cw" class="mech-btn" title="顺时针旋转机关">
+          <span>顺旋</span>
+          <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none">
+            <path d="M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
+            <path d="M21 3v5h-5"/>
+          </svg>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Level Selection Modal -->
+  <div id="level-modal" class="modal-backdrop">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>章节目录 · Chapters</h3>
+        <button id="btn-close-modal" class="close-btn">✕</button>
+      </div>
+      <div id="level-grid" class="level-grid">
+        <!-- 10 Level Cards generated via JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Level Victory Celebration Modal -->
+  <div id="victory-modal" class="modal-backdrop">
+    <div class="modal-content victory-content">
+      <div class="sacred-geometry-icon">
+        <div class="cube-inner"></div>
+        <div class="star-halo"></div>
+      </div>
+      <h3>几何共鸣 · 章节通关</h3>
+      <p>艾达归还了神圣几何碎片，通往下一个维度的门户已然开启。</p>
+      <button id="btn-next-level" class="primary-btn">启程下一章</button>
+    </div>
+  </div>
+
+  <!-- Main ES Module Script -->
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
