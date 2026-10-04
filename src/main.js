@@ -2,6 +2,7 @@
 import { Game } from './game.js';
 import { sound } from './audio.js';
 import { levels } from './levels/registry.js';
+import { initHeartbeat } from './heartbeat.js';
 
 let game = null;
 
@@ -9,6 +10,7 @@ window.addEventListener('DOMContentLoaded', () => {
   game = new Game();
   window.gameInstance = game;
 
+  initHeartbeat();
   initUI();
 });
 
