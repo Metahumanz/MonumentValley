@@ -68,7 +68,10 @@ function initUI() {
     btnMute.classList.toggle('muted', isMuted);
   });
 
-  // Quick Rotate buttons (rotate the active level's rotator if available)
+  // Setup macOS Safari audio unlock
+  sound.setupUnlockListeners();
+
+  // Quick Rotate mechanism (rotate active level's rotator if available)
   const triggerLevelRotator = (dir) => {
     if (game.interactables && game.interactables.length > 0) {
       for (const item of game.interactables) {
@@ -86,8 +89,112 @@ function initUI() {
     }
   };
 
+  // Helper: Trigger active slider / elevator
+  const triggerLevelSlider = (dir) => {
+    if (game.interactables && game.interactables.length > 0) {
+      for (const item of game.interactables) {
+        if (item.step) {
+          item.step(dir);
+          break;
+        } else if (item.toggleTrack) {
+          item.toggleTrack();
+          break;
+        }
+      }
+    }
+  };
+
   btnRotateCW.addEventListener('click', () => triggerLevelRotator(1));
   btnRotateCCW.addEventListener('click', () => triggerLevelRotator(-1));
+
+  // Mac Magic Trackpad 2-Finger Horizontal Swipe Gesture
+  let trackpadDeltaX = 0;
+  let trackpadCooldown = false;
+  window.addEventListener('wheel', (e) => {
+    // Prevent Mac Safari pinch zoom distortion
+    if (e.ctrlKey) {
+      e.preventDefault();
+      return;
+    }
+
+    if (trackpadCooldown) return;
+    trackpadDeltaX += e.deltaX;
+
+    if (Math.abs(trackpadDeltaX) > 50) {
+      const dir = trackpadDeltaX > 0 ? 1 : -1;
+      triggerLevelRotator(dir);
+      trackpadDeltaX = 0;
+      trackpadCooldown = true;
+      setTimeout(() => { trackpadCooldown = false; }, 360);
+    }
+  }, { passive: false });
+
+  // macOS Full Keyboard Navigation Shortcuts
+  window.addEventListener('keydown', (e) => {
+    // Esc key: toggle/close modal
+    if (e.key === 'Escape') {
+      if (levelSelectModal.classList.contains('active')) {
+        levelSelectModal.classList.remove('active');
+      } else if (victoryModal.classList.contains('active')) {
+        victoryModal.classList.remove('active');
+        game.nextLevel();
+      } else {
+        levelSelectModal.classList.add('active');
+      }
+      return;
+    }
+
+    // Preserve system shortcuts (Cmd+R, Cmd+W, Cmd+Q)
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+    switch (e.key) {
+      case 'ArrowLeft':
+      case 'a':
+      case 'A':
+        triggerLevelRotator(-1);
+        break;
+      case 'ArrowRight':
+      case 'd':
+      case 'D':
+        triggerLevelRotator(1);
+        break;
+      case 'ArrowUp':
+      case 'w':
+      case 'W':
+        triggerLevelSlider(1);
+        break;
+      case 'ArrowDown':
+      case 's':
+      case 'S':
+        triggerLevelSlider(-1);
+        break;
+      case 'm':
+      case 'M':
+        btnMute.click();
+        break;
+      case 'r':
+      case 'R':
+        game.restartLevel();
+        break;
+      case ' ':
+      case 'Enter':
+        if (victoryModal.classList.contains('active')) {
+          victoryModal.classList.remove('active');
+          game.nextLevel();
+        } else {
+          triggerLevelRotator(1);
+        }
+        break;
+      default:
+        // Number keys 1-9 and 0 for quick level jump
+        if (e.key >= '1' && e.key <= '9') {
+          game.loadLevel(parseInt(e.key, 10));
+        } else if (e.key === '0') {
+          game.loadLevel(10);
+        }
+        break;
+    }
+  });
 
   // Victory Dialog Handlers
   window.addEventListener('levelComplete', (e) => {

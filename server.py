@@ -162,10 +162,17 @@ def main():
     monitor_thread = threading.Thread(target=monitor_heartbeat, args=(server,), daemon=True)
     monitor_thread.start()
 
-    # 自动打开默认浏览器
+    # 自动打开默认浏览器（macOS 原生调用 open 命令）
     if not args.no_browser:
         def open_browser():
-            time.sleep(0.4)
+            time.sleep(0.3)
+            if sys.platform == 'darwin':
+                import subprocess
+                try:
+                    subprocess.Popen(['open', server_url])
+                    return
+                except Exception:
+                    pass
             webbrowser.open(server_url)
         threading.Thread(target=open_browser, daemon=True).start()
 

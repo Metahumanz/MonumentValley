@@ -1,17 +1,24 @@
-/* Monument Valley Aesthetic Stylesheet */
+/* Monument Valley Aesthetic Stylesheet - macOS Optimized */
 * {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 body, html {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   overflow: hidden;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  overscroll-behavior: none;
+  -webkit-overscroll-behavior: none;
+  touch-action: manipulation;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   color: #3e2723;
   background-color: #ffe0b2;
 }
@@ -38,7 +45,7 @@ body, html {
   z-index: 2;
 }
 
-/* UI Overlay */
+/* UI Overlay with macOS Safe Area Insets */
 #ui-overlay {
   position: absolute;
   top: 0;
@@ -50,7 +57,7 @@ body, html {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 24px;
+  padding: max(20px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
 }
 
 /* Header */
@@ -133,8 +140,10 @@ body, html {
 /* Footer & Mechanism Controls */
 .game-footer {
   display: flex;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
+  gap: 12px;
   pointer-events: auto;
   padding-bottom: 8px;
 }
@@ -143,22 +152,22 @@ body, html {
   display: flex;
   align-items: center;
   gap: 16px;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.65);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  padding: 10px 18px;
+  padding: 8px 18px;
   border-radius: 30px;
-  border: 1px solid rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.75);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.07);
 }
 
 .mech-btn {
   display: flex;
   align-items: center;
-  gap: 6px;
-  background: rgba(255, 255, 255, 0.85);
-  border: none;
-  padding: 10px 18px;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(0, 0, 0, 0.05);
+  padding: 9px 18px;
   border-radius: 20px;
   font-size: 0.88rem;
   font-weight: 600;
@@ -176,6 +185,44 @@ body, html {
 
 .mech-btn:active {
   transform: scale(0.95);
+}
+
+/* macOS Native Keycap Style */
+kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Mono", Monaco, "Menlo", monospace;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #4e342e;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 5px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1), inset 0 -1px 0 rgba(0, 0, 0, 0.1);
+  vertical-align: middle;
+}
+
+/* Mac Shortcut Hint Bar */
+.mac-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.45);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  padding: 6px 16px;
+  border-radius: 20px;
+  font-size: 0.78rem;
+  color: #5d4037;
+  letter-spacing: 0.03em;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+}
+
+.shortcut-divider {
+  opacity: 0.4;
+  font-weight: bold;
 }
 
 .touch-hint {

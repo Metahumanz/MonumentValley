@@ -2,14 +2,17 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
   <title>纪念碑谷 · Monument Valley (Three.js)</title>
   <link rel="stylesheet" href="style.css">
   <!-- Load Three.js and TWEEN from local libs -->
   <script src="libs/three.min.js"></script>
   <script src="libs/tween.umd.js"></script>
 </head>
-<body>
+<body oncontextmenu="return false;">
   <!-- Dynamic Sky Gradient Background -->
   <div id="bg-gradient"></div>
 
@@ -27,36 +30,47 @@
       </div>
 
       <div class="header-actions">
-        <button id="btn-menu" class="icon-btn" title="关卡选择">
+        <button id="btn-menu" class="icon-btn" title="关卡选择 (Esc)">
           <span>☰</span>
         </button>
-        <button id="btn-restart" class="icon-btn" title="重新开始">
+        <button id="btn-restart" class="icon-btn" title="重新开始 (R)">
           <span>↺</span>
         </button>
-        <button id="btn-mute" class="icon-btn" title="音乐开关">
+        <button id="btn-mute" class="icon-btn" title="音乐开关 (M)">
           <span>🎵</span>
         </button>
       </div>
     </header>
 
-    <!-- Bottom Controls: Interactive Mechanism Rotator Helpers -->
+    <!-- Bottom Controls: Interactive Mechanism Rotator Helpers & Mac Gestures -->
     <footer class="game-footer">
       <div class="mechanism-controls">
-        <button id="btn-rotate-ccw" class="mech-btn" title="逆时针旋转机关">
-          <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none">
+        <button id="btn-rotate-ccw" class="mech-btn" title="逆时针旋转机关 (A / ←)">
+          <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none">
             <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
             <path d="M3 3v5h5"/>
           </svg>
-          <span>逆旋</span>
+          <span>逆旋 <kbd>A</kbd></span>
         </button>
         <div class="touch-hint">点击砖块行走 · 旋转枢轴拼接路径</div>
-        <button id="btn-rotate-cw" class="mech-btn" title="顺时针旋转机关">
-          <span>顺旋</span>
-          <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none">
+        <button id="btn-rotate-cw" class="mech-btn" title="顺时针旋转机关 (D / →)">
+          <span>顺旋 <kbd>D</kbd></span>
+          <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none">
             <path d="M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
             <path d="M21 3v5h-5"/>
           </svg>
         </button>
+      </div>
+
+      <!-- Mac Quick Shortcut Guide -->
+      <div class="mac-shortcuts">
+        <span class="shortcut-item"><kbd>A</kbd> <kbd>D</kbd> 或 <kbd>←</kbd> <kbd>→</kbd> 旋转机关</span>
+        <span class="shortcut-divider">·</span>
+        <span class="shortcut-item"><kbd>双指左右轻扫</kbd> 触控板旋转</span>
+        <span class="shortcut-divider">·</span>
+        <span class="shortcut-item"><kbd>W</kbd> <kbd>S</kbd> 升降梯</span>
+        <span class="shortcut-divider">·</span>
+        <span class="shortcut-item"><kbd>M</kbd> 静音</span>
       </div>
     </footer>
   </div>

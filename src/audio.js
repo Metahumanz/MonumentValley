@@ -24,8 +24,21 @@ class SoundEngine {
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      this.ctx.resume().catch(() => {});
     }
+  }
+
+  // Hook global gesture listeners for macOS Safari audio unlock policy
+  setupUnlockListeners() {
+    const unlock = () => {
+      this.init();
+      ['click', 'touchstart', 'keydown', 'pointerdown'].forEach(evt => {
+        window.removeEventListener(evt, unlock);
+      });
+    };
+    ['click', 'touchstart', 'keydown', 'pointerdown'].forEach(evt => {
+      window.addEventListener(evt, unlock, { once: true, passive: true });
+    });
   }
 
   toggleMute() {
