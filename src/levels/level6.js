@@ -1,6 +1,5 @@
-// Level 6: 乌鸦栖木 (The Crow's Roost)
-// Introducing Crow People: Patrolling obstacles with audio squawks and bypass mechanics
-import { createBlock, createWalkTile, createGoal, createButton, createPillar, createDome } from '../geometry.js';
+// Level 6: 乌鸦栖木 (The Crow's Roost) - Aesthetic Overhaul
+import { createPalette, createBlock, createWalkTile, createGoal, createButton, createDome, createPalaceTower } from '../geometry.js';
 import { Rotator } from '../mechanisms.js';
 import { Crow } from '../character.js';
 import { sound } from '../audio.js';
@@ -24,94 +23,120 @@ export const level6 = {
     levelGroup.name = 'Level6';
     scene.add(levelGroup);
 
-    // Decorative eerie towers
-    const p1 = createPillar(7, 0.4, 0x263238);
-    p1.position.set(-3.5, 2.5, -2);
-    levelGroup.add(p1);
-    const d1 = createDome(0.6, 1.2, 0x37474f);
-    d1.position.set(-3.5, 6.5, -2);
-    levelGroup.add(d1);
+    const stonePal = createPalette(0x37474f, 0xe0e0e0, 0x212121);
+    const crowPal = createPalette(0x263238, 0xb0bec5, 0x191d20);
+    const goldPal = createPalette(0xffb74d, 0xfff3e0, 0xf57c00);
+
+    // Desert dark water base
+    const waterGeom = new THREE.PlaneGeometry(18, 18);
+    const waterMat = new THREE.MeshBasicMaterial({ color: 0x546e7a, transparent: true, opacity: 0.8 });
+    const water = new THREE.Mesh(waterGeom, waterMat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = -3.5;
+    levelGroup.add(water);
+
+    // Stately grounded fortress background
+    const backFortress = createPalaceTower(2.5, 9, 2, stonePal, true);
+    backFortress.position.set(-3, 0.5, -2);
+    levelGroup.add(backFortress);
+
+    const crownDome = createDome(0.7, 1.4, 0x263238, 0xff7043);
+    crownDome.position.set(-3, 5.2, -2);
+    levelGroup.add(crownDome);
 
     // 1. South Platform (Start)
-    const tStart = createWalkTile(-2, 0, 0, 'start', 0x37474f, 0xe0e0e0);
+    const tStart = createWalkTile(-2, 0, 0, 'start', stonePal);
     levelGroup.add(tStart);
     registerTile(tStart);
     graph.addNode('start', new THREE.Vector3(-2, 0.5, 0));
 
-    const tSouth1 = createWalkTile(-1, 0, 0, 'south_1', 0x37474f, 0xe0e0e0);
+    const tSouth1 = createWalkTile(-1, 0, 0, 'south_1', stonePal);
     levelGroup.add(tSouth1);
     registerTile(tSouth1);
     graph.addNode('south_1', new THREE.Vector3(-1, 0.5, 0));
     graph.addEdge('start', 'south_1');
 
+    const southBase = createBlock(2, 6, 1.5, stonePal);
+    southBase.position.set(-1.5, -2, 0);
+    levelGroup.add(southBase);
+
     // 2. Central Patrol Bridge (Crow's Path)
-    // Nodes: crow_0 (0, 0, 0), crow_1 (1, 0, 0)
-    // Notice: Ida cannot simply walk through crow without bypassing!
-    const tCrow0 = createWalkTile(0, 0, 0, 'crow_0', 0x263238, 0xb0bec5);
+    const tCrow0 = createWalkTile(0, 0, 0, 'crow_0', crowPal);
     levelGroup.add(tCrow0);
     registerTile(tCrow0);
     graph.addNode('crow_0', new THREE.Vector3(0, 0.5, 0));
 
-    const tCrow1 = createWalkTile(1, 0, 0, 'crow_1', 0x263238, 0xb0bec5);
+    const tCrow1 = createWalkTile(1, 0, 0, 'crow_1', crowPal);
     levelGroup.add(tCrow1);
     registerTile(tCrow1);
     graph.addNode('crow_1', new THREE.Vector3(1, 0.5, 0));
-
-    // Connect crow patrol
     graph.addEdge('crow_0', 'crow_1');
 
+    const bridgeBase = createBlock(2, 6, 1.5, stonePal);
+    bridgeBase.position.set(0.5, -2, 0);
+    levelGroup.add(bridgeBase);
+
     // 3. North Platform (Goal side)
-    const tNorth0 = createWalkTile(2, 0, 0, 'north_0', 0x37474f, 0xe0e0e0);
+    const tNorth0 = createWalkTile(2, 0, 0, 'north_0', stonePal);
     levelGroup.add(tNorth0);
     registerTile(tNorth0);
     graph.addNode('north_0', new THREE.Vector3(2, 0.5, 0));
 
-    const btnSwitch = createButton(2, 0, 1, 'btn_switch', 0xff5722, 0x37474f);
+    const northBase = createBlock(2, 6, 2, stonePal);
+    northBase.position.set(2, -2, 0.5);
+    levelGroup.add(northBase);
+
+    const btnSwitch = createButton(2, 0, 1, 'btn_switch', 0xff5722, stonePal);
     levelGroup.add(btnSwitch);
     registerTile(btnSwitch);
     graph.addNode('btn_switch', new THREE.Vector3(2, 0.5, 1));
     graph.addEdge('north_0', 'btn_switch');
 
-    // Goal Tower initially locked / disconnected until switch is stepped on
-    const goalPlatform = createBlock(1, 4, 1, 0x263238);
+    // Goal Tower
+    const goalPlatform = createPalaceTower(2, 8, 2, stonePal, true);
     goalPlatform.position.set(2, 0, -2);
     levelGroup.add(goalPlatform);
 
-    const goal = createGoal(2, 2, -2, 'goal', 0xff7043);
+    const goal = createGoal(2, 2, -2, 'goal', stonePal, 0xff7043);
     levelGroup.add(goal);
     registerTile(goal);
     graph.addNode('goal', new THREE.Vector3(2, 2.5, -2));
 
     // Hidden steps to goal that rise when switch is pressed
     const stepGroup = new THREE.Group();
-    stepGroup.position.y = -2; // hidden underground
+    stepGroup.position.y = -2;
     levelGroup.add(stepGroup);
 
-    const riseStep = createWalkTile(2, 1, -1, 'rise_step', 0x37474f, 0xe0e0e0);
+    const riseStep = createWalkTile(2, 1, -1, 'rise_step', goldPal);
     stepGroup.add(riseStep);
     registerTile(riseStep);
     graph.addNode('rise_step', new THREE.Vector3(2, 1.5, -1));
 
-    // 4. Rotating Bypass Platform
-    // Pivot at (0.5, 0, 1.5). Allows Ida to bypass the crow patrol!
+    // 4. Rotating Bypass Platform with flush dial
     const bypassRotator = new Rotator({
       id: 'crow_bypass_rotator',
       axis: 'y',
       snapAngles: [0, 90, 180, 270],
       initialAngleIndex: 0,
       hasHandle: true,
-      handlePosition: new THREE.Vector3(0, -1.5, 0),
-      handlePegs: 3,
-      handleRadius: 0.55
+      handlePosition: new THREE.Vector3(0, -0.6, 0.75),
+      handleRadius: 0.45,
+      dialColor: 0x263238,
+      pegColor: 0xff5722
     });
-    bypassRotator.group.position.set(0.5, 0, 1);
+    bypassRotator.group.position.set(0.5, 0, 1.5);
     levelGroup.add(bypassRotator.group);
     registerInteractable(bypassRotator);
 
-    const bypassTile = createWalkTile(0, 0, 0, 'bypass_tile', 0x37474f, 0xffcc80);
+    const bypassTile = createWalkTile(0, 0, 0, 'bypass_tile', goldPal);
     bypassRotator.group.add(bypassTile);
     registerTile(bypassTile);
-    graph.addNode('bypass_tile', new THREE.Vector3(0.5, 0.5, 1));
+    graph.addNode('bypass_tile', new THREE.Vector3(0.5, 0.5, 1.5));
+
+    // Grounded plinth for bypass rotator
+    const bypassBase = createBlock(1.2, 5, 1.2, stonePal);
+    bypassBase.position.set(0.5, -2.5, 1.5);
+    levelGroup.add(bypassBase);
 
     // 5. Spawn Crow on patrol bridge
     const crowPatrolPoints = [
@@ -121,18 +146,13 @@ export const level6 = {
     const crow = new Crow(crowPatrolPoints, 0);
     levelGroup.add(crow.group);
 
-    // Dynamic Connections for Bypass Rotator
-    // When angle == 0: connects to south_1 (-1, 0, 0)
-    // When angle == 180: connects to north_0 (2, 0, 0)
     const updateBypassConnections = (angle) => {
       graph.removeEdge('south_1', 'bypass_tile');
       graph.removeEdge('bypass_tile', 'north_0');
 
       if (angle === 0) {
-        // Connected to south
         graph.addEdge('south_1', 'bypass_tile');
       } else if (angle === 180) {
-        // Connected to north
         graph.addEdge('bypass_tile', 'north_0');
       }
     };
@@ -140,7 +160,6 @@ export const level6 = {
     bypassRotator.onChange = updateBypassConnections;
     updateBypassConnections(bypassRotator.getAngle());
 
-    // Switch step callback
     let switchActive = false;
     const onButtonStep = (tileId) => {
       if (tileId === 'btn_switch' && !switchActive) {
@@ -163,7 +182,6 @@ export const level6 = {
       }
     };
 
-    // Periodic Crow patrol routine
     const crowInterval = setInterval(() => {
       crow.stepPatrol();
     }, 1800);
@@ -176,7 +194,7 @@ export const level6 = {
       crows: [crow],
       onStep: onButtonStep,
       cameraTarget: new THREE.Vector3(0.5, 0.5, 0),
-      cameraZoom: 36,
+      cameraZoom: 35,
       destroy: () => clearInterval(crowInterval)
     };
   }

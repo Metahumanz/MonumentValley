@@ -1,5 +1,5 @@
-// Level 4: 浮升回廊 (The Floating Terrace)
-import { createBlock, createWalkTile, createGoal, createButton, createDome, createPillar } from '../geometry.js';
+// Level 4: 浮升回廊 (The Floating Terrace) - Aesthetic Overhaul
+import { createPalette, createBlock, createWalkTile, createGoal, createButton, createDome, createPalaceTower } from '../geometry.js';
 import { Slider } from '../mechanisms.js';
 import { sound } from '../audio.js';
 
@@ -22,87 +22,91 @@ export const level4 = {
     levelGroup.name = 'Level4';
     scene.add(levelGroup);
 
-    // Decorative towers
-    const pil = createPillar(8, 0.4, 0xd84315);
-    pil.position.set(-3, 3, -3);
-    levelGroup.add(pil);
-    const d1 = createDome(0.6, 1.3, 0xff7043);
-    d1.position.set(-3, 7.5, -3);
-    levelGroup.add(d1);
+    const stonePal = createPalette(0xff8a65, 0xfff3e0, 0xd84315);
+    const elevPal = createPalette(0xffb74d, 0xfff8e1, 0xe65100);
+
+    // Warm terracotta water base
+    const waterGeom = new THREE.PlaneGeometry(18, 18);
+    const waterMat = new THREE.MeshBasicMaterial({ color: 0xffab91, transparent: true, opacity: 0.8 });
+    const water = new THREE.Mesh(waterGeom, waterMat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.y = -3.5;
+    levelGroup.add(water);
+
+    // Grand backdrop palace
+    const backPalace = createPalaceTower(2.5, 9, 2, stonePal, true);
+    backPalace.position.set(-2.5, 0.5, -2);
+    levelGroup.add(backPalace);
+
+    const crownDome = createDome(0.7, 1.4, 0xd84315, 0xffd54f);
+    crownDome.position.set(-2.5, 5.2, -2);
+    levelGroup.add(crownDome);
 
     // 1. Bottom Floor (Y = 0)
-    // Nodes: start (-2, 0, 0) -> b_edge (-1, 0, 0)
-    const tStart = createWalkTile(-2, 0, 0, 'start', 0xff8a65, 0xfff3e0);
+    const tStart = createWalkTile(-2, 0, 0, 'start', stonePal);
     levelGroup.add(tStart);
     registerTile(tStart);
     graph.addNode('start', new THREE.Vector3(-2, 0.5, 0));
 
-    const tBottomEdge = createWalkTile(-1, 0, 0, 'bottom_edge', 0xff8a65, 0xfff3e0);
+    const tBottomEdge = createWalkTile(-1, 0, 0, 'bottom_edge', stonePal);
     levelGroup.add(tBottomEdge);
     registerTile(tBottomEdge);
     graph.addNode('bottom_edge', new THREE.Vector3(-1, 0.5, 0));
     graph.addEdge('start', 'bottom_edge');
 
-    const bBase = createBlock(2, 4, 1.5, 0xe64a19);
+    const bBase = createBlock(2, 4, 1.5, stonePal);
     bBase.position.set(-1.5, -2, 0);
     levelGroup.add(bBase);
 
     // 2. Middle Floor (Y = 2)
-    // Nodes: mid_edge (1, 2, 0) -> mid_btn (2, 2, 0)
-    const tMidEdge = createWalkTile(1, 2, 0, 'mid_edge', 0xff8a65, 0xfff3e0);
+    const tMidEdge = createWalkTile(1, 2, 0, 'mid_edge', stonePal);
     levelGroup.add(tMidEdge);
     registerTile(tMidEdge);
     graph.addNode('mid_edge', new THREE.Vector3(1, 2.5, 0));
 
-    const btnMid = createButton(2, 2, 0, 'btn_mid', 0x00bcd4, 0xff8a65);
+    const btnMid = createButton(2, 2, 0, 'btn_mid', 0x00bcd4, stonePal);
     levelGroup.add(btnMid);
     registerTile(btnMid);
     graph.addNode('btn_mid', new THREE.Vector3(2, 2.5, 0));
     graph.addEdge('mid_edge', 'btn_mid');
 
-    const midBase = createBlock(2, 4, 1.5, 0xe64a19);
-    midBase.position.set(1.5, 0, 0);
+    const midBase = createBlock(2, 6, 1.5, stonePal);
+    midBase.position.set(1.5, -1, 0);
     levelGroup.add(midBase);
 
     // 3. Top Floor (Y = 4)
-    // Elevator connects to top_edge (-1, 4, 0) or drawbridge (0, 4, -1) -> (0, 4, -2) -> goal (1, 4, -2)
     const drawbridgeGroup = new THREE.Group();
     drawbridgeGroup.position.set(0, 4, -1);
-    drawbridgeGroup.rotation.x = Math.PI / 2; // initially upright / closed!
+    drawbridgeGroup.rotation.x = Math.PI / 2; // initially upright
     levelGroup.add(drawbridgeGroup);
 
-    const bridgeTile = createWalkTile(0, 0, 0, 'drawbridge', 0xff8a65, 0xfff3e0);
+    const bridgeTile = createWalkTile(0, 0, 0, 'drawbridge', elevPal);
     drawbridgeGroup.add(bridgeTile);
     registerTile(bridgeTile);
     graph.addNode('drawbridge', new THREE.Vector3(0, 4.5, -1));
 
-    const tTopEdge = createWalkTile(-1, 4, 0, 'top_edge', 0xff8a65, 0xfff3e0);
+    const tTopEdge = createWalkTile(-1, 4, 0, 'top_edge', stonePal);
     levelGroup.add(tTopEdge);
     registerTile(tTopEdge);
     graph.addNode('top_edge', new THREE.Vector3(-1, 4.5, 0));
 
-    const topBase = createBlock(1, 6, 1.5, 0xe64a19);
-    topBase.position.set(-1, 1, 0);
-    levelGroup.add(topBase);
-
     // Summit terrace
-    const tSummit1 = createWalkTile(0, 4, -2, 'summit_1', 0xff8a65, 0xfff3e0);
+    const tSummit1 = createWalkTile(0, 4, -2, 'summit_1', stonePal);
     levelGroup.add(tSummit1);
     registerTile(tSummit1);
     graph.addNode('summit_1', new THREE.Vector3(0, 4.5, -2));
 
-    const goal = createGoal(1, 4, -2, 'goal', 0xffa726);
+    const goal = createGoal(1, 4, -2, 'goal', stonePal, 0xffa726);
     levelGroup.add(goal);
     registerTile(goal);
     graph.addNode('goal', new THREE.Vector3(1, 4.5, -2));
     graph.addEdge('summit_1', 'goal');
 
-    const summitBase = createBlock(2.5, 6, 2, 0xe64a19);
-    summitBase.position.set(0.5, 1, -2);
+    const summitBase = createBlock(2.5, 8, 2, stonePal);
+    summitBase.position.set(0.5, 0, -2);
     levelGroup.add(summitBase);
 
-    // 4. Vertical Slider Elevator at (0, Y, 0)
-    // Discrete stops: Y = 0 (bottom), Y = 2 (middle), Y = 4 (top)
+    // 4. Vertical Slider Elevator
     const elevatorSlider = new Slider({
       id: 'terrace_elevator',
       axis: 'y',
@@ -112,25 +116,21 @@ export const level4 = {
     levelGroup.add(elevatorSlider.group);
     registerInteractable(elevatorSlider);
 
-    // Walk tile on the elevator platform
-    const elevTile = createWalkTile(0, 0, 0, 'elevator_tile', 0xd84315, 0xfff3e0);
+    const elevTile = createWalkTile(0, 0, 0, 'elevator_tile', elevPal);
     elevatorSlider.group.add(elevTile);
     registerTile(elevTile);
     graph.addNode('elevator_tile', new THREE.Vector3(0, 0.5, 0));
 
-    // Support lift pillar
-    const liftShaft = createPillar(8, 0.15, 0x8d6e63);
-    liftShaft.position.set(0, 2, 0);
+    // Solid lift tower shaft
+    const liftShaft = createBlock(0.4, 9, 0.4, stonePal);
+    liftShaft.position.set(0, 1.5, 0);
     levelGroup.add(liftShaft);
 
-    // Dynamic Connections for Elevator
     const updateElevatorConnections = (yVal) => {
-      // Clear previous connections
       graph.removeEdge('bottom_edge', 'elevator_tile');
       graph.removeEdge('mid_edge', 'elevator_tile');
       graph.removeEdge('top_edge', 'elevator_tile');
 
-      // Update elevator node position in graph
       graph.nodes.get('elevator_tile').position.set(0, yVal + 0.5, 0);
 
       if (yVal === 0) {
@@ -147,18 +147,15 @@ export const level4 = {
 
     let drawbridgeLowered = false;
 
-    // Step button callback
     const onButtonStep = (tileId) => {
       if (tileId === 'btn_mid' && !drawbridgeLowered) {
         drawbridgeLowered = true;
         sound.playSwitch();
 
-        // Depress button
         new TWEEN.Tween(btnMid.userData.padMesh.position)
           .to({ y: 0.44 }, 200)
           .start();
 
-        // Lower drawbridge smoothly
         new TWEEN.Tween(drawbridgeGroup.rotation)
           .to({ x: 0 }, 800)
           .easing(TWEEN.Easing.Bounce.Out)

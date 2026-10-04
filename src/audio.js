@@ -1,17 +1,22 @@
-// Web Audio API Procedural Synthesizer for Monument Valley
-// Zero external sound files needed, completely self-contained and serene.
+// Monument Valley Ethereal Zen Audio Synthesizer
+// Hand-crafted Web Audio synthesis: ambient generative chimes, Tibetan singing bowl harmonics,
+// wooden marimba footsteps, and lush stereo delay/reverb soundscape.
 
 class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
-    this.ambientGain = null;
-    this.ambientOscs = [];
+    this.masterGain = null;
+    this.reverbNode = null;
+    this.ambientNodes = [];
+    this.chimeTimer = null;
+
+    // Harmonious pentatonic scale collections (Hz)
     this.pentatonicScales = {
-      default: [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25], // C Major pentatonic
-      mystic:  [220.00, 261.63, 293.66, 349.23, 392.00, 440.00, 523.25, 587.33], // A Minor pentatonic
+      default: [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25], // C Major
+      mystic:  [220.00, 261.63, 293.66, 349.23, 392.00, 440.00, 523.25, 587.33], // A Minor
       dawn:    [277.18, 311.13, 369.99, 415.30, 466.16, 554.37, 622.25, 739.99], // Db Pentatonic
-      desert:  [246.94, 293.66, 329.63, 369.99, 440.00, 493.88, 587.33, 659.25]  // B Minor pentatonic
+      desert:  [246.94, 293.66, 329.63, 369.99, 440.00, 493.88, 587.33, 659.25]  // B Minor
     };
     this.stepIndex = 0;
   }
@@ -21,6 +26,7 @@ class SoundEngine {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
+        this.setupAudioGraph();
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -28,7 +34,51 @@ class SoundEngine {
     }
   }
 
-  // Hook global gesture listeners for macOS Safari audio unlock policy
+  // Build diffuse delay network for lush cathedral reverb
+  setupAudioGraph() {
+    const ctx = this.ctx;
+    this.masterGain = ctx.createGain();
+    this.masterGain.gain.setValueAtTime(this.muted ? 0 : 0.85, ctx.currentTime);
+    this.masterGain.connect(ctx.destination);
+
+    // Stereo Ping-Pong / Diffuse Reverb Delay Network
+    this.delay1 = ctx.createDelay();
+    this.delay1.delayTime.setValueAtTime(0.32, ctx.currentTime);
+
+    this.delay2 = ctx.createDelay();
+    this.delay2.delayTime.setValueAtTime(0.48, ctx.currentTime);
+
+    this.feedbackGain1 = ctx.createGain();
+    this.feedbackGain1.gain.setValueAtTime(0.38, ctx.currentTime);
+
+    this.feedbackGain2 = ctx.createGain();
+    this.feedbackGain2.gain.setValueAtTime(0.32, ctx.currentTime);
+
+    // Warm high-cut dampening filter for reverb tail
+    this.reverbFilter = ctx.createBiquadFilter();
+    this.reverbFilter.type = 'lowpass';
+    this.reverbFilter.frequency.setValueAtTime(1400, ctx.currentTime);
+
+    // Cross-feedback loop
+    this.delay1.connect(this.feedbackGain1);
+    this.feedbackGain1.connect(this.delay2);
+    this.delay2.connect(this.feedbackGain2);
+    this.feedbackGain2.connect(this.reverbFilter);
+    this.reverbFilter.connect(this.delay1);
+
+    // Reverb wet output to master
+    const wetGain = ctx.createGain();
+    wetGain.gain.setValueAtTime(0.45, ctx.currentTime);
+    this.delay1.connect(wetGain);
+    this.delay2.connect(wetGain);
+    wetGain.connect(this.masterGain);
+
+    this.reverbInput = ctx.createGain();
+    this.reverbInput.gain.setValueAtTime(0.5, ctx.currentTime);
+    this.reverbInput.connect(this.delay1);
+    this.reverbInput.connect(this.delay2);
+  }
+
   setupUnlockListeners() {
     const unlock = () => {
       this.init();
@@ -43,41 +93,55 @@ class SoundEngine {
 
   toggleMute() {
     this.muted = !this.muted;
-    if (this.ambientGain) {
-      this.ambientGain.gain.setValueAtTime(this.muted ? 0 : 0.08, this.ctx ? this.ctx.currentTime : 0);
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.85, this.ctx.currentTime, 0.05);
     }
     return this.muted;
   }
 
-  // Soft marimba-like footstep note
+  // Soft wooden marimba footstep with warm resonant overtone
   playStep(scaleName = 'default') {
     if (this.muted) return;
     this.init();
     if (!this.ctx) return;
 
     const scale = this.pentatonicScales[scaleName] || this.pentatonicScales.default;
-    const freq = scale[this.stepIndex % scale.length];
+    const baseFreq = scale[this.stepIndex % scale.length];
     this.stepIndex = (this.stepIndex + 1) % scale.length;
 
     const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
 
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq * 0.5, now);
-    osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.12);
+    // Fundamental wooden click (sine wave with fast pitch drop)
+    const osc1 = this.ctx.createOscillator();
+    const gain1 = this.ctx.createGain();
+    osc1.type = 'sine';
+    osc1.frequency.setValueAtTime(baseFreq * 0.75, now);
+    osc1.frequency.exponentialRampToValueAtTime(baseFreq * 0.5, now + 0.08);
 
-    gain.gain.setValueAtTime(0.06, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    gain1.gain.setValueAtTime(0.14, now);
+    gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
 
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    osc1.connect(gain1);
+    gain1.connect(this.masterGain);
+    osc1.start(now);
+    osc1.stop(now + 0.1);
 
-    osc.start(now);
-    osc.stop(now + 0.12);
+    // Subtle wooden harmonic resonance (gentle triangle)
+    const osc2 = this.ctx.createOscillator();
+    const gain2 = this.ctx.createGain();
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(baseFreq * 1.5, now);
+
+    gain2.gain.setValueAtTime(0.04, now);
+    gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.12);
+
+    osc2.connect(gain2);
+    gain2.connect(this.reverbInput);
+    osc2.start(now);
+    osc2.stop(now + 0.14);
   }
 
-  // Wooden gear ratchet click
+  // Warm acoustic ratchet click for mechanism turning
   playRotate() {
     if (this.muted) return;
     this.init();
@@ -86,48 +150,56 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
 
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(120 + Math.random() * 40, now);
-    osc.frequency.exponentialRampToValueAtTime(40, now + 0.04);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(160 + Math.random() * 40, now);
+    osc.frequency.exponentialRampToValueAtTime(60, now + 0.045);
 
-    gain.gain.setValueAtTime(0.04, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(320, now);
+    filter.Q.setValueAtTime(2.0, now);
 
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
 
     osc.start(now);
-    osc.stop(now + 0.04);
+    osc.stop(now + 0.05);
   }
 
-  // Crystal snap chime when mechanism aligns
+  // Tibetan singing bowl / crystal snap chime when mechanism aligns
   playRotateSnap() {
     if (this.muted) return;
     this.init();
     if (!this.ctx) return;
 
     const now = this.ctx.currentTime;
-    const freqs = [523.25, 659.25, 783.99]; // C-E-G triad
-    freqs.forEach((f, i) => {
+    // Harmonic series: Root, 5th, Octave + 3rd
+    const notes = [523.25, 783.99, 1318.51]; // C5, G5, E6
+    notes.forEach((freq, i) => {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
 
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(f, now + i * 0.03);
+      osc.frequency.setValueAtTime(freq, now + i * 0.02);
 
-      gain.gain.setValueAtTime(0.08, now + i * 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.03 + 0.6);
+      gain.gain.setValueAtTime(0.07, now + i * 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.00005, now + 1.6);
 
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.masterGain);
+      gain.connect(this.reverbInput);
 
-      osc.start(now + i * 0.03);
-      osc.stop(now + i * 0.03 + 0.65);
+      osc.start(now + i * 0.02);
+      osc.stop(now + 1.8);
     });
   }
 
-  // Switch pressed down clunk and warm chime
+  // Deep resonant temple gong & chime when stepping on button
   playSwitch() {
     if (this.muted) return;
     this.init();
@@ -135,33 +207,37 @@ class SoundEngine {
 
     const now = this.ctx.currentTime;
 
-    // Bass thud
-    const subOsc = this.ctx.createOscillator();
-    const subGain = this.ctx.createGain();
-    subOsc.type = 'sine';
-    subOsc.frequency.setValueAtTime(90, now);
-    subOsc.frequency.exponentialRampToValueAtTime(40, now + 0.25);
-    subGain.gain.setValueAtTime(0.18, now);
-    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-    subOsc.connect(subGain);
-    subGain.connect(this.ctx.destination);
-    subOsc.start(now);
-    subOsc.stop(now + 0.25);
+    // Warm deep gong fundamental
+    const gong = this.ctx.createOscillator();
+    const gongGain = this.ctx.createGain();
+    gong.type = 'sine';
+    gong.frequency.setValueAtTime(110, now); // A2
+    gong.frequency.exponentialRampToValueAtTime(55, now + 0.6);
 
-    // High shimmer
-    const chime = this.ctx.createOscillator();
-    const chimeGain = this.ctx.createGain();
-    chime.type = 'sine';
-    chime.frequency.setValueAtTime(880, now + 0.05);
-    chimeGain.gain.setValueAtTime(0.12, now + 0.05);
-    chimeGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
-    chime.connect(chimeGain);
-    chimeGain.connect(this.ctx.destination);
-    chime.start(now + 0.05);
-    chime.stop(now + 0.85);
+    gongGain.gain.setValueAtTime(0.2, now);
+    gongGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
+
+    gong.connect(gongGain);
+    gongGain.connect(this.masterGain);
+    gong.start(now);
+    gong.stop(now + 0.85);
+
+    // Shimmering brass overtone
+    const bell = this.ctx.createOscillator();
+    const bellGain = this.ctx.createGain();
+    bell.type = 'sine';
+    bell.frequency.setValueAtTime(659.25, now + 0.03); // E5
+    bellGain.gain.setValueAtTime(0.12, now + 0.03);
+    bellGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.8);
+
+    bell.connect(bellGain);
+    bellGain.connect(this.masterGain);
+    bellGain.connect(this.reverbInput);
+    bell.start(now + 0.03);
+    bell.stop(now + 1.9);
   }
 
-  // Crow squawk sound
+  // Friendly soft chirp for Crow
   playCrowSquawk() {
     if (this.muted) return;
     this.init();
@@ -170,23 +246,28 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
 
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(450, now);
-    osc.frequency.linearRampToValueAtTime(680, now + 0.08);
-    osc.frequency.linearRampToValueAtTime(380, now + 0.2);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(380, now);
+    osc.frequency.exponentialRampToValueAtTime(540, now + 0.08);
+    osc.frequency.exponentialRampToValueAtTime(320, now + 0.22);
 
-    gain.gain.setValueAtTime(0.08, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(900, now);
 
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.gain.setValueAtTime(0.07, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
 
     osc.start(now);
-    osc.stop(now + 0.22);
+    osc.stop(now + 0.24);
   }
 
-  // Totem cheerful chirp / grunt
+  // Totem cheerful wooden jump tone
   playTotemMove() {
     if (this.muted) return;
     this.init();
@@ -196,31 +277,31 @@ class SoundEngine {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
 
-    osc.type = 'triangle';
+    osc.type = 'sine';
     osc.frequency.setValueAtTime(140, now);
-    osc.frequency.exponentialRampToValueAtTime(190, now + 0.1);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.12);
 
-    gain.gain.setValueAtTime(0.09, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    gain.gain.setValueAtTime(0.1, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
 
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.masterGain);
+    gain.connect(this.reverbInput);
 
     osc.start(now);
-    osc.stop(now + 0.16);
+    osc.stop(now + 0.22);
   }
 
-  // Level complete heavenly fanfare
+  // Ethereal pentatonic harp victory cascade
   playWin() {
     if (this.muted) return;
     this.init();
     if (!this.ctx) return;
 
     const now = this.ctx.currentTime;
-    // Ascending radiant arpeggio
-    const notes = [261.63, 329.63, 392.00, 523.25, 659.25, 783.99, 1046.50];
-    notes.forEach((freq, idx) => {
-      const startTime = now + idx * 0.11;
+    const arpeggio = [261.63, 329.63, 392.00, 523.25, 659.25, 783.99, 1046.50, 1318.51];
+    arpeggio.forEach((freq, idx) => {
+      const startTime = now + idx * 0.12;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
 
@@ -228,52 +309,94 @@ class SoundEngine {
       osc.frequency.setValueAtTime(freq, startTime);
 
       gain.gain.setValueAtTime(0, startTime);
-      gain.gain.linearRampToValueAtTime(0.12, startTime + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 1.2);
+      gain.gain.linearRampToValueAtTime(0.09, startTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 2.2);
 
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.masterGain);
+      gain.connect(this.reverbInput);
 
       osc.start(startTime);
-      osc.stop(startTime + 1.25);
+      osc.stop(startTime + 2.4);
     });
   }
 
-  // Serene evolving ambient drone pad
-  startAmbient(baseFreq = 130.81) { // C3
+  // Autonomous Zen Wind Chime generator: gently sounds in the background
+  startAmbient(baseFreq = 130.81) {
     if (!this.ctx) return;
     this.stopAmbient();
 
     const now = this.ctx.currentTime;
-    this.ambientGain = this.ctx.createGain();
-    this.ambientGain.gain.setValueAtTime(this.muted ? 0 : 0.05, now);
-    this.ambientGain.connect(this.ctx.destination);
 
-    // 3 layered gentle detuned oscillators for lush warmth
-    const freqs = [baseFreq, baseFreq * 1.5, baseFreq * 2.0]; // Root, Fifth, Octave
-    freqs.forEach((f, idx) => {
+    // 1. Warm low binaural pad drone
+    const droneGain = this.ctx.createGain();
+    droneGain.gain.setValueAtTime(this.muted ? 0 : 0.05, now);
+    droneGain.connect(this.masterGain);
+
+    const padFreqs = [baseFreq, baseFreq * 1.5, baseFreq * 2.0];
+    padFreqs.forEach((f, idx) => {
       const osc = this.ctx.createOscillator();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(f + (idx - 1) * 0.5, now); // slight detune
+      osc.frequency.setValueAtTime(f + (idx - 1) * 0.35, now);
 
-      // Gentle lowpass filter
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(380, now);
+      filter.frequency.setValueAtTime(320, now);
+
+      // Slow breathing LFO filter modulation
+      const lfo = this.ctx.createOscillator();
+      const lfoGain = this.ctx.createGain();
+      lfo.frequency.setValueAtTime(0.15 + idx * 0.05, now);
+      lfoGain.gain.setValueAtTime(60, now);
+      lfo.connect(lfoGain);
+      lfoGain.connect(filter.frequency);
+      lfo.start(now);
 
       osc.connect(filter);
-      filter.connect(this.ambientGain);
+      filter.connect(droneGain);
       osc.start(now);
 
-      this.ambientOscs.push(osc);
+      this.ambientNodes.push(osc, lfo);
     });
+
+    this.ambientNodes.push(droneGain);
+
+    // 2. Periodic serene wind chimes
+    const playRandomChime = () => {
+      if (this.muted || !this.ctx) return;
+      const notes = [523.25, 587.33, 659.25, 783.99, 880.00, 1046.50];
+      const freq = notes[Math.floor(Math.random() * notes.length)];
+      const cNow = this.ctx.currentTime;
+
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, cNow);
+
+      gain.gain.setValueAtTime(0.035, cNow);
+      gain.gain.exponentialRampToValueAtTime(0.00005, cNow + 3.0);
+
+      osc.connect(gain);
+      gain.connect(this.masterGain);
+      gain.connect(this.reverbInput);
+
+      osc.start(cNow);
+      osc.stop(cNow + 3.2);
+    };
+
+    this.chimeTimer = setInterval(playRandomChime, 4500 + Math.random() * 3000);
   }
 
   stopAmbient() {
-    this.ambientOscs.forEach(osc => {
-      try { osc.stop(); } catch (e) {}
+    if (this.chimeTimer) {
+      clearInterval(this.chimeTimer);
+      this.chimeTimer = null;
+    }
+    this.ambientNodes.forEach(node => {
+      try { node.stop(); } catch (e) {}
     });
-    this.ambientOscs = [];
+    this.ambientNodes = [];
   }
 }
 

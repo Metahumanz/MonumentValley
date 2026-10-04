@@ -47,30 +47,18 @@ export class Game {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = false; // Pure graphic isometric vector aesthetic
     this.container.appendChild(this.renderer.domElement);
 
-    // Warm minimalist lighting
-    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+    // Pure, radiant Monument Valley lighting
+    this.ambientLight = new THREE.AmbientLight(0xffffff, 0.95);
     this.scene.add(this.ambientLight);
 
-    this.dirLight = new THREE.DirectionalLight(0xfff8e7, 0.85);
-    this.dirLight.position.set(30, 45, 20);
-    this.dirLight.castShadow = true;
-    this.dirLight.shadow.mapSize.width = 2048;
-    this.dirLight.shadow.mapSize.height = 2048;
-    this.dirLight.shadow.camera.near = 10;
-    this.dirLight.shadow.camera.far = 120;
-    const shadowD = 12;
-    this.dirLight.shadow.camera.left = -shadowD;
-    this.dirLight.shadow.camera.right = shadowD;
-    this.dirLight.shadow.camera.top = shadowD;
-    this.dirLight.shadow.camera.bottom = -shadowD;
+    this.dirLight = new THREE.DirectionalLight(0xfff8e7, 0.45);
+    this.dirLight.position.set(25, 45, 20);
     this.scene.add(this.dirLight);
 
-    // Secondary fill light for soft shadows
-    this.fillLight = new THREE.DirectionalLight(0xdce775, 0.28);
+    this.fillLight = new THREE.DirectionalLight(0xe0f7fa, 0.25);
     this.fillLight.position.set(-20, 15, -20);
     this.scene.add(this.fillLight);
 

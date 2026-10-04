@@ -1,6 +1,5 @@
-// Interactive Monument Valley mechanisms: Rotators, Sliders, and Switches
 import { sound } from './audio.js';
-import { createRotatorWheel } from './geometry.js';
+import { createRotatorDial } from './geometry.js';
 
 export class Rotator {
   constructor(options = {}) {
@@ -20,11 +19,10 @@ export class Rotator {
     const rad = THREE.MathUtils.degToRad(this.currentAngle);
     this.group.rotation[this.axis] = rad;
 
-    // Optional attached handle crank wheel
+    // Optional attached ornate dial
     if (options.hasHandle) {
       const handlePos = options.handlePosition || new THREE.Vector3(0, -1, 0);
-      const handlePegs = options.handlePegs || 3;
-      this.wheel = createRotatorWheel(handlePegs, options.handleRadius || 0.6);
+      this.wheel = createRotatorDial(options.handleRadius || 0.5, options.dialColor || 0xa1664b, options.pegColor || 0xffd54f);
       this.wheel.position.copy(handlePos);
       if (options.handleRotation) {
         this.wheel.rotation.set(options.handleRotation.x, options.handleRotation.y, options.handleRotation.z);

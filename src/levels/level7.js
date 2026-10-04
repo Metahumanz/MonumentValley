@@ -1,6 +1,5 @@
-// Level 7: 友谊图腾 (The Helpful Totem)
-// Introducing the beloved Totem companion: a mobile 3-tier friend that carries Ida across waterways
-import { createBlock, createWalkTile, createGoal, createButton, createPillar, createDome } from '../geometry.js';
+// Level 7: 友谊图腾 (The Helpful Totem) - Aesthetic Overhaul
+import { createPalette, createBlock, createWalkTile, createGoal, createButton, createPalaceTower, createDome } from '../geometry.js';
 import { Totem } from '../character.js';
 import { sound } from '../audio.js';
 
@@ -23,75 +22,81 @@ export const level7 = {
     levelGroup.name = 'Level7';
     scene.add(levelGroup);
 
-    // Decorative water plane
-    const waterGeom = new THREE.PlaneGeometry(14, 14);
-    const waterMat = new THREE.MeshLambertMaterial({ color: 0x4dd0e1, transparent: true, opacity: 0.8 });
+    const stonePal = createPalette(0x00838f, 0xe0f7fa, 0x004d40);
+    const goldPal = createPalette(0xffca28, 0xfff9c4, 0xff8f00);
+
+    // Deep aquamarine water plane
+    const waterGeom = new THREE.PlaneGeometry(18, 18);
+    const waterMat = new THREE.MeshBasicMaterial({ color: 0x4dd0e1, transparent: true, opacity: 0.85 });
     const water = new THREE.Mesh(waterGeom, waterMat);
     water.rotation.x = -Math.PI / 2;
     water.position.y = -0.05;
     levelGroup.add(water);
 
-    // Decorative minarets
-    const min1 = createDome(0.5, 1.2, 0x006064);
-    min1.position.set(-3.5, 3.5, -3);
-    levelGroup.add(min1);
-    const pil1 = createPillar(4, 0.35, 0x00838f);
-    pil1.position.set(-3.5, 1.5, -3);
-    levelGroup.add(pil1);
-
     // 1. South Pier (Start)
-    const tStart = createWalkTile(-2, 0, 1, 'start', 0x00838f, 0xe0f2f1);
+    const southTower = createPalaceTower(2, 6, 2, stonePal, true);
+    southTower.position.set(-2, -2, 1);
+    levelGroup.add(southTower);
+
+    const tStart = createWalkTile(-2, 0, 1, 'start', stonePal);
     levelGroup.add(tStart);
     registerTile(tStart);
     graph.addNode('start', new THREE.Vector3(-2, 0.5, 1));
 
-    const tSouthPier = createWalkTile(-1, 0, 1, 'south_pier', 0x00838f, 0xe0f2f1);
+    const tSouthPier = createWalkTile(-1, 0, 1, 'south_pier', stonePal);
     levelGroup.add(tSouthPier);
     registerTile(tSouthPier);
     graph.addNode('south_pier', new THREE.Vector3(-1, 0.5, 1));
     graph.addEdge('start', 'south_pier');
 
     // 2. Distant Island (East)
-    const tIslandEdge = createWalkTile(1, 0, 1, 'island_edge', 0x00838f, 0xe0f2f1);
+    const islandTower = createPalaceTower(2, 6, 2, stonePal, true);
+    islandTower.position.set(1.5, -2, 1);
+    levelGroup.add(islandTower);
+
+    const tIslandEdge = createWalkTile(1, 0, 1, 'island_edge', stonePal);
     levelGroup.add(tIslandEdge);
     registerTile(tIslandEdge);
     graph.addNode('island_edge', new THREE.Vector3(1, 0.5, 1));
 
-    const btnIsland = createButton(2, 0, 1, 'btn_island', 0xffca28, 0x00838f);
+    const btnIsland = createButton(2, 0, 1, 'btn_island', 0xffca28, stonePal);
     levelGroup.add(btnIsland);
     registerTile(btnIsland);
     graph.addNode('btn_island', new THREE.Vector3(2, 0.5, 1));
     graph.addEdge('island_edge', 'btn_island');
 
     // 3. Goal Sanctuary Terrace (North: Z = -2)
-    const tSanctuaryEntry = createWalkTile(0, 0, -2, 'sanctuary_entry', 0x00838f, 0xe0f2f1);
+    const sanctuaryTower = createPalaceTower(3, 8, 2.5, stonePal, true);
+    sanctuaryTower.position.set(0, -2, -2.5);
+    levelGroup.add(sanctuaryTower);
+
+    const sanctDome = createDome(0.75, 1.5, 0x004d40, 0xffd54f);
+    sanctDome.position.set(0, 2.2, -2.5);
+    levelGroup.add(sanctDome);
+
+    const tSanctuaryEntry = createWalkTile(0, 0, -2, 'sanctuary_entry', stonePal);
     levelGroup.add(tSanctuaryEntry);
     registerTile(tSanctuaryEntry);
     graph.addNode('sanctuary_entry', new THREE.Vector3(0, 0.5, -2));
 
-    const goal = createGoal(0, 1, -3, 'goal', 0xffd54f);
+    const goal = createGoal(0, 1, -3, 'goal', stonePal, 0xffd54f);
     levelGroup.add(goal);
     registerTile(goal);
     graph.addNode('goal', new THREE.Vector3(0, 1.5, -3));
     graph.addEdge('sanctuary_entry', 'goal');
 
     // 4. Totem Entity
-    // Track stops:
-    // Pos 0: (0, -2.24 + 0.5, 1) -> Top aligns with Y=0.5 at (0, 0, 1) between South Pier and Island!
-    // Pos 1: (0, -2.24 + 0.5, -1) -> Top aligns with Y=0.5 at (0, 0, -1) leading to Sanctuary!
     const totem = new Totem('totem');
-    const totemY = -1.74; // so top surface is at 0.5
+    const totemY = -1.74;
     totem.group.position.set(0, totemY, 1);
     levelGroup.add(totem.group);
 
-    // Totem head tile
-    const totemHeadTile = createWalkTile(0, 0, 1, 'totem_head', 0xffca28, 0xfff9c4);
+    const totemHeadTile = createWalkTile(0, 0, 1, 'totem_head', goldPal);
     levelGroup.add(totemHeadTile);
     registerTile(totemHeadTile);
     graph.addNode('totem_head', new THREE.Vector3(0, 0.5, 1));
 
-    // Dynamic Connections for Totem
-    let totemTrackIndex = 0; // 0: South position (Z=1), 1: North position (Z=-1)
+    let totemTrackIndex = 0;
 
     const updateTotemConnections = () => {
       graph.removeEdge('south_pier', 'totem_head');
@@ -111,7 +116,6 @@ export const level7 = {
     };
     updateTotemConnections();
 
-    // Toggle Totem position function (interactable)
     totem.toggleTrack = () => {
       totemTrackIndex = 1 - totemTrackIndex;
       const targetZ = totemTrackIndex === 0 ? 1 : -1;
@@ -120,13 +124,11 @@ export const level7 = {
       });
     };
 
-    // Make Totem clickable/interactable
     totem.group.userData.customInteract = () => {
       totem.toggleTrack();
     };
     registerInteractable(totem);
 
-    // Button step callback
     let islandSwitchPressed = false;
     const onButtonStep = (tileId) => {
       if (tileId === 'btn_island' && !islandSwitchPressed) {
@@ -137,7 +139,6 @@ export const level7 = {
           .to({ y: 0.44 }, 200)
           .start();
 
-        // Totem chirps happily and moves North towards sanctuary
         setTimeout(() => {
           if (totemTrackIndex === 0) {
             totem.toggleTrack();

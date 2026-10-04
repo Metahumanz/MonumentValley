@@ -1,66 +1,117 @@
-// Architectural low-poly components in the iconic Monument Valley style
+// Monument Valley Architectural Geometry & 3-Tone Facet Shading Engine
+// Emulates Ustwo Games' handcrafted isometric vector illustration aesthetic
 
-export function createBlock(width = 1, height = 1, depth = 1, color = 0xe0d6c8, topColor = null) {
+// 3-Tone Shading Palette Generator
+export function createPalette(baseHex, topHex = null, darkHex = null) {
+  const baseColor = new THREE.Color(baseHex);
+  
+  // Top face: bright sunlit highlight
+  const topColor = topHex ? new THREE.Color(topHex) : baseColor.clone().offsetHSL(0, -0.05, 0.15);
+  // Left face: primary midtone
+  const leftColor = baseColor.clone();
+  // Right face: deeper ambient shadow
+  const rightColor = darkHex ? new THREE.Color(darkHex) : baseColor.clone().offsetHSL(0, 0.04, -0.16);
+
+  const matTop = new THREE.MeshBasicMaterial({ color: topColor });
+  const matLeft = new THREE.MeshBasicMaterial({ color: leftColor });
+  const matRight = new THREE.MeshBasicMaterial({ color: rightColor });
+
+  // BoxGeometry face order: +X, -X, +Y, -Y, +Z, -Z
+  // In isometric view (cam looking from +X, +Y, +Z):
+  // Facing viewer: +Y (Top), +X or +Z (Right), -X or -Z (Left)
+  const boxMaterials = [
+    matRight, // +X
+    matLeft,  // -X
+    matTop,   // +Y
+    matRight, // -Y
+    matRight, // +Z
+    matLeft   // -Z
+  ];
+
+  return {
+    top: topColor,
+    left: leftColor,
+    right: rightColor,
+    boxMaterials,
+    matTop,
+    matLeft,
+    matRight
+  };
+}
+
+// Solid architectural stone block with 3-tone shading
+export function createBlock(width = 1, height = 1, depth = 1, palette) {
   const group = new THREE.Group();
-  
-  // Base geometry
   const geom = new THREE.BoxGeometry(width, height, depth);
-  
-  let mat;
-  if (topColor) {
-    // Multi-material: top face has distinct accent
-    // Box materials order: +X, -X, +Y, -Y, +Z, -Z
-    const sideMat = new THREE.MeshLambertMaterial({ color: color, flatShading: true });
-    const topMat = new THREE.MeshLambertMaterial({ color: topColor, flatShading: true });
-    mat = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
-  } else {
-    mat = new THREE.MeshLambertMaterial({ color: color, flatShading: true });
-  }
-
-  const mesh = new THREE.Mesh(geom, mat);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  const mesh = new THREE.Mesh(geom, palette.boxMaterials);
   group.add(mesh);
-
   return group;
 }
 
-// Walkable surface tile with optional inlay border
-export function createWalkTile(x, y, z, id, baseColor = 0xded1c1, surfaceColor = 0xfffcf5) {
+// Walkable surface tile with subtle etched geometric inlay
+export function createWalkTile(x, y, z, id, palette) {
   const group = new THREE.Group();
   group.position.set(x, y, z);
   group.userData = { isTile: true, tileId: id, walkPos: new THREE.Vector3(x, y + 0.5, z) };
 
   // Main block
   const blockGeom = new THREE.BoxGeometry(1, 1, 1);
-  const sideMat = new THREE.MeshLambertMaterial({ color: baseColor, flatShading: true });
-  const topMat = new THREE.MeshLambertMaterial({ color: surfaceColor, flatShading: true });
-  const mats = [sideMat, sideMat, topMat, sideMat, sideMat, sideMat];
-
-  const blockMesh = new THREE.Mesh(blockGeom, mats);
-  blockMesh.castShadow = true;
-  blockMesh.receiveShadow = true;
+  const blockMesh = new THREE.Mesh(blockGeom, palette.boxMaterials);
   blockMesh.userData = { parentTile: group };
   group.add(blockMesh);
 
-  // Subtle inlay square on top for that delicate Monument Valley detailing
-  const inlayGeom = new THREE.PlaneGeometry(0.72, 0.72);
-  const inlayMat = new THREE.MeshBasicMaterial({ 
-    color: baseColor, 
+  // Inlay border on top
+  const borderGeom = new THREE.PlaneGeometry(0.76, 0.76);
+  const borderMat = new THREE.MeshBasicMaterial({ 
+    color: palette.right, 
     transparent: true, 
-    opacity: 0.22,
+    opacity: 0.18, 
     depthWrite: false 
   });
-  const inlay = new THREE.Mesh(inlayGeom, inlayMat);
-  inlay.rotation.x = -Math.PI / 2;
-  inlay.position.y = 0.502;
-  group.add(inlay);
+  const border = new THREE.Mesh(borderGeom, borderMat);
+  border.rotation.x = -Math.PI / 2;
+  border.position.y = 0.502;
+  group.add(border);
 
   return group;
 }
 
-// 1-unit rise stairs (oriented along +X or +Z)
-export function createStairs(x, y, z, direction = 'X+', steps = 3, color = 0xded1c1, topColor = 0xfffcf5) {
+// Architectural Tower with recessed doorway / window alcove
+export function createPalaceTower(width = 2, height = 5, depth = 2, palette, hasWindow = true) {
+  const group = new THREE.Group();
+
+  // Main tower body
+  const bodyGeom = new THREE.BoxGeometry(width, height, depth);
+  const body = new THREE.Mesh(bodyGeom, palette.boxMaterials);
+  group.add(body);
+
+  // Decorative top cornice rim
+  const corniceGeom = new THREE.BoxGeometry(width + 0.16, 0.22, depth + 0.16);
+  const cornice = new THREE.Mesh(corniceGeom, palette.boxMaterials);
+  cornice.position.y = height / 2 + 0.11;
+  group.add(cornice);
+
+  // Recessed dark window alcove on front
+  if (hasWindow) {
+    const windowGeom = new THREE.PlaneGeometry(width * 0.42, height * 0.35);
+    const windowMat = new THREE.MeshBasicMaterial({ color: 0x1b2838 });
+    const win = new THREE.Mesh(windowGeom, windowMat);
+    win.position.set(0, 0, depth / 2 + 0.01);
+    group.add(win);
+
+    // Arch header over window
+    const archGeom = new THREE.CylinderGeometry(width * 0.21, width * 0.21, 0.05, 12, 1, false, 0, Math.PI);
+    const arch = new THREE.Mesh(archGeom, windowMat);
+    arch.rotation.z = Math.PI;
+    arch.position.set(0, height * 0.175, depth / 2 + 0.01);
+    group.add(arch);
+  }
+
+  return group;
+}
+
+// 1-unit rise stairs
+export function createStairs(x, y, z, direction = 'X+', steps = 3, palette) {
   const group = new THREE.Group();
   group.position.set(x, y, z);
 
@@ -73,15 +124,8 @@ export function createStairs(x, y, z, direction = 'X+', steps = 3, color = 0xded
     const d = direction === 'Z+' || direction === 'Z-' ? stepDepth : 1;
 
     const geom = new THREE.BoxGeometry(w, h, d);
-    const sideMat = new THREE.MeshLambertMaterial({ color: color, flatShading: true });
-    const stepTopMat = new THREE.MeshLambertMaterial({ color: topColor, flatShading: true });
-    const mats = [sideMat, sideMat, stepTopMat, sideMat, sideMat, sideMat];
+    const mesh = new THREE.Mesh(geom, palette.boxMaterials);
 
-    const mesh = new THREE.Mesh(geom, mats);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-
-    // Positioning based on direction
     let offsetX = 0;
     let offsetZ = 0;
     const offsetY = -0.5 + h / 2;
@@ -103,106 +147,75 @@ export function createStairs(x, y, z, direction = 'X+', steps = 3, color = 0xded
   return group;
 }
 
-// Column / Pillar
-export function createPillar(height = 3, radius = 0.25, color = 0xc8b8a6) {
+// Slender Minaret Column firmly grounded on its plinth
+export function createPillar(height = 4, radius = 0.28, palette) {
   const group = new THREE.Group();
-  
-  // Octagonal cylinder (classic low-poly look)
+
+  // Octagonal shaft
   const geom = new THREE.CylinderGeometry(radius, radius, height, 8);
-  const mat = new THREE.MeshLambertMaterial({ color: color, flatShading: true });
-  const mesh = new THREE.Mesh(geom, mat);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  const mesh = new THREE.Mesh(geom, palette.matLeft);
   group.add(mesh);
 
-  // Capital / Base rings
-  const ringGeom = new THREE.BoxGeometry(radius * 2.6, 0.2, radius * 2.6);
-  const baseMesh = new THREE.Mesh(ringGeom, mat);
-  baseMesh.position.y = -height / 2 + 0.1;
-  group.add(baseMesh);
+  // Capital (Top)
+  const capGeom = new THREE.BoxGeometry(radius * 2.4, 0.2, radius * 2.4);
+  const cap = new THREE.Mesh(capGeom, palette.boxMaterials);
+  cap.position.y = height / 2 - 0.1;
+  group.add(cap);
 
-  const topMesh = new THREE.Mesh(ringGeom, mat);
-  topMesh.position.y = height / 2 - 0.1;
-  group.add(topMesh);
-
-  return group;
-}
-
-// Archway
-export function createArch(width = 2, height = 3, depth = 1, color = 0xded1c1) {
-  const group = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color: color, flatShading: true });
-
-  // Left pillar
-  const pillarW = 0.35;
-  const leftGeom = new THREE.BoxGeometry(pillarW, height, depth);
-  const left = new THREE.Mesh(leftGeom, mat);
-  left.position.x = -width / 2 + pillarW / 2;
-  left.castShadow = true;
-  left.receiveShadow = true;
-  group.add(left);
-
-  // Right pillar
-  const right = left.clone();
-  right.position.x = width / 2 - pillarW / 2;
-  group.add(right);
-
-  // Top lintel / arch curve
-  const topGeom = new THREE.BoxGeometry(width, 0.4, depth);
-  const topMesh = new THREE.Mesh(topGeom, mat);
-  topMesh.position.y = height / 2 + 0.2;
-  topMesh.castShadow = true;
-  topMesh.receiveShadow = true;
-  group.add(topMesh);
-
-  return group;
-}
-
-// Monument Valley Onion Dome / Minaret Finial
-export function createDome(radius = 0.6, height = 1.2, color = 0xffab91) {
-  const group = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color: color, flatShading: true });
-
-  // Lower hemisphere / cylinder
-  const baseGeom = new THREE.CylinderGeometry(radius, radius * 0.9, height * 0.4, 8);
-  const base = new THREE.Mesh(baseGeom, mat);
-  base.position.y = height * 0.2;
+  // Plinth (Base)
+  const baseGeom = new THREE.BoxGeometry(radius * 2.6, 0.3, radius * 2.6);
+  const base = new THREE.Mesh(baseGeom, palette.boxMaterials);
+  base.position.y = -height / 2 + 0.15;
   group.add(base);
 
-  // Middle swelling dome
-  const domeGeom = new THREE.ConeGeometry(radius * 1.05, height * 0.7, 8);
-  const dome = new THREE.Mesh(domeGeom, mat);
-  dome.position.y = height * 0.65;
+  return group;
+}
+
+// Monument Valley Onion Dome / Pavilion Spire
+export function createDome(radius = 0.65, height = 1.3, domeColor = 0x4db6ac, spireColor = 0xffd54f) {
+  const group = new THREE.Group();
+  const dMat = new THREE.MeshBasicMaterial({ color: domeColor });
+  const sMat = new THREE.MeshBasicMaterial({ color: spireColor });
+
+  // Base drum
+  const drumGeom = new THREE.CylinderGeometry(radius * 0.9, radius * 0.95, height * 0.35, 12);
+  const drum = new THREE.Mesh(drumGeom, dMat);
+  drum.position.y = height * 0.18;
+  group.add(drum);
+
+  // Swelling dome
+  const domeGeom = new THREE.ConeGeometry(radius * 1.05, height * 0.65, 12);
+  const dome = new THREE.Mesh(domeGeom, dMat);
+  dome.position.y = height * 0.6;
   group.add(dome);
 
-  // Golden spire tip
-  const spireMat = new THREE.MeshLambertMaterial({ color: 0xffd54f, flatShading: true });
-  const spireGeom = new THREE.CylinderGeometry(0.04, 0.1, 0.5, 6);
-  const spire = new THREE.Mesh(spireGeom, spireMat);
-  spire.position.y = height + 0.2;
+  // Golden finial spire
+  const spireGeom = new THREE.CylinderGeometry(0.04, 0.08, 0.5, 8);
+  const spire = new THREE.Mesh(spireGeom, sMat);
+  spire.position.y = height + 0.18;
   group.add(spire);
 
-  const sphereGeom = new THREE.SphereGeometry(0.12, 8, 8);
-  const sphere = new THREE.Mesh(sphereGeom, spireMat);
-  sphere.position.y = height + 0.45;
-  group.add(sphere);
+  const orbGeom = new THREE.SphereGeometry(0.12, 10, 10);
+  const orb = new THREE.Mesh(orbGeom, sMat);
+  orb.position.y = height + 0.42;
+  group.add(orb);
 
   return group;
 }
 
-// Goal Pedestal with Sacred Geometry Artifact
-export function createGoal(x, y, z, id = 'goal', accentColor = 0xffca28) {
+// Goal Altar with glowing Sacred Geometry artifact
+export function createGoal(x, y, z, id = 'goal', palette, gemColor = 0xffd54f) {
   const group = new THREE.Group();
   group.position.set(x, y, z);
   group.userData = { isGoal: true, isTile: true, tileId: id, walkPos: new THREE.Vector3(x, y + 0.5, z) };
 
   // Base tile
-  const tile = createWalkTile(0, 0, 0, id, 0xd0c4b4, 0xfffcf5);
+  const tile = createWalkTile(0, 0, 0, id, palette);
   group.add(tile);
 
-  // Glowing sacred geometry ring on floor
-  const ringGeom = new THREE.RingGeometry(0.25, 0.38, 16);
-  const ringMat = new THREE.MeshBasicMaterial({ color: accentColor, side: THREE.DoubleSide });
+  // Sacred geometry floor ring
+  const ringGeom = new THREE.RingGeometry(0.26, 0.38, 24);
+  const ringMat = new THREE.MeshBasicMaterial({ color: gemColor, side: THREE.DoubleSide });
   const ring = new THREE.Mesh(ringGeom, ringMat);
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.51;
@@ -210,18 +223,19 @@ export function createGoal(x, y, z, id = 'goal', accentColor = 0xffca28) {
 
   // Floating Sacred Geometry polyhedral crown
   const artifactGroup = new THREE.Group();
-  artifactGroup.position.set(0, 1.4, 0);
+  artifactGroup.position.set(0, 1.35, 0);
 
-  const octaGeom = new THREE.OctahedronGeometry(0.3, 0);
-  const octaMat = new THREE.MeshLambertMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.35, flatShading: true });
-  const artifact = new THREE.Mesh(octaGeom, octaMat);
-  artifactGroup.add(artifact);
+  // Glowing inner dodecahedron / octahedron
+  const innerGeom = new THREE.OctahedronGeometry(0.28, 0);
+  const innerMat = new THREE.MeshBasicMaterial({ color: gemColor });
+  const inner = new THREE.Mesh(innerGeom, innerMat);
+  artifactGroup.add(inner);
 
-  // Outer wireframe dodecahedron
-  const wireGeom = new THREE.IcosahedronGeometry(0.45, 0);
-  const wireMat = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.6 });
-  const wireMesh = new THREE.Mesh(wireGeom, wireMat);
-  artifactGroup.add(wireMesh);
+  // Wireframe outer halo
+  const outerGeom = new THREE.IcosahedronGeometry(0.44, 0);
+  const outerMat = new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, transparent: true, opacity: 0.7 });
+  const outer = new THREE.Mesh(outerGeom, outerMat);
+  artifactGroup.add(outer);
 
   group.add(artifactGroup);
   group.userData.artifactGroup = artifactGroup;
@@ -230,22 +244,18 @@ export function createGoal(x, y, z, id = 'goal', accentColor = 0xffca28) {
 }
 
 // Pressure Switch Button
-export function createButton(x, y, z, id = 'button', buttonColor = 0xff5252, rimColor = 0xdcd0c0) {
+export function createButton(x, y, z, id = 'button', buttonColor = 0xff5252, palette = null) {
   const group = new THREE.Group();
   group.position.set(x, y, z);
   group.userData = { isButton: true, isTile: true, tileId: id, isPressed: false, walkPos: new THREE.Vector3(x, y + 0.5, z) };
 
-  // Rim base
   const baseGeom = new THREE.BoxGeometry(1, 1, 1);
-  const baseMat = new THREE.MeshLambertMaterial({ color: rimColor, flatShading: true });
-  const baseMesh = new THREE.Mesh(baseGeom, baseMat);
-  baseMesh.castShadow = true;
-  baseMesh.receiveShadow = true;
+  const baseMesh = new THREE.Mesh(baseGeom, palette ? palette.boxMaterials : new THREE.MeshBasicMaterial({ color: 0xb0bec5 }));
   group.add(baseMesh);
 
-  // Depressible cylinder pad
-  const padGeom = new THREE.CylinderGeometry(0.32, 0.35, 0.12, 12);
-  const padMat = new THREE.MeshLambertMaterial({ color: buttonColor, flatShading: true });
+  // Depressible circular pad
+  const padGeom = new THREE.CylinderGeometry(0.34, 0.36, 0.12, 16);
+  const padMat = new THREE.MeshBasicMaterial({ color: buttonColor });
   const pad = new THREE.Mesh(padGeom, padMat);
   pad.position.y = 0.52;
   group.add(pad);
@@ -254,35 +264,32 @@ export function createButton(x, y, z, id = 'button', buttonColor = 0xff5252, rim
   return group;
 }
 
-// Rotator Crank / Handle with Pegs
-export function createRotatorWheel(pegs = 3, radius = 0.6, pegColor = 0xd7ccc8, handleColor = 0x8d6e63) {
+// Ornate Rotator Dial Handle (Flush brass wheel with neat grip pegs)
+export function createRotatorDial(radius = 0.55, dialColor = 0xa1664b, pegColor = 0xffd54f) {
   const wheelGroup = new THREE.Group();
 
-  // Central hub
-  const hubGeom = new THREE.CylinderGeometry(0.2, 0.2, 0.3, 12);
-  const hubMat = new THREE.MeshLambertMaterial({ color: handleColor, flatShading: true });
-  const hub = new THREE.Mesh(hubGeom, hubMat);
-  hub.rotation.x = Math.PI / 2;
-  wheelGroup.add(hub);
+  // Circular brass/wood dial plate
+  const plateGeom = new THREE.CylinderGeometry(radius, radius, 0.1, 24);
+  const plateMat = new THREE.MeshBasicMaterial({ color: dialColor });
+  const plate = new THREE.Mesh(plateGeom, plateMat);
+  plate.rotation.x = Math.PI / 2;
+  wheelGroup.add(plate);
 
-  // Spokes & Pegs
-  for (let i = 0; i < pegs; i++) {
-    const angle = (i * 2 * Math.PI) / pegs;
-    const spokeLen = radius;
-    
-    // Spoke
-    const spokeGeom = new THREE.BoxGeometry(0.08, spokeLen, 0.1);
-    const spokeMesh = new THREE.Mesh(spokeGeom, hubMat);
-    spokeMesh.position.set(Math.cos(angle) * (spokeLen / 2), Math.sin(angle) * (spokeLen / 2), 0);
-    spokeMesh.rotation.z = angle - Math.PI / 2;
-    wheelGroup.add(spokeMesh);
+  // Golden outer trim ring
+  const trimGeom = new THREE.RingGeometry(radius * 0.85, radius, 24);
+  const trimMat = new THREE.MeshBasicMaterial({ color: pegColor, side: THREE.DoubleSide });
+  const trim = new THREE.Mesh(trimGeom, trimMat);
+  trim.position.z = 0.055;
+  wheelGroup.add(trim);
 
-    // Peg handle knob
-    const pegGeom = new THREE.CylinderGeometry(0.1, 0.08, 0.4, 8);
-    const pegMat = new THREE.MeshLambertMaterial({ color: pegColor, flatShading: true });
+  // 3 Flush brass grip knobs
+  const pegMat = new THREE.MeshBasicMaterial({ color: pegColor });
+  for (let i = 0; i < 3; i++) {
+    const angle = (i * 2 * Math.PI) / 3;
+    const pegGeom = new THREE.CylinderGeometry(0.09, 0.09, 0.16, 12);
     const peg = new THREE.Mesh(pegGeom, pegMat);
     peg.rotation.x = Math.PI / 2;
-    peg.position.set(Math.cos(angle) * radius, Math.sin(angle) * radius, 0.2);
+    peg.position.set(Math.cos(angle) * (radius * 0.65), Math.sin(angle) * (radius * 0.65), 0.1);
     peg.userData = { isHandlePeg: true };
     wheelGroup.add(peg);
   }
