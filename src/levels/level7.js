@@ -1,5 +1,5 @@
-// Level 7: 友谊图腾 (The Helpful Totem) - Aesthetic Overhaul
-import { createPalette, createBlock, createWalkTile, createGoal, createButton, createPalaceTower, createDome } from '../geometry.js';
+// Level 7: 友谊图腾 (The Helpful Totem) - Grounded Monolith Architecture
+import { createPalette, createGroundedTile, createBridgeTile, createGroundedGoal, createGroundedButton, createPalaceTower, createDome, createFoundationPlinth } from '../geometry.js';
 import { Totem } from '../character.js';
 import { sound } from '../audio.js';
 
@@ -24,62 +24,63 @@ export const level7 = {
 
     const stonePal = createPalette(0x00838f, 0xe0f7fa, 0x004d40);
     const goldPal = createPalette(0xffca28, 0xfff9c4, 0xff8f00);
+    const groundY = -3.0;
 
     // Deep aquamarine water plane
-    const waterGeom = new THREE.PlaneGeometry(18, 18);
+    const waterGeom = new THREE.PlaneGeometry(20, 20);
     const waterMat = new THREE.MeshBasicMaterial({ color: 0x4dd0e1, transparent: true, opacity: 0.85 });
     const water = new THREE.Mesh(waterGeom, waterMat);
     water.rotation.x = -Math.PI / 2;
-    water.position.y = -0.05;
+    water.position.y = -2.85;
     levelGroup.add(water);
 
-    // 1. South Pier (Start)
-    const southTower = createPalaceTower(2, 6, 2, stonePal, true);
-    southTower.position.set(-2, -2, 1);
+    // Foundation reef
+    const reef = createFoundationPlinth(0, 0, 11, 8, -2.9, groundY - 1.0, stonePal);
+    levelGroup.add(reef);
+
+    // 1. South Pier (Start) - Grounded solid building
+    const southTower = createPalaceTower(-2, 1, 2.2, 0, 2.2, stonePal, groundY, true);
     levelGroup.add(southTower);
 
-    const tStart = createWalkTile(-2, 0, 1, 'start', stonePal);
+    const tStart = createGroundedTile(-2, 0, 1, 'start', stonePal, groundY);
     levelGroup.add(tStart);
     registerTile(tStart);
     graph.addNode('start', new THREE.Vector3(-2, 0.5, 1));
 
-    const tSouthPier = createWalkTile(-1, 0, 1, 'south_pier', stonePal);
+    const tSouthPier = createGroundedTile(-1, 0, 1, 'south_pier', stonePal, groundY);
     levelGroup.add(tSouthPier);
     registerTile(tSouthPier);
     graph.addNode('south_pier', new THREE.Vector3(-1, 0.5, 1));
     graph.addEdge('start', 'south_pier');
 
-    // 2. Distant Island (East)
-    const islandTower = createPalaceTower(2, 6, 2, stonePal, true);
-    islandTower.position.set(1.5, -2, 1);
+    // 2. Distant Island (East) - Grounded solid building
+    const islandTower = createPalaceTower(1.5, 1, 2.2, 0, 2.2, stonePal, groundY, true);
     levelGroup.add(islandTower);
 
-    const tIslandEdge = createWalkTile(1, 0, 1, 'island_edge', stonePal);
+    const tIslandEdge = createGroundedTile(1, 0, 1, 'island_edge', stonePal, groundY);
     levelGroup.add(tIslandEdge);
     registerTile(tIslandEdge);
     graph.addNode('island_edge', new THREE.Vector3(1, 0.5, 1));
 
-    const btnIsland = createButton(2, 0, 1, 'btn_island', 0xffca28, stonePal);
+    const btnIsland = createGroundedButton(2, 0, 1, 'btn_island', 0xffca28, stonePal, groundY);
     levelGroup.add(btnIsland);
     registerTile(btnIsland);
     graph.addNode('btn_island', new THREE.Vector3(2, 0.5, 1));
     graph.addEdge('island_edge', 'btn_island');
 
-    // 3. Goal Sanctuary Terrace (North: Z = -2)
-    const sanctuaryTower = createPalaceTower(3, 8, 2.5, stonePal, true);
-    sanctuaryTower.position.set(0, -2, -2.5);
+    // 3. Goal Sanctuary Terrace (North: Z = -2) - Grounded solid building
+    const sanctuaryTower = createPalaceTower(0, -2.5, 3.0, 1.0, 2.5, stonePal, groundY, true);
     levelGroup.add(sanctuaryTower);
 
-    const sanctDome = createDome(0.75, 1.5, 0x004d40, 0xffd54f);
-    sanctDome.position.set(0, 2.2, -2.5);
+    const sanctDome = createDome(0, 1.2, -2.5, 0.75, 1.5, 0x004d40, 0xffd54f);
     levelGroup.add(sanctDome);
 
-    const tSanctuaryEntry = createWalkTile(0, 0, -2, 'sanctuary_entry', stonePal);
+    const tSanctuaryEntry = createGroundedTile(0, 0, -2, 'sanctuary_entry', stonePal, groundY);
     levelGroup.add(tSanctuaryEntry);
     registerTile(tSanctuaryEntry);
     graph.addNode('sanctuary_entry', new THREE.Vector3(0, 0.5, -2));
 
-    const goal = createGoal(0, 1, -3, 'goal', stonePal, 0xffd54f);
+    const goal = createGroundedGoal(0, 1, -3, 'goal', stonePal, 0xffd54f, groundY);
     levelGroup.add(goal);
     registerTile(goal);
     graph.addNode('goal', new THREE.Vector3(0, 1.5, -3));
@@ -91,7 +92,7 @@ export const level7 = {
     totem.group.position.set(0, totemY, 1);
     levelGroup.add(totem.group);
 
-    const totemHeadTile = createWalkTile(0, 0, 1, 'totem_head', goldPal);
+    const totemHeadTile = createBridgeTile(0, 0, 1, 'totem_head', goldPal, 0.8);
     levelGroup.add(totemHeadTile);
     registerTile(totemHeadTile);
     graph.addNode('totem_head', new THREE.Vector3(0, 0.5, 1));
@@ -136,7 +137,7 @@ export const level7 = {
         sound.playSwitch();
 
         new TWEEN.Tween(btnIsland.userData.padMesh.position)
-          .to({ y: 0.44 }, 200)
+          .to({ y: btnIsland.userData.padMesh.position.y - 0.08 }, 200)
           .start();
 
         setTimeout(() => {

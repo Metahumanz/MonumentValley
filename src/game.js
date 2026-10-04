@@ -260,7 +260,8 @@ export class Game {
       const tileRoot = hit.object.userData.tileRoot;
       if (tileRoot && tileRoot.userData && tileRoot.userData.isTile) {
         const destId = tileRoot.userData.tileId;
-        this.spawnClickRipple(tileRoot.position.x, tileRoot.position.y + 0.5, tileRoot.position.z);
+        const walkPos = tileRoot.userData.walkPos || new THREE.Vector3(tileRoot.position.x, tileRoot.position.y + 0.5, tileRoot.position.z);
+        this.spawnClickRipple(walkPos.x, walkPos.y, walkPos.z);
         this.moveIdaTo(destId);
       }
     }

@@ -1,5 +1,5 @@
-// Level 2: 旋轴之径 (Path of the Pivot) - Masterpiece Overhaul
-import { createPalette, createBlock, createWalkTile, createGoal, createDome, createPalaceTower, createPillar } from '../geometry.js';
+// Level 2: 旋轴之径 (Path of the Pivot) - Grounded Monolith Architecture
+import { createPalette, createGroundedTile, createBridgeTile, createGroundedGoal, createDome, createPalaceTower, createGroundedPillar, createFoundationPlinth } from '../geometry.js';
 import { Rotator } from '../mechanisms.js';
 
 export const level2 = {
@@ -21,93 +21,80 @@ export const level2 = {
     levelGroup.name = 'Level2';
     scene.add(levelGroup);
 
-    // Architectural color palettes
     const stonePal = createPalette(0x68b8ad, 0xe4f7f4, 0x41958b);
-    const bridgePal = createPalette(0xb07d62, 0xffe2cc, 0x7c4935); // warm rich teak
-    const waterPal = createPalette(0x80cbc4, 0xb2dfdb, 0x4db6ac);
+    const bridgePal = createPalette(0xb07d62, 0xffe2cc, 0x7c4935);
+    const groundY = -3.0;
 
-    // 1. Tranquil Pastel Water Pool Base
-    const waterGeom = new THREE.PlaneGeometry(18, 18);
+    // 1. Serene Turquoise Water Base
+    const waterGeom = new THREE.PlaneGeometry(20, 20);
     const waterMat = new THREE.MeshBasicMaterial({ color: 0x8fe2d8, transparent: true, opacity: 0.85 });
     const water = new THREE.Mesh(waterGeom, waterMat);
     water.rotation.x = -Math.PI / 2;
-    water.position.y = -3.0;
+    water.position.y = -2.85;
     levelGroup.add(water);
 
-    // 2. Left Palace Tower (Firmly grounded in water)
-    const leftTower = createPalaceTower(2, 6, 2, stonePal, true);
-    leftTower.position.set(-3, -1.0, 0);
+    // Submerged foundation reef
+    const reef = createFoundationPlinth(0, 0.5, 12, 6, -2.9, groundY - 1.0, stonePal);
+    levelGroup.add(reef);
+
+    // 2. Left Palace Tower (Solid grounded building)
+    const leftTower = createPalaceTower(-3, 0, 2.2, 2.0, 2.2, stonePal, groundY, true);
     levelGroup.add(leftTower);
 
-    // Left Palace Grand Golden Dome (securely atop the tower)
-    const leftDome = createDome(0.65, 1.4, 0x41958b, 0xffd54f);
-    leftDome.position.set(-3, 2.1, 0);
+    const leftDome = createDome(-3, 2.2, 0, 0.7, 1.4, 0x41958b, 0xffd54f);
     levelGroup.add(leftDome);
 
-    // Walkway tiles on Left Palace terrace
-    const tStart = createWalkTile(-3, 0, 1, 'start', stonePal);
+    // Grounded Left Walkway (Solid ramparts from groundY to Y=0)
+    const tStart = createGroundedTile(-3, 0, 1, 'start', stonePal, groundY);
     levelGroup.add(tStart);
     registerTile(tStart);
     graph.addNode('start', new THREE.Vector3(-3, 0.5, 1));
 
-    const tLeftEdge = createWalkTile(-2, 0, 1, 'left_edge', stonePal);
+    const tLeftEdge = createGroundedTile(-2, 0, 1, 'left_edge', stonePal, groundY);
     levelGroup.add(tLeftEdge);
     registerTile(tLeftEdge);
     graph.addNode('left_edge', new THREE.Vector3(-2, 0.5, 1));
     graph.addEdge('start', 'left_edge');
 
-    // Support block below tLeftEdge
-    const leftEdgeBase = createBlock(1, 4, 1, stonePal);
-    leftEdgeBase.position.set(-2, -2.0, 1);
-    levelGroup.add(leftEdgeBase);
-
-    // 3. Right Palace Sanctuary (Grounded in water)
-    const rightTower = createPalaceTower(2, 6, 2, stonePal, true);
-    rightTower.position.set(3, -1.0, 0);
+    // 3. Right Palace Sanctuary (Solid grounded building)
+    const rightTower = createPalaceTower(3, 0, 2.2, 2.0, 2.2, stonePal, groundY, true);
     levelGroup.add(rightTower);
 
-    const rightDome = createDome(0.65, 1.4, 0x41958b, 0xffd54f);
-    rightDome.position.set(3, 2.1, 0);
+    const rightDome = createDome(3, 2.2, 0, 0.7, 1.4, 0x41958b, 0xffd54f);
     levelGroup.add(rightDome);
 
-    const tRightEdge = createWalkTile(2, 0, 1, 'right_edge', stonePal);
+    // Grounded Right Walkway & Goal Altar
+    const tRightEdge = createGroundedTile(2, 0, 1, 'right_edge', stonePal, groundY);
     levelGroup.add(tRightEdge);
     registerTile(tRightEdge);
     graph.addNode('right_edge', new THREE.Vector3(2, 0.5, 1));
 
-    const rightEdgeBase = createBlock(1, 4, 1, stonePal);
-    rightEdgeBase.position.set(2, -2.0, 1);
-    levelGroup.add(rightEdgeBase);
-
-    // Sacred Geometry Golden Altar on Right Palace
-    const goal = createGoal(3, 0, 1, 'goal', stonePal, 0xffd54f);
+    const goal = createGroundedGoal(3, 0, 1, 'goal', stonePal, 0xffd54f, groundY);
     levelGroup.add(goal);
     registerTile(goal);
     graph.addNode('goal', new THREE.Vector3(3, 0.5, 1));
     graph.addEdge('right_edge', 'goal');
 
-    // 4. Central Rotating Teak Bridge
-    // Pivot Plinth rising from water
-    const pivotPillar = createPillar(4.5, 0.55, stonePal);
-    pivotPillar.position.set(0, -2.0, 1);
-    levelGroup.add(pivotPillar);
+    // 4. Central Solid Pivot Plinth (Massive pillar rooted into the water bed)
+    const pivotPlinth = createGroundedPillar(0, 1, -0.4, 0.65, stonePal, groundY);
+    levelGroup.add(pivotPlinth);
 
     // Golden circular cog ring on plinth top
-    const cogGeom = new THREE.CylinderGeometry(0.72, 0.72, 0.15, 24);
+    const cogGeom = new THREE.CylinderGeometry(0.72, 0.72, 0.14, 24);
     const cogMat = new THREE.MeshBasicMaterial({ color: 0xffd54f });
     const cog = new THREE.Mesh(cogGeom, cogMat);
-    cog.position.set(0, -0.4, 1);
+    cog.position.set(0, -0.32, 1);
     levelGroup.add(cog);
 
-    // Rotator mechanism
+    // Rotator Mechanism with flush brass dial
     const bridgeRotator = new Rotator({
       id: 'bridge_rotator',
       axis: 'y',
       snapAngles: [0, 90, 180, 270],
       initialAngleIndex: 0, // initially vertical (Z axis, disconnected)
       hasHandle: true,
-      handlePosition: new THREE.Vector3(0, -0.5, 0.75), // flush on the front face of pivot
-      handleRadius: 0.48,
+      handlePosition: new THREE.Vector3(0, -0.45, 0.72),
+      handleRadius: 0.46,
       dialColor: 0x8d5b4c,
       pegColor: 0xffd54f
     });
@@ -115,7 +102,7 @@ export const level2 = {
     levelGroup.add(bridgeRotator.group);
     registerInteractable(bridgeRotator);
 
-    // Bridge tiles (3 blocks)
+    // Solid Teak Bridge Girder (3 blocks with solid thickness)
     const bridgeTileNodes = [
       { id: 'b_neg', localPos: new THREE.Vector3(0, 0, -1) },
       { id: 'b_mid', localPos: new THREE.Vector3(0, 0, 0) },
@@ -123,7 +110,7 @@ export const level2 = {
     ];
 
     bridgeTileNodes.forEach(b => {
-      const tile = createWalkTile(b.localPos.x, b.localPos.y, b.localPos.z, b.id, bridgePal);
+      const tile = createBridgeTile(b.localPos.x, b.localPos.y, b.localPos.z, b.id, bridgePal, 0.75);
       bridgeRotator.group.add(tile);
       registerTile(tile);
       graph.addNode(b.id, new THREE.Vector3(0, 0.5, 1));
