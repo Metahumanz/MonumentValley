@@ -1,164 +1,109 @@
-// Level 5: 潘洛斯回梯 (The Penrose Steps) - Grounded Monolith Architecture
-import { createPalette, createGroundedTile, createBridgeTile, createGroundedGoal, createGroundedStairs, createPalaceTower, createFoundationPlinth } from '../geometry.js';
+// Level 5 · 潘洛斯回梯 — The Penrose Steps
+// The goal tower's top face lands on exactly the same screen pixels as the
+// tile beside the start plaza — a four-unit climb that looks like one step.
+// The real route is a long stair that secretly returns to where it began.
+
+import { dome, minaret, pillar, lantern, arch, goalAltar, cypress, banner, water } from '../core/props.js';
 import { Rotator } from '../mechanisms.js';
 
 export const level5 = {
   id: 5,
   title: '第五章 · 潘洛斯回梯',
   subtitle: 'The Penrose Steps',
-  description: '永恒攀登的阶梯，在旋转的枢纽中跨越维度的高差。',
+  description: '永无止境的阶梯：你以为近在咫尺的顶端，其实高悬四丈。',
   theme: {
-    skyTop: '#e8eaf6',
-    skyBottom: '#c5cae9',
-    stoneBase: '#3f51b5',
-    stoneSurface: '#ffffff',
-    accent: '#ffd700'
+    skyTop: '#e7f3ea', skyBottom: '#b6d9c6', accent: '#2f7d5c',
+    haze: '#d3ead9', hazeAmount: 0.16
   },
-  soundScale: 'mystic',
+  ambientFreq: 196.00,
 
-  build(scene, graph, registerTile, registerInteractable) {
-    const levelGroup = new THREE.Group();
-    levelGroup.name = 'Level5';
-    scene.add(levelGroup);
+  build(b) {
+    b.pal('moss', 0x6f9e7c, { top: 0xa8ccae, lit: 0x6f9e7c, shade: 0x517a5c, core: 0x395a42 });
+    b.pal('ivory', 0xe4e0cf, { top: 0xfbf8ee, lit: 0xe4e0cf, shade: 0xc2bda9, core: 0x9e9a88 });
+    b.pal('jade', 0x4f8f78, { top: 0x86bfa5, lit: 0x4f8f78, shade: 0x3a6d5b, core: 0x284f41 });
+    b.pal('gold', 0xe8b44a, { top: 0xffdd8a, lit: 0xe8b44a, shade: 0xbd8c2c, core: 0x936a1c });
+    b.pal('deep', 0x4a7358, { top: 0x7aa287, lit: 0x4a7358, shade: 0x35553f, core: 0x24392b });
 
-    const stonePal = createPalette(0x3f51b5, 0xffffff, 0x1a237e);
-    const goldPal = createPalette(0xffd54f, 0xfff9c4, 0xff8f00);
-    const groundY = -3.0;
+    const moss = b.get('moss'), ivory = b.get('ivory'), jade = b.get('jade'), deep = b.get('deep');
 
-    // Deep water mirror
-    const waterGeom = new THREE.PlaneGeometry(20, 20);
-    const waterMat = new THREE.MeshBasicMaterial({ color: 0x9fa8da, transparent: true, opacity: 0.85 });
-    const water = new THREE.Mesh(waterGeom, waterMat);
-    water.rotation.x = -Math.PI / 2;
-    water.position.y = -2.85;
-    levelGroup.add(water);
+    const rock = b.terrain({ name: 'rock', palette: 'ivory', baseY: -9 });
 
-    // Massive stepped ziggurat foundation
-    const reef = createFoundationPlinth(0, 0, 10, 10, -2.5, groundY - 1.0, stonePal);
-    levelGroup.add(reef);
+    // ------------------------------------------------------ lower gallery
+    const start = rock.cell(0, 0, 0, { id: 'start' });
+    const a = rock.cell(0, 0, 1, { id: 'a' });
+    const bb = rock.cell(0, 0, 2, { id: 'b' });
+    const c = rock.cell(0, 0, 3, { id: 'c' });
+    const d = rock.cell(0, 0, 4, { id: 'd' });
+    rock.cell(0, 0, -1, { walkable: false });
+    rock.cell(-1, 0, 0, { walkable: false });
+    rock.cell(1, 0, 2, { walkable: false });
 
-    // Solid Central Monolith Core extending to groundY
-    const centralTower = createPalaceTower(0, 0, 3.2, 3.0, 3.2, stonePal, groundY, true);
-    levelGroup.add(centralTower);
+    // ------------------------------------------------- the endless stairs
+    const stair = rock.stairs(4, 4, 4, 'x-', 4, { palette: 'moss' });
+    const top = rock.cell(5, 4, 4, { id: 'top' });
+    rock.cell(4, 4, 5, { walkable: false });
 
-    // 1. Stair 1 (South): from (-1, 0, 2) up to (1, 1, 2)
-    const startTile = createGroundedTile(-2, 0, 2, 'start', stonePal, groundY);
-    levelGroup.add(startTile);
-    registerTile(startTile);
-    graph.addNode('start', new THREE.Vector3(-2, 0.5, 2));
+    // The pivot terrace for the last arm
+    const mid = rock.cell(5, 4, 3, { id: 'mid' });
+    const pivot = rock.cell(5, 4, 1, { id: 'pivot' });
+    const goalCell = rock.cell(5, 4, -1, { id: 'goal' });
+    rock.cell(6, 4, 2, { walkable: false });
+    rock.cell(4, 4, 2, { walkable: false });
+    rock.cell(5, 4, 5, { walkable: false });
 
-    const s1A = createGroundedTile(-1, 0, 2, 's1_a', stonePal, groundY);
-    levelGroup.add(s1A);
-    registerTile(s1A);
-    graph.addNode('s1_a', new THREE.Vector3(-1, 0.5, 2));
-    graph.addEdge('start', 's1_a');
+    // Background skyline
+    const sky = b.terrain({ name: 'sky', palette: 'deep', baseY: -12 });
+    sky.cell(2, 5, 6, { walkable: false });
+    sky.cell(-3, 3, 3, { walkable: false });
 
-    const stairS = createGroundedStairs(0, 0.5, 2, 'X+', 2, stonePal, groundY);
-    levelGroup.add(stairS);
+    // --------------------------------------------------------------- arm
+    const arm = new Rotator({
+      builder: b, id: 'summit_arm', position: new THREE.Vector3(5, 4, 1),
+      axis: 'y', steps: 4, initialStep: 1, dial: false
+    }).attach();
+    arm.addTile(0, 0, 1, 'arm_up', moss);
+    arm.addTile(0, 0, -1, 'arm_dn', moss);
+    arm.updateNodes();
 
-    const s1B = createGroundedTile(1, 1, 2, 's1_b', stonePal, groundY);
-    levelGroup.add(s1B);
-    registerTile(s1B);
-    graph.addNode('s1_b', new THREE.Vector3(1, 1.5, 2));
-    graph.addEdge('s1_a', 's1_b');
+    // -------------------------------------------------------------- links
+    const g = b.graph;
+    g.chain([start, a, bb, c, d, stair[3], stair[2], stair[1], stair[0], top, mid]);
+    g.rule([mid, 'arm_up', pivot, 'arm_dn', goalCell], () => arm.stepIndex === 0);
 
-    // 2. Stair 2 (East): from (2, 1, 1) up to (2, 2, -1)
-    const cornerSE = createGroundedTile(2, 1, 2, 'corner_se', stonePal, groundY);
-    levelGroup.add(cornerSE);
-    registerTile(cornerSE);
-    graph.addNode('corner_se', new THREE.Vector3(2, 1.5, 2));
-    graph.addEdge('s1_b', 'corner_se');
+    // -------------------------------------------------------------- decor
+    const altar = goalAltar({ gem: 0x9fe8c2, pal: jade, halo: 0xeefff4 });
+    b.decor(altar, { x: 5, y: 4, z: 0, w: 1, h: 1.7, d: 1, name: 'altar', soft: true });
 
-    const stairE = createGroundedStairs(2, 1.5, 0, 'Z-', 2, stonePal, groundY);
-    levelGroup.add(stairE);
+    b.decor(arch({ span: 2.0, spring: 0.7, thick: 0.34, depth: 0.4, pal: ivory }),
+      { x: 0, y: 0, z: 5, w: 2.34, h: 1.87, d: 0.4, name: 'arch1' });
+    rock.cell(-1, 0, 5, { walkable: false });
+    rock.cell(1, 0, 5, { walkable: false });
 
-    const s2B = createGroundedTile(2, 2, -1, 's2_b', stonePal, groundY);
-    levelGroup.add(s2B);
-    registerTile(s2B);
-    graph.addNode('s2_b', new THREE.Vector3(2, 2.5, -1));
-    graph.addEdge('corner_se', 's2_b');
+    b.decor(dome({ radius: 0.62, height: 1.3, bodyPal: jade, gold: 0xffe0a0 }),
+      { x: 2, y: 5, z: 6, w: 1.3, h: 1.85, d: 1.3, name: 'skyDome', noFrame: true });
+    b.decor(minaret({ height: 1.6, radius: 0.26, pal: jade, gold: 0xffd98a }),
+      { x: -3, y: 3, z: 3, w: 0.7, h: 2.2, d: 0.7, name: 'skySpire', noFrame: true });
 
-    // 3. Stair 3 (North): from (1, 2, -2) up to (-1, 3, -2)
-    const cornerNE = createGroundedTile(2, 2, -2, 'corner_ne', stonePal, groundY);
-    levelGroup.add(cornerNE);
-    registerTile(cornerNE);
-    graph.addNode('corner_ne', new THREE.Vector3(2, 2.5, -2));
-    graph.addEdge('s2_b', 'corner_ne');
+    b.decor(dome({ radius: 0.44, height: 1.0, bodyPal: moss, gold: 0xffe0a0 }),
+      { x: 6, y: 4, z: 4, w: 1.0, h: 1.5, d: 1.0, name: 'topDome' });
+    b.decor(pillar({ height: 1.6, radius: 0.22, pal: moss }), { x: 6, y: 4, z: 2, w: 0.55, h: 1.6, d: 0.55, name: 'pivotPillar' });
+    b.decor(pillar({ height: 1.6, radius: 0.22, pal: moss }), { x: 4, y: 4, z: 2, w: 0.55, h: 1.6, d: 0.55, name: 'pivotPillar2' });
 
-    const stairN = createGroundedStairs(0, 2.5, -2, 'X-', 2, stonePal, groundY);
-    levelGroup.add(stairN);
+    b.decor(cypress({ height: 1.6, color: 0x5f8f6c }), { x: 1, y: 0, z: 2, w: 0.7, h: 1.6, d: 0.7, name: 'tree1', soft: true });
+    b.decor(cypress({ height: 1.2, color: 0x74a37f }), { x: -1, y: 0, z: 3, w: 0.6, h: 1.2, d: 0.6, name: 'tree2', soft: true });
+    b.decor(banner({ height: 1.4, color: 0x2f7d5c, pal: moss }), { x: 0, y: 4, z: 4, w: 0.4, h: 1.4, d: 0.4, name: 'banner1', soft: true });
+    b.decor(lantern({ color: 0xbdf0d2, post: 0.5 }), { x: 4, y: 4, z: 3.4, w: 0.42, h: 0.95, d: 0.42, name: 'lamp1', soft: true });
+    b.decor(lantern({ color: 0xbdf0d2, post: 0.5 }), { x: -1, y: 0, z: 1, w: 0.42, h: 0.95, d: 0.42, name: 'lamp2', soft: true });
 
-    const s3B = createGroundedTile(-1, 3, -2, 's3_b', stonePal, groundY);
-    levelGroup.add(s3B);
-    registerTile(s3B);
-    graph.addNode('s3_b', new THREE.Vector3(-1, 3.5, -2));
-    graph.addEdge('corner_ne', 's3_b');
-
-    const cornerNW = createGroundedTile(-2, 3, -2, 'corner_nw', stonePal, groundY);
-    levelGroup.add(cornerNW);
-    registerTile(cornerNW);
-    graph.addNode('corner_nw', new THREE.Vector3(-2, 3.5, -2));
-    graph.addEdge('s3_b', 'corner_nw');
-
-    // 4. Central Rotator Pavilion
-    const rotPavilion = new Rotator({
-      id: 'penrose_rotator',
-      axis: 'y',
-      snapAngles: [0, 90, 180, 270],
-      initialAngleIndex: 1,
-      hasHandle: true,
-      handlePosition: new THREE.Vector3(0, -0.45, 0.72),
-      handleRadius: 0.45,
-      dialColor: 0x1a237e,
-      pegColor: 0xffd700
-    });
-    rotPavilion.group.position.set(0, 3, 0);
-    levelGroup.add(rotPavilion.group);
-    registerInteractable(rotPavilion);
-
-    const rotTile1 = createBridgeTile(-1, 0, 0, 'rot_tile1', goldPal, 0.75);
-    rotPavilion.group.add(rotTile1);
-    registerTile(rotTile1);
-    graph.addNode('rot_tile1', new THREE.Vector3(-1, 3.5, 0));
-
-    const rotTile2 = createBridgeTile(0, 0, 0, 'rot_tile2', goldPal, 0.75);
-    rotPavilion.group.add(rotTile2);
-    registerTile(rotTile2);
-    graph.addNode('rot_tile2', new THREE.Vector3(0, 3.5, 0));
-    graph.addEdge('rot_tile1', 'rot_tile2');
-
-    // 5. High Sanctum Goal Altar at (0, 3, -1)
-    const goal = createGroundedGoal(0, 3, -1, 'goal', stonePal, 0xffd700, groundY);
-    levelGroup.add(goal);
-    registerTile(goal);
-    graph.addNode('goal', new THREE.Vector3(0, 3.5, -1));
-
-    const updatePenroseConnections = (angle) => {
-      graph.removeEdge('corner_nw', 'rot_tile1');
-      graph.removeEdge('rot_tile2', 'goal');
-
-      if (angle === 0) {
-        graph.nodes.get('rot_tile1').position.set(-1, 3.5, 0);
-        graph.nodes.get('rot_tile2').position.set(0, 3.5, 0);
-
-        graph.addEdge('corner_nw', 'rot_tile1');
-        graph.addEdge('rot_tile2', 'goal');
-      } else {
-        const rad = THREE.MathUtils.degToRad(angle);
-        graph.nodes.get('rot_tile1').position.set(-Math.cos(rad), 3.5, -Math.sin(rad));
-      }
-    };
-
-    rotPavilion.onChange = updatePenroseConnections;
-    updatePenroseConnections(rotPavilion.getAngle());
+    const waterMesh = water({ size: 36, deep: 0x2f6f66, shallow: 0x9fd8c8, opacity: 0.9 });
+    waterMesh.position.y = -3.6;
+    waterMesh.userData.noFrame = true;
+    b.group.add(waterMesh);
 
     return {
-      group: levelGroup,
       startNodeId: 'start',
       goalNodeId: 'goal',
-      rotators: [rotPavilion],
-      cameraTarget: new THREE.Vector3(0, 1.5, 0),
-      cameraZoom: 34
+      frame: { floorY: -0.6 }
     };
   }
 };

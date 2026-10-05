@@ -1,165 +1,106 @@
-// Level 2: 旋轴之径 (Path of the Pivot) - Grounded Monolith Architecture
-import { createPalette, createGroundedTile, createBridgeTile, createGroundedGoal, createDome, createPalaceTower, createGroundedPillar, createFoundationPlinth } from '../geometry.js';
+// Level 2 · 旋轴之径 — Path of the Pivot
+// Teaches: grab the arm and drag it (or click it) to swing the bridge into
+// place. The arm is a real object in the world — nothing else turns.
+
+import { dome, minaret, pillar, lantern, goalAltar, cypress, water } from '../core/props.js';
 import { Rotator } from '../mechanisms.js';
+import { sound } from '../audio.js';
 
 export const level2 = {
   id: 2,
   title: '第二章 · 旋轴之径',
   subtitle: 'Path of the Pivot',
-  description: '轻旋雕金轮盘，拼合横跨青玉水榭的浮桥。',
+  description: '拖动中央的铜制旋臂，把浮桥对准两岸。',
   theme: {
-    skyTop: '#d5f0eb',
-    skyBottom: '#a9dfd8',
-    stoneBase: '#68b8ad',
-    stoneSurface: '#e4f7f4',
-    accent: '#00897b'
+    skyTop: '#dff3ee', skyBottom: '#9fd9d0', accent: '#0f8f83',
+    haze: '#c7ece5', hazeAmount: 0.16
   },
-  soundScale: 'default',
+  ambientFreq: 164.81,
 
-  build(scene, graph, registerTile, registerInteractable) {
-    const levelGroup = new THREE.Group();
-    levelGroup.name = 'Level2';
-    scene.add(levelGroup);
+  build(b) {
+    b.pal('jade', 0x64b3a8, { top: 0xa9e0d6, lit: 0x64b3a8, shade: 0x459184, core: 0x2f6d63 });
+    b.pal('teak', 0xb07d5a, { top: 0xe0b48c, lit: 0xb07d5a, shade: 0x8a5f41, core: 0x66432c });
+    b.pal('gold', 0xe8b44a, { top: 0xffdd8a, lit: 0xe8b44a, shade: 0xbd8c2c, core: 0x936a1c });
+    b.pal('deepjade', 0x4d9187, { top: 0x7fc0b5, lit: 0x4d9187, shade: 0x376e66, core: 0x27524c });
 
-    const stonePal = createPalette(0x68b8ad, 0xe4f7f4, 0x41958b);
-    const bridgePal = createPalette(0xb07d62, 0xffe2cc, 0x7c4935);
-    const groundY = -3.0;
+    const jade = b.get('jade'), teak = b.get('teak');
 
-    // 1. Serene Turquoise Water Base
-    const waterGeom = new THREE.PlaneGeometry(20, 20);
-    const waterMat = new THREE.MeshBasicMaterial({ color: 0x8fe2d8, transparent: true, opacity: 0.85 });
-    const water = new THREE.Mesh(waterGeom, waterMat);
-    water.rotation.x = -Math.PI / 2;
-    water.position.y = -2.85;
-    levelGroup.add(water);
+    // ------------------------------------------------------------ islands
+    const banks = b.terrain({ name: 'banks', palette: 'jade', baseY: -7 });
+    const start = banks.cell(0, 1, 0, { id: 'start' });
+    const left = banks.cell(1, 1, 0, { id: 'left' });
+    banks.cell(0, 1, -1, { walkable: false });
+    banks.cell(1, 1, 1, { walkable: false });
 
-    // Submerged foundation reef
-    const reef = createFoundationPlinth(0, 0.5, 12, 6, -2.9, groundY - 1.0, stonePal);
-    levelGroup.add(reef);
+    const right = banks.cell(5, 1, 0, { id: 'right' });
+    const r2 = banks.cell(5, 1, -1, { id: 'r2' });
+    const goalCell = banks.cell(5, 1, -2, { id: 'goal' });
+    banks.cell(6, 1, 0, { walkable: false });
+    banks.cell(4, 1, 0, { walkable: false });
 
-    // 2. Left Palace Tower (Solid grounded building)
-    const leftTower = createPalaceTower(-3, 0, 2.2, 2.0, 2.2, stonePal, groundY, true);
-    levelGroup.add(leftTower);
+    // Background skyline
+    const sky = b.terrain({ name: 'sky', palette: 'deepjade', baseY: -10 });
+    sky.cell(3, 3, 2, { walkable: false });
+    sky.cell(-2, 2, 1, { walkable: false });
 
-    const leftDome = createDome(-3, 2.2, 0, 0.7, 1.4, 0x41958b, 0xffd54f);
-    levelGroup.add(leftDome);
+    // ---------------------------------------------------------- the pivot
+    banks.cell(3, 0, 0, { walkable: false });
 
-    // Grounded Left Walkway (Solid ramparts from groundY to Y=0)
-    const tStart = createGroundedTile(-3, 0, 1, 'start', stonePal, groundY);
-    levelGroup.add(tStart);
-    registerTile(tStart);
-    graph.addNode('start', new THREE.Vector3(-3, 0.5, 1));
+    const arm = new Rotator({
+      builder: b, id: 'pivot_arm', position: new THREE.Vector3(3, 1, 0),
+      axis: 'y', steps: 4, initialStep: 1, dial: false
+    }).attach();
+    const a1 = arm.addTile(-1, 0, 0, 'arm_a', teak);
+    const a2 = arm.addTile(0, 0, 0, 'arm_b', teak);
+    const a3 = arm.addTile(1, 0, 0, 'arm_c', teak);
+    const A1 = 'arm_a', A2 = 'arm_b', A3 = 'arm_c';
 
-    const tLeftEdge = createGroundedTile(-2, 0, 1, 'left_edge', stonePal, groundY);
-    levelGroup.add(tLeftEdge);
-    registerTile(tLeftEdge);
-    graph.addNode('left_edge', new THREE.Vector3(-2, 0.5, 1));
-    graph.addEdge('start', 'left_edge');
+    // Brass crank on the hub so the grab target reads clearly.
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.06, 0.62, 8),
+      new THREE.MeshBasicMaterial({ color: 0xc98f5e })
+    );
+    post.position.y = 0.31;
+    a2.add(post);
+    const knob = new THREE.Mesh(
+      new THREE.TorusGeometry(0.18, 0.055, 8, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffd54f })
+    );
+    knob.position.y = 0.66;
+    knob.rotation.y = Math.PI / 4;
+    a2.add(knob);
+    arm.update();
 
-    // 3. Right Palace Sanctuary (Solid grounded building)
-    const rightTower = createPalaceTower(3, 0, 2.2, 2.0, 2.2, stonePal, groundY, true);
-    levelGroup.add(rightTower);
+    // ------------------------------------------------------------- links
+    const g = b.graph;
+    g.chain([start, left]);
+    g.chain([right, r2, goalCell]);
+    g.rule([left, A1, A2, A3, right], () => arm.stepIndex === 0);
+    arm.updateNodes();
 
-    const rightDome = createDome(3, 2.2, 0, 0.7, 1.4, 0x41958b, 0xffd54f);
-    levelGroup.add(rightDome);
+    // -------------------------------------------------------------- decor
+    b.decor(pillar({ height: 0.9, radius: 0.2, pal: jade }), { x: 0, y: 1, z: -1, w: 0.5, h: 0.9, d: 0.5, name: 'post1' });
+    b.decor(dome({ radius: 0.55, height: 1.2, bodyPal: teak, gold: 0xffe0a0 }), { x: 6, y: 1, z: 0, w: 1.2, h: 1.7, d: 1.2, name: 'rDome' });
+    b.decor(dome({ radius: 0.62, height: 1.3, bodyPal: jade, gold: 0xffe0a0 }), { x: 3, y: 3, z: 2, w: 1.3, h: 1.85, d: 1.3, name: 'skyDome', noFrame: true });
+    b.decor(minaret({ height: 1.4, radius: 0.24, pal: teak, gold: 0xffd98a }), { x: -2, y: 2, z: 1, w: 0.7, h: 2.0, d: 0.7, name: 'skySpire', noFrame: true });
 
-    // Grounded Right Walkway & Goal Altar
-    const tRightEdge = createGroundedTile(2, 0, 1, 'right_edge', stonePal, groundY);
-    levelGroup.add(tRightEdge);
-    registerTile(tRightEdge);
-    graph.addNode('right_edge', new THREE.Vector3(2, 0.5, 1));
+    const altar = goalAltar({ gem: 0x7ff0dc, pal: jade, halo: 0xe8fffb });
+    b.decor(altar, { x: 5, y: 1, z: -2, w: 1, h: 1.7, d: 1, name: 'altar', soft: true });
 
-    const goal = createGroundedGoal(3, 0, 1, 'goal', stonePal, 0xffd54f, groundY);
-    levelGroup.add(goal);
-    registerTile(goal);
-    graph.addNode('goal', new THREE.Vector3(3, 0.5, 1));
-    graph.addEdge('right_edge', 'goal');
+    b.decor(cypress({ height: 1.6, color: 0x5f9c86 }), { x: 4, y: 1, z: 0, w: 0.7, h: 1.6, d: 0.7, name: 'tree1', soft: true });
+    b.decor(cypress({ height: 1.25, color: 0x74ab94 }), { x: 0, y: 1, z: 1, w: 0.6, h: 1.25, d: 0.6, name: 'tree2', soft: true });
+    b.decor(lantern({ color: 0xa8f0e2, post: 0.5 }), { x: 1, y: 1, z: 1, w: 0.42, h: 0.95, d: 0.42, name: 'lamp1', soft: true });
+    b.decor(lantern({ color: 0xa8f0e2, post: 0.5 }), { x: 6, y: 1, z: -1, w: 0.42, h: 0.95, d: 0.42, name: 'lamp2', soft: true });
 
-    // 4. Central Solid Pivot Plinth (Massive pillar rooted into the water bed)
-    const pivotPlinth = createGroundedPillar(0, 1, -0.4, 0.65, stonePal, groundY);
-    levelGroup.add(pivotPlinth);
-
-    // Golden circular cog ring on plinth top
-    const cogGeom = new THREE.CylinderGeometry(0.72, 0.72, 0.14, 24);
-    const cogMat = new THREE.MeshBasicMaterial({ color: 0xffd54f });
-    const cog = new THREE.Mesh(cogGeom, cogMat);
-    cog.position.set(0, -0.32, 1);
-    levelGroup.add(cog);
-
-    // Rotator Mechanism with flush brass dial
-    const bridgeRotator = new Rotator({
-      id: 'bridge_rotator',
-      axis: 'y',
-      snapAngles: [0, 90, 180, 270],
-      initialAngleIndex: 0, // initially vertical (Z axis, disconnected)
-      hasHandle: true,
-      handlePosition: new THREE.Vector3(0, -0.45, 0.72),
-      handleRadius: 0.46,
-      dialColor: 0x8d5b4c,
-      pegColor: 0xffd54f
-    });
-    bridgeRotator.group.position.set(0, 0, 1);
-    levelGroup.add(bridgeRotator.group);
-    registerInteractable(bridgeRotator);
-
-    // Solid Teak Bridge Girder (3 blocks with solid thickness)
-    const bridgeTileNodes = [
-      { id: 'b_neg', localPos: new THREE.Vector3(0, 0, -1) },
-      { id: 'b_mid', localPos: new THREE.Vector3(0, 0, 0) },
-      { id: 'b_pos', localPos: new THREE.Vector3(0, 0, 1) }
-    ];
-
-    bridgeTileNodes.forEach(b => {
-      const tile = createBridgeTile(b.localPos.x, b.localPos.y, b.localPos.z, b.id, bridgePal, 0.75);
-      bridgeRotator.group.add(tile);
-      registerTile(tile);
-      graph.addNode(b.id, new THREE.Vector3(0, 0.5, 1));
-    });
-
-    graph.addEdge('b_neg', 'b_mid');
-    graph.addEdge('b_mid', 'b_pos');
-
-    // Dynamic Connections logic
-    const updateBridgeConnections = (angle) => {
-      const isAlignedX = (angle === 90 || angle === 270);
-      
-      if (isAlignedX) {
-        if (angle === 90) {
-          graph.nodes.get('b_pos').position.set(-1, 0.5, 1);
-          graph.nodes.get('b_mid').position.set(0, 0.5, 1);
-          graph.nodes.get('b_neg').position.set(1, 0.5, 1);
-          graph.addEdge('left_edge', 'b_pos');
-          graph.addEdge('b_neg', 'right_edge');
-        } else {
-          graph.nodes.get('b_neg').position.set(-1, 0.5, 1);
-          graph.nodes.get('b_mid').position.set(0, 0.5, 1);
-          graph.nodes.get('b_pos').position.set(1, 0.5, 1);
-          graph.addEdge('left_edge', 'b_neg');
-          graph.addEdge('b_pos', 'right_edge');
-        }
-      } else {
-        graph.removeEdge('left_edge', 'b_pos');
-        graph.removeEdge('left_edge', 'b_neg');
-        graph.removeEdge('b_neg', 'right_edge');
-        graph.removeEdge('b_pos', 'right_edge');
-
-        const sign = angle === 0 ? 1 : -1;
-        graph.nodes.get('b_neg').position.set(0, 0.5, 1 - sign);
-        graph.nodes.get('b_mid').position.set(0, 0.5, 1);
-        graph.nodes.get('b_pos').position.set(0, 0.5, 1 + sign);
-      }
-    };
-
-    bridgeRotator.onChange = updateBridgeConnections;
-    updateBridgeConnections(bridgeRotator.getAngle());
+    const waterMesh = water({ size: 34, deep: 0x2f8f88, shallow: 0x9fe4da, opacity: 0.93 });
+    waterMesh.position.y = -1.7;
+    waterMesh.userData.noFrame = true;
+    b.group.add(waterMesh);
 
     return {
-      group: levelGroup,
       startNodeId: 'start',
       goalNodeId: 'goal',
-      rotators: [bridgeRotator],
-      cameraTarget: new THREE.Vector3(0, 0.5, 0.5),
-      cameraZoom: 35
+      frame: { floorY: 0.4 }
     };
   }
 };

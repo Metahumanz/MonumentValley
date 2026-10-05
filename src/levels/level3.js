@@ -1,157 +1,108 @@
-// Level 3: 错视之桥 (The Optical Chasm) - Grounded Monolith Architecture
-import { createPalette, createGroundedTile, createBridgeTile, createGroundedGoal, createDome, createPalaceTower, createGroundedStairs, createGroundedPillar, createFoundationPlinth } from '../geometry.js';
+// Level 3 · 错视之桥 — The Optical Chasm
+// The signature Monument Valley illusion: one point and another point offset
+// by t·(1,1,1) land on exactly the same screen pixel in an isometric view.
+// The pivot arm's tip therefore appears to touch a landing that is really
+// two units higher and two units deeper.
+
+import { dome, minaret, pillar, lantern, arch, goalAltar, cypress, water } from '../core/props.js';
 import { Rotator } from '../mechanisms.js';
 
 export const level3 = {
   id: 3,
   title: '第三章 · 错视之桥',
   subtitle: 'The Optical Chasm',
-  description: '视角即是现实。在等轴投影下，遥远的断崖近在咫尺。',
+  description: '视角即现实：看似平齐的两级石阶，其实相隔深渊。',
   theme: {
-    skyTop: '#ede7f6',
-    skyBottom: '#d1c4e9',
-    stoneBase: '#9575cd',
-    stoneSurface: '#ede7f6',
-    accent: '#673ab7'
+    skyTop: '#efe6fb', skyBottom: '#cbb8ea', accent: '#7a5cc4',
+    haze: '#ddd0f4', hazeAmount: 0.18
   },
-  soundScale: 'mystic',
+  ambientFreq: 174.61,
 
-  build(scene, graph, registerTile, registerInteractable) {
-    const levelGroup = new THREE.Group();
-    levelGroup.name = 'Level3';
-    scene.add(levelGroup);
+  build(b) {
+    b.pal('lilac', 0x9b83cf, { top: 0xd3c4ef, lit: 0x9b83cf, shade: 0x7a63ab, core: 0x5b4884 });
+    b.pal('pale', 0xd9cdf0, { top: 0xf4edff, lit: 0xd9cdf0, shade: 0xb6a4d8, core: 0x937fb8 });
+    b.pal('plum', 0x7a5aa8, { top: 0xa98bd4, lit: 0x7a5aa8, shade: 0x5b4182, core: 0x402c5e });
+    b.pal('gold', 0xe8b44a, { top: 0xffdd8a, lit: 0xe8b44a, shade: 0xbd8c2c, core: 0x936a1c });
+    b.pal('deep', 0x6d5a96, { top: 0x9d8ac2, lit: 0x6d5a96, shade: 0x50406f, core: 0x382c50 });
 
-    const stonePal = createPalette(0x9575cd, 0xf3e5f5, 0x673ab7);
-    const armPal = createPalette(0xb39ddb, 0xffffff, 0x7e57c2);
-    const groundY = -3.0;
+    const lilac = b.get('lilac'), pale = b.get('pale'), plum = b.get('plum');
 
-    // 1. Lavender water mirror
-    const waterGeom = new THREE.PlaneGeometry(20, 20);
-    const waterMat = new THREE.MeshBasicMaterial({ color: 0xce93d8, transparent: true, opacity: 0.8 });
-    const water = new THREE.Mesh(waterGeom, waterMat);
-    water.rotation.x = -Math.PI / 2;
-    water.position.y = -2.85;
-    levelGroup.add(water);
+    const rock = b.terrain({ name: 'rock', palette: 'lilac', baseY: -8 });
 
-    // Foundation reef
-    const reef = createFoundationPlinth(1.5, 0.5, 12, 8, -2.9, groundY - 1.0, stonePal);
-    levelGroup.add(reef);
+    // ------------------------------------------------------- lower plaza
+    const start = rock.cell(0, 0, 0, { id: 'start' });
+    rock.cell(0, 0, 1, { walkable: false });
+    rock.cell(1, 0, 1, { walkable: false });
+    rock.cell(-1, 0, 0, { walkable: false });
 
-    // 2. Lower Fortress Tower (Solid building from groundY to Y=0)
-    const lowerTower = createPalaceTower(-1.5, 0, 2.4, 0, 2.2, stonePal, groundY, true);
-    levelGroup.add(lowerTower);
+    // The pivot: a stone drum the arm swings around
+    const hub = rock.cell(2, 0, 0, { id: 'hub' });
 
-    const tStart = createGroundedTile(-2, 0, 0, 'start', stonePal, groundY);
-    levelGroup.add(tStart);
-    registerTile(tStart);
-    graph.addNode('start', new THREE.Vector3(-2, 0.5, 0));
+    // -------------------------------------------------- the far citadel
+    // Appears exactly one cell to the +x of the arm tip, but sits at y = 2.
+    const land = rock.cell(6, 2, 2, { id: 'land' });
+    const land2 = rock.cell(6, 2, 1, { id: 'land2' });
+    const land3 = rock.cell(7, 2, 1, { id: 'land3' });
+    const land4 = rock.cell(8, 2, 1, { id: 'land4' });
+    rock.cell(7, 2, 2, { walkable: false });
+    rock.cell(8, 2, 2, { walkable: false });
 
-    const tLowerEdge = createGroundedTile(-1, 0, 0, 'low_edge', stonePal, groundY);
-    levelGroup.add(tLowerEdge);
-    registerTile(tLowerEdge);
-    graph.addNode('low_edge', new THREE.Vector3(-1, 0.5, 0));
-    graph.addEdge('start', 'low_edge');
+    // Ascent to the summit
+    const stair = rock.stairs(8, 4, -1, 'z+', 2, { palette: 'pale' });
+    const goalCell = rock.cell(8, 4, -2, { id: 'goal' });
+    rock.cell(7, 4, -2, { walkable: false });
+    rock.cell(9, 4, -1, { walkable: false });
 
-    // 3. Grounded Pivot Plinth
-    const pivotPlinth = createGroundedPillar(0, 0, -0.4, 0.65, stonePal, groundY);
-    levelGroup.add(pivotPlinth);
+    // Background skyline
+    const sky = b.terrain({ name: 'sky', palette: 'deep', baseY: -11 });
+    sky.cell(4, 4, 5, { walkable: false });
+    sky.cell(-2, 2, 2, { walkable: false });
 
-    // Rotating Cantilever Arm with flush dial
-    const armRotator = new Rotator({
-      id: 'optical_arm',
-      axis: 'y',
-      snapAngles: [0, 90, 180, 270],
-      initialAngleIndex: 1, // initially misaligned
-      hasHandle: true,
-      handlePosition: new THREE.Vector3(0, -0.45, 0.72),
-      handleRadius: 0.45,
-      dialColor: 0x7e57c2,
-      pegColor: 0xffd54f
-    });
-    armRotator.group.position.set(0, 0, 0);
-    levelGroup.add(armRotator.group);
-    registerInteractable(armRotator);
+    // ---------------------------------------------------------- the arm
+    const arm = new Rotator({
+      builder: b, id: 'optical_arm', position: new THREE.Vector3(2, 0, 0),
+      axis: 'y', steps: 4, initialStep: 1, dial: false
+    }).attach();
+    arm.addTile(-1, 0, 0, 'arm_l', pale);
+    arm.addTile(1, 0, 0, 'arm_r', pale);
+    arm.updateNodes();
 
-    const armCenter = createBridgeTile(0, 0, 0, 'arm_pivot', armPal, 0.75);
-    armRotator.group.add(armCenter);
-    registerTile(armCenter);
-    graph.addNode('arm_pivot', new THREE.Vector3(0, 0.5, 0));
+    // ------------------------------------------------------------- links
+    const g = b.graph;
+    g.chain([land, land2, land3, land4, stair[1], stair[0], goalCell]);
+    g.rule(['start', 'arm_l', 'hub', 'arm_r', 'land'], () => arm.stepIndex === 0);
 
-    const armTip = createBridgeTile(1, 0, 0, 'arm_tip', armPal, 0.75);
-    armRotator.group.add(armTip);
-    registerTile(armTip);
-    graph.addNode('arm_tip', new THREE.Vector3(1, 0.5, 0));
-    graph.addEdge('arm_pivot', 'arm_tip');
+    // -------------------------------------------------------------- decor
+    const altar = goalAltar({ gem: 0xc9a6ff, pal: plum, halo: 0xf3ecff });
+    b.decor(altar, { x: 8, y: 4, z: -2, w: 1, h: 1.7, d: 1, name: 'altar', soft: true });
 
-    // 4. Higher Distant Citadel (Solid building from groundY to Y=4)
-    // Sits in 3D at X=4, Y=2, Z=2, seamlessly aligning with (1, 0, 0)!
-    const highTower = createPalaceTower(4.5, 0.5, 2.6, 2.0, 2.6, stonePal, groundY, true);
-    levelGroup.add(highTower);
+    b.decor(arch({ span: 2.0, spring: 0.6, thick: 0.34, depth: 0.4, pal: pale }),
+      { x: 0, y: 0.9, z: 1, w: 2.34, h: 1.77, d: 0.4, name: 'archA' });
+    b.decor(pillar({ height: 0.9, radius: 0.2, pal: lilac }), { x: -1, y: 0, z: 1, w: 0.5, h: 0.9, d: 0.5, name: 'archL' });
+    b.decor(pillar({ height: 0.9, radius: 0.2, pal: lilac }), { x: 1, y: 0, z: 1, w: 0.5, h: 0.9, d: 0.5, name: 'archR' });
 
-    const tHighLanding = createGroundedTile(4, 2, 2, 'high_landing', stonePal, groundY);
-    levelGroup.add(tHighLanding);
-    registerTile(tHighLanding);
-    graph.addNode('high_landing', new THREE.Vector3(4, 2.5, 2));
+    b.decor(dome({ radius: 0.6, height: 1.3, bodyPal: plum, gold: 0xffe0a0 }),
+      { x: 4, y: 4, z: 5, w: 1.3, h: 1.85, d: 1.3, name: 'skyDome', noFrame: true });
+    b.decor(minaret({ height: 1.5, radius: 0.26, pal: plum, gold: 0xffd98a }),
+      { x: -2, y: 2, z: 2, w: 0.7, h: 2.1, d: 0.7, name: 'skySpire', noFrame: true });
 
-    const tHigh2 = createGroundedTile(4, 2, 1, 'high_mid', stonePal, groundY);
-    levelGroup.add(tHigh2);
-    registerTile(tHigh2);
-    graph.addNode('high_mid', new THREE.Vector3(4, 2.5, 1));
-    graph.addEdge('high_landing', 'high_mid');
+    b.decor(dome({ radius: 0.5, height: 1.1, bodyPal: plum, gold: 0xffe0a0 }),
+      { x: 7, y: 2, z: 2, w: 1.1, h: 1.6, d: 1.1, name: 'landDome' });
+    b.decor(pillar({ height: 1.1, radius: 0.18, pal: pale }), { x: 9, y: 4, z: -1, w: 0.45, h: 1.1, d: 0.45, name: 'summitPillar' });
 
-    const highStair = createGroundedStairs(4, 3, 0, 'Z-', 3, stonePal, groundY);
-    levelGroup.add(highStair);
-    const tStairTrigger = createGroundedTile(4, 3, 0, 'high_stair', stonePal, groundY);
-    tStairTrigger.visible = false;
-    levelGroup.add(tStairTrigger);
-    registerTile(tStairTrigger);
-    graph.addNode('high_stair', new THREE.Vector3(4, 3.5, 0));
-    graph.addEdge('high_mid', 'high_stair');
+    b.decor(cypress({ height: 1.6, color: 0x7f6fae }), { x: -1, y: 0, z: 0, w: 0.7, h: 1.6, d: 0.7, name: 'tree1', soft: true });
+    b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }), { x: 0, y: 0, z: 1, w: 0.42, h: 0.95, d: 0.42, name: 'lamp1', soft: true });
+    b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }), { x: 6, y: 2, z: 2.4, w: 0.42, h: 0.95, d: 0.42, name: 'lamp2', soft: true });
 
-    // Summit Altar at (4, 4, -1)
-    const summitTower = createPalaceTower(4, -1, 2.0, 4.0, 2.0, stonePal, groundY, false);
-    levelGroup.add(summitTower);
-
-    const summitAltar = createGroundedGoal(4, 4, -1, 'goal', stonePal, 0xb388ff, groundY);
-    levelGroup.add(summitAltar);
-    registerTile(summitAltar);
-    graph.addNode('goal', new THREE.Vector3(4, 4.5, -1));
-    graph.addEdge('high_stair', 'goal');
-
-    const summitDome = createDome(4, 4.2, -1, 0.65, 1.4, 0x673ab7, 0xffd54f);
-    levelGroup.add(summitDome);
-
-    const updateOpticalBridge = (angle) => {
-      graph.removeEdge('low_edge', 'arm_pivot');
-      graph.removeEdge('arm_tip', 'high_landing');
-      graph.removeEdge('arm_pivot', 'high_landing');
-
-      if (angle === 0) {
-        graph.nodes.get('arm_pivot').position.set(0, 0.5, 0);
-        graph.nodes.get('arm_tip').position.set(1, 0.5, 0);
-
-        graph.addEdge('low_edge', 'arm_pivot');
-        graph.addEdge('arm_tip', 'high_landing');
-      } else if (angle === 180) {
-        graph.nodes.get('arm_pivot').position.set(0, 0.5, 0);
-        graph.nodes.get('arm_tip').position.set(-1, 0.5, 0);
-        graph.addEdge('low_edge', 'arm_tip');
-      } else {
-        const rad = THREE.MathUtils.degToRad(angle);
-        graph.nodes.get('arm_tip').position.set(Math.cos(rad), 0.5, Math.sin(rad));
-      }
-    };
-
-    armRotator.onChange = updateOpticalBridge;
-    updateOpticalBridge(armRotator.getAngle());
+    const waterMesh = water({ size: 34, deep: 0x5b4a86, shallow: 0xb9a8e0, opacity: 0.92 });
+    waterMesh.position.y = -2.4;
+    waterMesh.userData.noFrame = true;
+    b.group.add(waterMesh);
 
     return {
-      group: levelGroup,
       startNodeId: 'start',
       goalNodeId: 'goal',
-      rotators: [armRotator],
-      cameraTarget: new THREE.Vector3(1.2, 1.5, 0.5),
-      cameraZoom: 35
+      frame: { floorY: -0.6 }
     };
   }
 };

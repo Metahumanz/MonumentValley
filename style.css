@@ -148,92 +148,32 @@ body, html {
   padding-bottom: 8px;
 }
 
-.mechanism-controls {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  background: rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  padding: 8px 18px;
-  border-radius: 30px;
-  border: 1px solid rgba(255, 255, 255, 0.75);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.07);
-}
-
-.mech-btn {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  padding: 9px 18px;
-  border-radius: 20px;
-  font-size: 0.88rem;
-  font-weight: 600;
-  color: #3e2723;
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-  transition: all 0.2s ease;
-}
-
-.mech-btn:hover {
-  background: #ffffff;
-  transform: translateY(-2px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
-}
-
-.mech-btn:active {
-  transform: scale(0.95);
-}
-
-/* macOS Native Keycap Style */
-kbd {
-  display: inline-block;
-  padding: 2px 6px;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Mono", Monaco, "Menlo", monospace;
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.2;
-  color: #4e342e;
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(0, 0, 0, 0.15);
-  border-radius: 5px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1), inset 0 -1px 0 rgba(0, 0, 0, 0.1);
-  vertical-align: middle;
-}
-
-/* Mac Shortcut Hint Bar */
-.mac-shortcuts {
+.hint-panel {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: rgba(255, 255, 255, 0.45);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 9px 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border: 1px solid rgba(255, 255, 255, 0.6);
-  padding: 6px 16px;
-  border-radius: 20px;
-  font-size: 0.78rem;
-  color: #5d4037;
-  letter-spacing: 0.03em;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 8px 26px rgba(60, 42, 30, 0.12);
+  font-size: 12.5px;
+  color: #4a4038;
+  letter-spacing: 0.02em;
+  pointer-events: auto;
 }
 
-.shortcut-divider {
-  opacity: 0.4;
-  font-weight: bold;
-}
+.hint-item { white-space: nowrap; opacity: 0.9; }
+.hint-item b { font-weight: 600; color: #2f2823; }
 
-.touch-hint {
-  font-size: 0.82rem;
-  color: #6d4c41;
-  font-weight: 500;
-  letter-spacing: 0.05em;
-  padding: 0 8px;
-}
+.hint-dot { opacity: 0.3; }
 
-/* Modal Dialogs */
+#interaction-hint { display: none; }
+
 .modal-backdrop {
   position: fixed;
   top: 0;

@@ -1,146 +1,136 @@
-// Level 1: 起步之谷 (The Valley of Beginnings) - Grounded Monolith Architecture
-import { createPalette, createGroundedTile, createGroundedStairs, createDome, createGroundedGoal, createGroundedButton, createPalaceTower, createFoundationPlinth } from '../geometry.js';
+// Level 1 · 起步之谷 — The Valley of Beginnings
+// Teaches: tap a stone to walk, and the first mechanism — a pressure plate
+// that raises a flight of pillars out of the void.
+
+import {
+  dome, minaret, pillar, lantern, arch, pressurePlate, goalAltar, cypress, water
+} from '../core/props.js';
 import { sound } from '../audio.js';
 
 export const level1 = {
   id: 1,
   title: '第一章 · 起步之谷',
   subtitle: 'The Valley of Beginnings',
-  description: '轻触石阶，唤醒沉睡的几何遗迹。',
+  description: '轻触石阶前行；踩下地砖机关，唤醒沉睡的石柱。',
   theme: {
-    skyTop: '#ffecb3',
-    skyBottom: '#ffe0b2',
-    stoneBase: '#d7ccc8',
-    stoneSurface: '#fff8e1',
-    accent: '#ffa726'
+    skyTop: '#ffeecd', skyBottom: '#f7c489', accent: '#d96a3f',
+    haze: '#ffdcb0', hazeAmount: 0.15
   },
-  soundScale: 'dawn',
+  ambientFreq: 146.83,
 
-  build(scene, graph, registerTile) {
-    const levelGroup = new THREE.Group();
-    levelGroup.name = 'Level1';
-    scene.add(levelGroup);
+  build(b) {
+    b.pal('stone', 0xe6d3b6, { top: 0xfdf5e6, lit: 0xe6d3b6, shade: 0xc4a985, core: 0xa08a6c });
+    b.pal('terra', 0xd2704a, { top: 0xef9d76, lit: 0xd2704a, shade: 0xac5735, core: 0x844026 });
+    b.pal('gold', 0xe8b44a, { top: 0xffdd8a, lit: 0xe8b44a, shade: 0xbd8c2c, core: 0x936a1c });
+    b.pal('deeprock', 0xcdb694, { top: 0xe8d6b6, lit: 0xcdb694, shade: 0xac9271, core: 0x8a7458 });
 
-    const stonePal = createPalette(0xd7ccc8, 0xfffcf5, 0xbcaaa4);
-    const terraPal = createPalette(0xff8a65, 0xffe0b2, 0xd84315);
-    const groundY = -3.0;
+    const stone = b.get('stone'), terra = b.get('terra'), gold = b.get('gold');
 
-    // 1. Massive Solid Foundation Island
-    const baseIsland = createFoundationPlinth(1, 1, 9, 9, -2.5, groundY - 1.0, stonePal);
-    levelGroup.add(baseIsland);
+    // ------------------------------------------------------------ terrain
+    const rock = b.terrain({ name: 'rock', palette: 'stone', baseY: -6 });
 
-    // 2. High Start Pavilion Tower (Tower top at Y = 2)
-    const startTower = createPalaceTower(0, 0, 2, 2, 2, stonePal, groundY, true);
-    levelGroup.add(startTower);
+    // Start terrace
+    const start = rock.cell(0, 2, 2, { id: 'start' });
+    const startB = rock.cell(1, 2, 2, { id: 'start_b' });
+    rock.cell(0, 2, 1, { walkable: false });
+    rock.cell(1, 2, 1, { walkable: false });
+    rock.cell(2, 2, 2, { walkable: false });
 
-    const startDome = createDome(0, 2.2, 0, 0.65, 1.4, 0xffb74d, 0xffd54f);
-    levelGroup.add(startDome);
+    // Staircase down
+    const stair = rock.stairs(3, 2, 2, 'x+', 2);
 
-    // Starting Walkway (firmly grounded solid ramparts)
-    const tStart = createGroundedTile(0, 2, 0, 'start', stonePal, groundY);
-    levelGroup.add(tStart);
-    registerTile(tStart);
-    graph.addNode('start', new THREE.Vector3(0, 2.5, 0));
+    // Plaza plateau (the walk is carved into a solid mass)
+    rock.slab(5, -1, 2, 4, 0, { walkable: false });
+    rock.cell(8, 0, 1, { walkable: false });
+    const p1 = rock.cell(5, 0, 2, { id: 'p1' });
+    const p2 = rock.cell(6, 0, 2, { id: 'p2' });
+    const p3 = rock.cell(7, 0, 2, { id: 'p3' });
+    const p4 = rock.cell(7, 0, 1, { id: 'p4' });
+    const plate = rock.cell(7, 0, 0, { id: 'plate' });
+    rock.slab(5, -1, 2, 4, -1, { walkable: false });
 
-    const tStart2 = createGroundedTile(0, 2, 1, 'n_start2', stonePal, groundY);
-    levelGroup.add(tStart2);
-    registerTile(tStart2);
-    graph.addNode('n_start2', new THREE.Vector3(0, 2.5, 1));
-    graph.addEdge('start', 'n_start2');
+    // ------------------------------------------------------- rising steps
+    const risers = new THREE.Group();
+    risers.position.y = -9;
+    b.group.add(risers);
+    const riseTerrain = b.terrain({ name: 'risers', palette: 'terra', baseY: -16, parent: risers });
+    const r1 = riseTerrain.cell(7, 1, -1, { id: 'rise1' });
+    const r2 = riseTerrain.cell(7, 2, -2, { id: 'rise2' });
+    const goalCell = riseTerrain.cell(7, 3, -3, { id: 'goal' });
 
-    // 3. Grounded Stairs descending to lower terrace
-    const stair1 = createGroundedStairs(0, 1, 2, 'Z+', 3, stonePal, groundY);
-    levelGroup.add(stair1);
+    b.decor(goalAltar({ gem: 0xffc857, pal: terra, halo: 0xfff3d6 }),
+      { x: 7, y: 3, z: -3, w: 1, h: 1.7, d: 1, name: 'goalAltar', parent: risers, soft: true });
 
-    const tStair = createGroundedTile(0, 1, 2, 'stair_mid', stonePal, groundY);
-    tStair.visible = false;
-    levelGroup.add(tStair);
-    registerTile(tStair);
-    graph.addNode('stair_mid', new THREE.Vector3(0, 1.5, 2));
-    graph.addEdge('n_start2', 'stair_mid');
+    // ------------------------------------------------------------- links
+    let platePressed = false;
+    let rising = false;
 
-    // 4. Lower Plaza Walkway (solid ramparts to ground)
-    const plazaCoords = [
-      { id: 'plaza1', x: 0, y: 0, z: 3 },
-      { id: 'plaza2', x: 1, y: 0, z: 3 },
-      { id: 'plaza3', x: 2, y: 0, z: 3 },
-      { id: 'plaza4', x: 2, y: 0, z: 2 }
-    ];
+    const g = b.graph;
+    g.chain([start, startB, stair[0], stair[1], p1, p2, p3, p4, plate]);
+    g.rule([plate, r1, r2, goalCell], () => platePressed);
 
-    plazaCoords.forEach(c => {
-      const tile = createGroundedTile(c.x, c.y, c.z, c.id, stonePal, groundY);
-      levelGroup.add(tile);
-      registerTile(tile);
-      graph.addNode(c.id, new THREE.Vector3(c.x, c.y + 0.5, c.z));
-    });
+    // ------------------------------------------------ background skyline
+    const sky = b.terrain({ name: 'skyline', palette: 'deeprock', baseY: -9 });
+    sky.cell(2, 1, -2, { walkable: false });
+    sky.cell(-2, 0, -1, { walkable: false });
 
-    graph.addEdge('stair_mid', 'plaza1');
-    graph.addEdge('plaza1', 'plaza2');
-    graph.addEdge('plaza2', 'plaza3');
-    graph.addEdge('plaza3', 'plaza4');
+    // -------------------------------------------------------------- decor
+    // Gateway arch over the plaza walkway
+    b.decor(pillar({ height: 0.95, radius: 0.24, pal: stone }), { x: 6, y: 0, z: 1, w: 0.6, h: 0.95, d: 0.6, name: 'gateL' });
+    b.decor(pillar({ height: 0.95, radius: 0.24, pal: stone }), { x: 8, y: 0, z: 1, w: 0.6, h: 0.95, d: 0.6, name: 'gateR' });
+    b.decor(arch({ span: 2.0, spring: 0.72, thick: 0.36, depth: 0.44, pal: stone }),
+      { x: 7, y: 0.95, z: 1, w: 2.36, h: 1.9, d: 0.44, name: 'gateArch' });
 
-    // 5. Grounded Pressure Button
-    const btn = createGroundedButton(2, 0, 1, 'btn1', 0xff7043, stonePal, groundY);
-    levelGroup.add(btn);
-    registerTile(btn);
-    graph.addNode('btn1', new THREE.Vector3(2, 0.5, 1));
-    graph.addEdge('plaza4', 'btn1');
+    // Pavilion on the start terrace
+    b.decor(dome({ radius: 0.58, height: 1.2, bodyPal: terra, gold: 0xffe0a0 }),
+      { x: 2, y: 2, z: 2, w: 1.25, h: 1.75, d: 1.25, name: 'startDome' });
 
-    // 6. Hidden Rising Pillars (rises from underground to bridge the gap)
-    const risingGroup = new THREE.Group();
-    risingGroup.position.y = -3;
-    levelGroup.add(risingGroup);
+    // Skyline (background only — never occludes the path)
+    b.decor(dome({ radius: 0.6, height: 1.25, bodyPal: stone, gold: 0xffe0a0 }),
+      { x: 2, y: 1, z: -2, w: 1.25, h: 1.8, d: 1.25, name: 'farDome', noFrame: true });
+    b.decor(minaret({ height: 1.5, radius: 0.26, pal: terra, gold: 0xffd98a }),
+      { x: -2, y: 0, z: -1, w: 0.7, h: 2.1, d: 0.7, name: 'farSpire', noFrame: true });
 
-    const rTile1 = createGroundedTile(2, 1, 0, 'rise1', terraPal, groundY);
-    risingGroup.add(rTile1);
-    registerTile(rTile1);
-    graph.addNode('rise1', new THREE.Vector3(2, 1.5, 0));
+    // Ground dressing
+    b.decor(cypress({ height: 1.75, color: 0x76a06b }), { x: 5, y: 0, z: 1, w: 0.7, h: 1.75, d: 0.7, name: 'tree1', soft: true });
+    b.decor(cypress({ height: 1.35, color: 0x86ad78 }), { x: 6, y: 0, z: -1, w: 0.6, h: 1.35, d: 0.6, name: 'tree2', soft: true });
+    b.decor(lantern({ color: 0xffce6b, post: 0.5 }), { x: 5, y: 0, z: -1, w: 0.42, h: 0.95, d: 0.42, name: 'lamp1', soft: true });
+    b.decor(lantern({ color: 0xffce6b, post: 0.5 }), { x: 6, y: 0, z: 0, w: 0.42, h: 0.95, d: 0.42, name: 'lamp2', soft: true });
+    b.decor(lantern({ color: 0xffce6b, post: 0.5 }), { x: 1, y: 2, z: 1, w: 0.42, h: 0.95, d: 0.42, name: 'lamp3', soft: true });
 
-    const rTile2 = createGroundedTile(2, 2, -1, 'rise2', terraPal, groundY);
-    risingGroup.add(rTile2);
-    registerTile(rTile2);
-    graph.addNode('rise2', new THREE.Vector3(2, 2.5, -1));
+    // ---------------------------------------------------------- mechanism
+    const plateProp = pressurePlate({ color: 0xd96a3f, pal: gold });
+    b.decor(plateProp, { x: 7, y: 0, z: 0, w: 0.95, h: 0.4, d: 0.95, name: 'plateProp', soft: true });
 
-    // 7. Summit Altar Palace Tower (Y = 3)
-    const goalTower = createPalaceTower(2, -2, 2.2, 3, 2.2, stonePal, groundY, true);
-    levelGroup.add(goalTower);
+    const waterMesh = water({ size: 30, deep: 0x4aa79b, shallow: 0xa9e6dc, opacity: 0.94 });
+    waterMesh.position.y = -3.4;
+    waterMesh.userData.noFrame = true;
+    b.group.add(waterMesh);
 
-    const goal = createGroundedGoal(2, 3, -2, 'goal', stonePal, 0xffa726, groundY);
-    levelGroup.add(goal);
-    registerTile(goal);
-    graph.addNode('goal', new THREE.Vector3(2, 3.5, -2));
-
-    let pillarRaised = false;
-
-    const onButtonStep = (tileId) => {
-      if (tileId === 'btn1' && !pillarRaised) {
-        pillarRaised = true;
-        sound.playSwitch();
-
-        new TWEEN.Tween(btn.userData.padMesh.position)
-          .to({ y: btn.userData.padMesh.position.y - 0.08 }, 200)
-          .start();
-
-        new TWEEN.Tween(risingGroup.position)
-          .to({ y: 0 }, 1000)
-          .easing(TWEEN.Easing.Back.Out)
-          .onComplete(() => {
-            sound.playRotateSnap();
-            graph.addEdge('btn1', 'rise1');
-            graph.addEdge('rise1', 'rise2');
-            graph.addEdge('rise2', 'goal');
-          })
-          .start();
-      }
+    const press = () => {
+      if (platePressed || rising) return;
+      rising = true;
+      sound.playSwitch();
+      new TWEEN.Tween(plateProp.userData.pad.position).to({ y: -0.06 }, 180).start();
+      new TWEEN.Tween(risers.position)
+        .to({ y: 0 }, 1300)
+        .easing(TWEEN.Easing.Back.Out)
+        .onComplete(() => {
+          platePressed = true;
+          rising = false;
+          sound.playRotateSnap();
+          b.graph.refresh();
+        })
+        .start();
     };
 
     return {
-      group: levelGroup,
       startNodeId: 'start',
       goalNodeId: 'goal',
-      onStep: onButtonStep,
-      cameraTarget: new THREE.Vector3(1, 1.2, 1),
-      cameraZoom: 36
+      frame: { floorY: -1.4 },
+      onEnterNode(id) {
+        if (id === 'plate') press();
+      }
     };
   }
 };

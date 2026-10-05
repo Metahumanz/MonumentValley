@@ -1,0 +1,169 @@
+// Monument Valley — Flat Shading Material System
+//
+// Every surface is drawn with a single, unlit, world-space flat tone:
+//   • +Y faces  -> highlight
+//   • +X faces  -> lit side
+//   • +Z faces  -> shade side
+//   • -Y faces  -> core shadow
+// A gentle vertical gradient fakes ambient occlusion toward the base of the
+// architecture, and an optional depth haze mixes toward the sky colour.
+//
+// Because the tone depends on the WORLD normal, rotating / moving mechanisms
+// stay correctly lit without any CPU-side bookkeeping.
+
+const shared = {
+  uCamPos: { value: new THREE.Vector3() },
+  uFogColor: { value: new THREE.Color(0xffffff) },
+  uFogNear: { value: 44.0 },
+  uFogFar: { value: 96.0 },
+  uFogAmount: { value: 0.0 },
+  uTime: { value: 0.0 }
+};
+
+export function updateSharedTime(t) {
+  shared.uTime.value = t;
+}
+
+export function updateCameraPosition(camera) {
+  shared.uCamPos.value.copy(camera.position);
+}
+
+export function setAtmosphere({ color, near, far, amount } = {}) {
+  if (color !== undefined) shared.uFogColor.value.set(color);
+  if (near !== undefined) shared.uFogNear.value = near;
+  if (far !== undefined) shared.uFogFar.value = far;
+  if (amount !== undefined) shared.uFogAmount.value = amount;
+}
+
+const VERT = /* glsl */`
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  varying float vDepth;
+  void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorldPos = wp.xyz;
+    vWorldNormal = normalize(mat3(modelMatrix) * normal);
+    vec4 vp = viewMatrix * wp;
+    vDepth = -vp.z;
+    gl_Position = projectionMatrix * vp;
+  }
+`;
+
+const FRAG = /* glsl */`
+  uniform vec3 uTop;
+  uniform vec3 uLit;
+  uniform vec3 uShade;
+  uniform vec3 uCore;
+  uniform vec3 uFogColor;
+  uniform float uFogNear;
+  uniform float uFogFar;
+  uniform float uFogAmount;
+  uniform float uAoBase;
+  uniform float uAoHeight;
+  uniform float uAoStrength;
+  varying vec3 vWorldNormal;
+  varying vec3 vWorldPos;
+  varying float vDepth;
+
+  void main() {
+    vec3 n = normalize(vWorldNormal);
+    vec3 ax = abs(n);
+    vec3 col;
+    if (ax.y >= ax.x && ax.y >= ax.z) {
+      col = n.y > 0.0 ? uTop : uCore;
+    } else if (ax.x >= ax.z) {
+      col = n.x > 0.0 ? uLit : uShade;
+    } else {
+      col = n.z > 0.0 ? uShade : uLit;
+    }
+
+    // Vertical ambient-occlusion gradient (dark near the ground plane)
+    float h = clamp((vWorldPos.y - uAoBase) / max(uAoHeight, 0.001), 0.0, 1.0);
+    col *= mix(1.0 - uAoStrength, 1.0, h * h * (3.0 - 2.0 * h));
+
+    // Atmospheric depth haze
+    float f = smoothstep(uFogNear, uFogFar, vDepth) * uFogAmount;
+    col = mix(col, uFogColor, f);
+
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+/**
+ * Build a 4-tone palette from a single base colour.
+ * Returns { top, lit, shade, core, hex } plus a factory for the material.
+ */
+export function makePalette(baseHex, opts = {}) {
+  const base = new THREE.Color(baseHex);
+  const hsl = { h: 0, s: 0, l: 0 };
+  base.getHSL(hsl);
+
+  const shift = (dl, ds = 0) => {
+    const c = base.clone();
+    const h2 = { h: hsl.h, s: THREE.MathUtils.clamp(hsl.s + ds, 0, 1), l: THREE.MathUtils.clamp(hsl.l + dl, 0, 1) };
+    c.setHSL(h2.h, h2.s, h2.l);
+    return c;
+  };
+
+  const pal = {
+    top: opts.top !== undefined ? new THREE.Color(opts.top) : shift(0.17, -0.06),
+    lit: opts.lit !== undefined ? new THREE.Color(opts.lit) : shift(0.03, -0.02),
+    shade: opts.shade !== undefined ? new THREE.Color(opts.shade) : shift(-0.13, 0.03),
+    core: opts.core !== undefined ? new THREE.Color(opts.core) : shift(-0.24, 0.02),
+    aoBase: opts.aoBase !== undefined ? opts.aoBase : -4.0,
+    aoHeight: opts.aoHeight !== undefined ? opts.aoHeight : 6.0,
+    aoStrength: opts.aoStrength !== undefined ? opts.aoStrength : 0.12
+  };
+
+  pal.material = new THREE.ShaderMaterial({
+    uniforms: {
+      uTop: { value: pal.top },
+      uLit: { value: pal.lit },
+      uShade: { value: pal.shade },
+      uCore: { value: pal.core },
+      uAoBase: { value: pal.aoBase },
+      uAoHeight: { value: pal.aoHeight },
+      uAoStrength: { value: pal.aoStrength },
+      uCamPos: shared.uCamPos,
+      uFogColor: shared.uFogColor,
+      uFogNear: shared.uFogNear,
+      uFogFar: shared.uFogFar,
+      uFogAmount: shared.uFogAmount
+    },
+    vertexShader: VERT,
+    fragmentShader: FRAG
+  });
+
+  // Convenience aliases used when composing multi-material objects.
+  pal.matTop = pal.material;
+  pal.matLit = pal.material;
+  pal.matShade = pal.material;
+  return pal;
+}
+
+/** Convert any geometry to flat (per-face) normals so carved shapes stay crisp. */
+export function facet(geometry) {
+  const g = geometry.index ? geometry.toNonIndexed() : geometry;
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Fresh mesh bound to a palette's flat material. */
+export function meshOf(geometry, palette, opts = {}) {
+  const mat = opts.material || palette.material;
+  const m = new THREE.Mesh(opts.flat === false ? geometry : facet(geometry), mat);
+  m.matrixAutoUpdate = true;
+  return m;
+}
+
+/** Unlit helper material (water, glows, decals…). */
+export function basicMaterial(color, opts = {}) {
+  return new THREE.MeshBasicMaterial({
+    color,
+    transparent: opts.transparent || false,
+    opacity: opts.opacity !== undefined ? opts.opacity : 1,
+    side: opts.side || THREE.FrontSide,
+    depthWrite: opts.depthWrite !== undefined ? opts.depthWrite : true,
+    blending: opts.blending || THREE.NormalBlending
+  });
+}

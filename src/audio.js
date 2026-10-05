@@ -322,6 +322,30 @@ class SoundEngine {
   }
 
   // Autonomous Zen Wind Chime generator: gently sounds in the background
+  // Soft muted thud when a destination is unreachable
+  playDenied() {
+    if (this.muted) return;
+    this.init();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(180, now);
+    osc.frequency.exponentialRampToValueAtTime(96, now + 0.16);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(600, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.1, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.22);
+  }
+
   startAmbient(baseFreq = 130.81) {
     if (!this.ctx) return;
     this.stopAmbient();
