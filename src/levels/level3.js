@@ -1,108 +1,325 @@
-// Level 3 · 错视之桥 — The Optical Chasm
-// The signature Monument Valley illusion: one point and another point offset
-// by t·(1,1,1) land on exactly the same screen pixel in an isometric view.
-// The pivot arm's tip therefore appears to touch a landing that is really
-// two units higher and two units deeper.
+// Level 3 · 四向水宫 — The Fourfold Palace
+// Features a central 4-way rotating bridge whose 4 cardinal orientations
+// connect terraces via optical illusion & clean grounded sanctums, plus a
+// Portal Router Prism whose twin sanctuary doors visibly open and close as you
+// route Portal A between the West Bell Balcony (drawbridge) and the East Spire
+// Balcony (summit lift seal).
 
-import { dome, minaret, pillar, lantern, arch, goalAltar, cypress, water } from '../core/props.js';
-import { Rotator } from '../mechanisms.js';
+import {
+  dome, minaret, pillar, lantern, arch, pressurePlate, portalDoor,
+  toggleCrystal, prismRelay, goalAltar, cypress, water, lotusBeacon, banner, floatingObelisk
+} from '../core/props.js';
+import { Rotator, Elevator, HingedBridge } from '../mechanisms.js';
+import { sound } from '../audio.js';
 
 export const level3 = {
   id: 3,
-  title: '第三章 · 错视之桥',
-  subtitle: 'The Optical Chasm',
-  description: '视角即现实：看似平齐的两级石阶，其实相隔深渊。',
+  title: '第三章 · 水宫',
+  subtitle: 'Water Palace',
+  description: '四方高台环水而立，光影所至即是通路。',
   theme: {
     skyTop: '#efe6fb', skyBottom: '#cbb8ea', accent: '#7a5cc4',
     haze: '#ddd0f4', hazeAmount: 0.18
   },
   ambientFreq: 174.61,
+  ambientMode: 'mystic',
 
-  build(b) {
+  build(b, ctx) {
     b.pal('lilac', 0x9b83cf, { top: 0xd3c4ef, lit: 0x9b83cf, shade: 0x7a63ab, core: 0x5b4884 });
     b.pal('pale', 0xd9cdf0, { top: 0xf4edff, lit: 0xd9cdf0, shade: 0xb6a4d8, core: 0x937fb8 });
     b.pal('plum', 0x7a5aa8, { top: 0xa98bd4, lit: 0x7a5aa8, shade: 0x5b4182, core: 0x402c5e });
     b.pal('gold', 0xe8b44a, { top: 0xffdd8a, lit: 0xe8b44a, shade: 0xbd8c2c, core: 0x936a1c });
     b.pal('deep', 0x6d5a96, { top: 0x9d8ac2, lit: 0x6d5a96, shade: 0x50406f, core: 0x382c50 });
 
-    const lilac = b.get('lilac'), pale = b.get('pale'), plum = b.get('plum');
+    const lilac = b.get('lilac'), pale = b.get('pale'), plum = b.get('plum'), gold = b.get('gold');
 
     const rock = b.terrain({ name: 'rock', palette: 'lilac', baseY: -8 });
 
-    // ------------------------------------------------------- lower plaza
+    // ---- 1. West Start Plaza (y = 0) — reached at step 2 (-x)
     const start = rock.cell(0, 0, 0, { id: 'start' });
-    rock.cell(0, 0, 1, { walkable: false });
-    rock.cell(1, 0, 1, { walkable: false });
+    const p1 = rock.cell(0, 0, 1, { id: 'p1' });
+    const prismBtn = rock.cell(0, 0, 2, { id: 'prism_btn' });
+    rock.cell(-2, 0, -1, { walkable: false });
+    rock.cell(0, 0, -1, { walkable: false });
     rock.cell(-1, 0, 0, { walkable: false });
+    rock.cell(-1, 0, 2, { walkable: false }); // pedestal for prism relay obelisk
 
-    // The pivot: a stone drum the arm swings around
-    const hub = rock.cell(2, 0, 0, { id: 'hub' });
+    // Support pier under the central turntable at (2, -1, 0)
+    rock.cell(2, -1, 0, { walkable: false });
 
-    // -------------------------------------------------- the far citadel
-    // Appears exactly one cell to the +x of the arm tip, but sits at y = 2.
-    const land = rock.cell(6, 2, 2, { id: 'land' });
-    const land2 = rock.cell(6, 2, 1, { id: 'land2' });
-    const land3 = rock.cell(7, 2, 1, { id: 'land3' });
-    const land4 = rock.cell(8, 2, 1, { id: 'land4' });
-    rock.cell(7, 2, 2, { walkable: false });
-    rock.cell(8, 2, 2, { walkable: false });
+    // ---- 2. South Seal Island (y = 0) — reached when bridge points South (step 3)
+    const southA = rock.cell(2, 0, 2, { id: 'south_a' });
+    const seal1 = rock.cell(2, 0, 3, { id: 'seal_1' });
+    rock.cell(3, 0, 3, { walkable: false });
 
-    // Ascent to the summit
-    const stair = rock.stairs(8, 4, -1, 'z+', 2, { palette: 'pale' });
-    const goalCell = rock.cell(8, 4, -2, { id: 'goal' });
-    rock.cell(7, 4, -2, { walkable: false });
-    rock.cell(9, 4, -1, { walkable: false });
+    // ---- 3. East Optical Portal Terrace (y = 2)
+    // Optically joins arm_tip@(3, 0, 0) at (+1, 0, 0) + 2*(1, 1, 1) -> (6, 2, 2)
+    const eastGroup = new THREE.Group();
+    eastGroup.position.y = -7.5;
+    b.group.add(eastGroup);
 
-    // Background skyline
-    const sky = b.terrain({ name: 'sky', palette: 'deep', baseY: -11 });
-    sky.cell(4, 4, 5, { walkable: false });
-    sky.cell(-2, 2, 2, { walkable: false });
+    const ledgeE = b.terrain({ name: 'ledgeE', palette: 'pale', grounded: false, parent: eastGroup });
+    const landE = ledgeE.cell(6, 2, 2, { id: 'land_e' });
 
-    // ---------------------------------------------------------- the arm
-    const arm = new Rotator({
-      builder: b, id: 'optical_arm', position: new THREE.Vector3(2, 0, 0),
-      axis: 'y', steps: 4, initialStep: 1, dial: false
+    const rockE = b.terrain({ name: 'rockE', palette: 'lilac', baseY: -12, parent: eastGroup });
+    const eastB = rockE.cell(6, 2, 1, { id: 'east_b' });
+    const portalA = rockE.cell(7, 2, 1, { id: 'portal_a' });
+    rockE.cell(7, 2, 0, { walkable: false });
+    rockE.cell(8, 2, 1, { walkable: false });
+
+    // Golden return stone at y = 0 that rises with eastGroup
+    const retStone = rockE.cell(1, 0, 2, { id: 'ret_stone', palette: 'gold' });
+
+    // ---- 3b. West Bell Balcony (y = 3) — Portal A destination when portalMode === 0
+    const bellB1 = rock.cell(-2, 3, -2, { id: 'portal_b1', palette: 'pale' });
+    const bellSeal = rock.cell(-2, 3, -3, { id: 'bell_seal', palette: 'gold' });
+    rock.cell(-3, 3, -2, { walkable: false });
+    rock.cell(-2, 3, -4, { walkable: false });
+
+    // ---- 3c. East Spire Balcony (y = 3) — Portal A destination when portalMode === 1
+    // Cleanly grounded & spatially clear of both palace_arm and eastGroup
+    const highPortalB = rock.cell(6, 3, -2, { id: 'portal_b2', palette: 'pale' });
+    const liftSeal = rock.cell(7, 3, -2, { id: 'lift_seal', palette: 'gold' });
+    rock.cell(6, 3, -3, { walkable: false });
+    rock.cell(7, 3, -3, { walkable: false });
+
+    // ---- 4. North Summit Sanctuary (y = 0 -> 2, aligned directly north of palace_arm step 1)
+    const northB = rock.cell(2, 0, -2, { id: 'north_b' });
+    rock.cell(2, -1, -4, { walkable: false, palette: 'deep' }); // lift shaft base
+    const goalCell = rock.cell(2, 2, -5, { id: 'goal', palette: 'pale' });
+    rock.cell(2, 2, -6, { walkable: false });
+    rock.cell(1, 2, -5, { walkable: false });
+
+    // Hinged Summit Drawbridge at (2, 0, -3) (unfolds when bell_seal is pressed)
+    const sumBridge = new HingedBridge({
+      builder: b, id: 'sum_bridge', position: new THREE.Vector3(2, 0, -3),
+      axis: 'x', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false
     }).attach();
-    arm.addTile(-1, 0, 0, 'arm_l', pale);
-    arm.addTile(1, 0, 0, 'arm_r', pale);
+    sumBridge.addTile(0, 0, 0, 'sum_db', gold, { thickness: 0.55 });
+
+    // Summit Lift at (2, y, -4) carrying Ida from y = 0 up to goal (2, 2, -5)
+    const northLift = new Elevator({
+      builder: b, id: 'north_lift', position: new THREE.Vector3(2, 0, -4),
+      axis: 'y', positions: [0, 2], initialIndex: 0,
+      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f
+    }).attach();
+    northLift.addTile(0, 0, 0, 'north_lift_top', pale, { thickness: 0.65 });
+    northLift.locked = true;
+
+    // Distant framing spires cleanly behind the courtyard
+    const sky = b.terrain({ name: 'sky', palette: 'deep', baseY: -11 });
+    sky.cell(-1, 2, -5, { walkable: false });
+    sky.cell(-4, 2, -1, { walkable: false });
+
+    // --------------------------------------------------- 4-Way Palace Bridge
+    // Asymmetric 2-tile radial arm + hub:
+    //   arm_c at (0, 0, 0) -> world (2, 0, 0)
+    //   arm_tip at (1, 0, 0):
+    //     step 0 (0°):   (3, 0, 0)  [East  -> optically meets land_e (6, 2, 2)]
+    //     step 1 (90°):  (2, 0, -1) [North -> physically meets north_b (2, 0, -2)]
+    //     step 2 (180°): (1, 0, 0)  [West  -> physically meets start (0, 0, 0)]
+    //     step 3 (270°): (2, 0, 1)  [South -> physically meets south_a (2, 0, 2)]
+    const arm = new Rotator({
+      builder: b, id: 'palace_arm', position: new THREE.Vector3(2, 0, 0),
+      axis: 'y', steps: 4, initialStep: 2,
+      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dialColor: 0x5b4182, trimColor: 0xffd54f
+    }).attach();
+    arm.addTile(0, 0, 0, 'arm_c', pale);
+    arm.addTile(1, 0, 0, 'arm_tip', pale);
     arm.updateNodes();
 
     // ------------------------------------------------------------- links
+    let eastTriggered = false;
+    let eastRisen = false;
+    let portalMode = 0; // 0 = Gold -> West Bell Balcony, 1 = Violet -> East Spire Balcony
+    let bellActivated = false;
+    let liftUnlocked = false;
+
     const g = b.graph;
-    g.chain([land, land2, land3, land4, stair[1], stair[0], goalCell]);
-    g.rule(['start', 'arm_l', 'hub', 'arm_r', 'land'], () => arm.stepIndex === 0);
+    g.chain([start, p1, prismBtn]);
+    g.chain(['arm_c', 'arm_tip']);
+    g.chain([southA, seal1]);
+    g.chain([landE, eastB, portalA]);
+    g.chain([bellB1, bellSeal]);
+    g.chain([highPortalB, liftSeal]);
+    g.portal(portalA, bellB1, () => portalMode === 0);
+    g.portal(portalA, highPortalB, () => portalMode === 1);
+
+    // Orientation 2 (West, 180°): arm_tip at (1, 0, 0) meets start (0, 0, 0)
+    g.rule([start, 'arm_tip'], () => arm.stepIndex === 2);
+
+    // Orientation 3 (South, 270°): arm_tip at (2, 0, 1) meets southA (2, 0, 2)
+    g.rule(['arm_tip', southA], () => arm.stepIndex === 3);
+
+    // Return stone once seal_1 is pressed
+    g.rule([prismBtn, retStone, southA], () => eastRisen);
+
+    // Orientation 0 (East, 0°): arm_tip at (3, 0, 0) optically fuses (+2·(1,1,1)) with land_e (6, 2, 2)
+    g.rule(['arm_tip', landE], () => arm.stepIndex === 0 && eastRisen);
+
+    // Orientation 1 (North, 90°): arm_tip at (2, 0, -1) meets north_b (2, 0, -2)
+    g.rule(['arm_tip', northB], () => arm.stepIndex === 1);
+
+    // Summit drawbridge + lift
+    g.rule([northB, 'sum_db', 'north_lift_top'], () => bellActivated && sumBridge.isOpen && northLift.index === 0);
+    g.rule(['north_lift_top', goalCell], () => liftUnlocked && northLift.index === 1);
 
     // -------------------------------------------------------------- decor
+    const prismProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0xc9a6ff, pal: plum });
+    b.decor(prismProp, { x: 0, y: 0, z: 2, w: 0.88, h: 0.65, d: 0.88, name: 'prismProp', soft: true });
+
+    const relayProp = prismRelay({ colors: [0xffd54f, 0xc9a6ff], pal: plum });
+    b.decor(relayProp, { x: -1, y: 0, z: 2, w: 0.72, h: 1.0, d: 0.72, name: 'relayProp' });
+
+    const sealProp = pressurePlate({ color: 0xffd54f, pal: plum });
+    b.decor(sealProp, { x: 2, y: 0, z: 3, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true });
+
+    const bellSealProp = pressurePlate({ color: 0xffd54f, pal: plum });
+    b.decor(bellSealProp, { x: -2, y: 3, z: -3, w: 0.88, h: 0.2, d: 0.88, name: 'bellSealProp', soft: true });
+
+    const liftSealProp = pressurePlate({ color: 0xc9a6ff, pal: plum });
+    b.decor(liftSealProp, { x: 7, y: 3, z: -2, w: 0.88, h: 0.2, d: 0.88, name: 'liftSealProp', soft: true });
+
+    const pDoorA = portalDoor({ color: 0xffd54f, pal: plum, back: 'z-', initialOpen: true });
+    b.decor(pDoorA,
+      { x: 7, y: 2, z: 1, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorA', parent: eastGroup, soft: true });
+    const pDoorB1 = portalDoor({ color: 0xffd54f, pal: plum, back: 'x-', initialOpen: true });
+    b.decor(pDoorB1,
+      { x: -2, y: 3, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB1', soft: true });
+    const pDoorB2 = portalDoor({ color: 0xc9a6ff, pal: plum, back: 'z-', initialOpen: false });
+    b.decor(pDoorB2,
+      { x: 6, y: 3, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB2', soft: true });
+
     const altar = goalAltar({ gem: 0xc9a6ff, pal: plum, halo: 0xf3ecff });
-    b.decor(altar, { x: 8, y: 4, z: -2, w: 1, h: 1.7, d: 1, name: 'altar', soft: true });
+    b.decor(altar, { x: 2, y: 2, z: -5, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true });
 
+    b.decor(pillar({ height: 0.9, radius: 0.2, pal: lilac }),
+      { x: -2, y: 0, z: -1, w: 0.5, h: 0.9, d: 0.5, name: 'archL' });
+    b.decor(pillar({ height: 0.9, radius: 0.2, pal: lilac }),
+      { x: 0, y: 0, z: -1, w: 0.5, h: 0.9, d: 0.5, name: 'archR' });
     b.decor(arch({ span: 2.0, spring: 0.6, thick: 0.34, depth: 0.4, pal: pale }),
-      { x: 0, y: 0.9, z: 1, w: 2.34, h: 1.77, d: 0.4, name: 'archA' });
-    b.decor(pillar({ height: 0.9, radius: 0.2, pal: lilac }), { x: -1, y: 0, z: 1, w: 0.5, h: 0.9, d: 0.5, name: 'archL' });
-    b.decor(pillar({ height: 0.9, radius: 0.2, pal: lilac }), { x: 1, y: 0, z: 1, w: 0.5, h: 0.9, d: 0.5, name: 'archR' });
+      { x: -1, y: 0.9, z: -1, w: 2.34, h: 1.77, d: 0.4, name: 'archA' });
 
-    b.decor(dome({ radius: 0.6, height: 1.3, bodyPal: plum, gold: 0xffe0a0 }),
-      { x: 4, y: 4, z: 5, w: 1.3, h: 1.85, d: 1.3, name: 'skyDome', noFrame: true });
-    b.decor(minaret({ height: 1.5, radius: 0.26, pal: plum, gold: 0xffd98a }),
-      { x: -2, y: 2, z: 2, w: 0.7, h: 2.1, d: 0.7, name: 'skySpire', noFrame: true });
+    b.decor(dome({ radius: 0.46, height: 1.1, bodyPal: plum, gold: 0xffe0a0 }),
+      { x: 8, y: 2, z: 1, w: 0.92, h: 1.6, d: 0.92, name: 'landDome', parent: eastGroup });
+    b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
+      { x: 7, y: 2, z: 0, w: 0.4, h: 0.95, d: 0.4, name: 'lamp1', parent: eastGroup });
 
-    b.decor(dome({ radius: 0.5, height: 1.1, bodyPal: plum, gold: 0xffe0a0 }),
-      { x: 7, y: 2, z: 2, w: 1.1, h: 1.6, d: 1.1, name: 'landDome' });
-    b.decor(pillar({ height: 1.1, radius: 0.18, pal: pale }), { x: 9, y: 4, z: -1, w: 0.45, h: 1.1, d: 0.45, name: 'summitPillar' });
+    b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: plum, gold: 0xffe0a0 }),
+      { x: 6, y: 3, z: -3, w: 0.88, h: 1.55, d: 0.88, name: 'eastBalconyDome' });
+    b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
+      { x: 7, y: 3, z: -3, w: 0.4, h: 0.95, d: 0.4, name: 'lampEastBalcony' });
 
-    b.decor(cypress({ height: 1.6, color: 0x7f6fae }), { x: -1, y: 0, z: 0, w: 0.7, h: 1.6, d: 0.7, name: 'tree1', soft: true });
-    b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }), { x: 0, y: 0, z: 1, w: 0.42, h: 0.95, d: 0.42, name: 'lamp1', soft: true });
-    b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }), { x: 6, y: 2, z: 2.4, w: 0.42, h: 0.95, d: 0.42, name: 'lamp2', soft: true });
+    b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: plum, gold: 0xffe0a0 }),
+      { x: 2, y: 2, z: -6, w: 0.92, h: 1.65, d: 0.92, name: 'summitDome' });
+    b.decor(pillar({ height: 1.1, radius: 0.18, pal: pale }),
+      { x: 1, y: 2, z: -5, w: 0.45, h: 1.1, d: 0.45, name: 'summitPillar' });
+
+    b.decor(cypress({ height: 1.5, color: 0x7f6fae }),
+      { x: -1, y: 0, z: 0, w: 0.6, h: 1.5, d: 0.6, name: 'tree1' });
+    b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
+      { x: 3, y: 0, z: 3, w: 0.4, h: 0.95, d: 0.4, name: 'lampSouth' });
+
+    b.decor(dome({ radius: 0.48, height: 1.25, bodyPal: plum, gold: 0xffe0a0 }),
+      { x: -1, y: 2, z: -5, w: 0.96, h: 1.75, d: 0.96, name: 'skyDome', noFrame: true });
+    b.decor(minaret({ height: 1.5, radius: 0.24, pal: plum, gold: 0xffd98a }),
+      { x: -4, y: 2, z: -1, w: 0.65, h: 2.1, d: 0.65, name: 'skySpire', noFrame: true });
+    b.decor(banner({ height: 1.35, color: 0xffd54f, pal: plum }),
+      { x: -2, y: 3, z: -4, w: 0.4, h: 1.35, d: 0.4, name: 'westBellBanner' });
 
     const waterMesh = water({ size: 34, deep: 0x5b4a86, shallow: 0xb9a8e0, opacity: 0.92 });
     waterMesh.position.y = -2.4;
     waterMesh.userData.noFrame = true;
     b.group.add(waterMesh);
 
+    [[-3, 5, 0xffd54f], [6, 5, 0xc9a6ff], [9, -1, 0xc9a6ff]].forEach(([lx, lz, col], i) => {
+      b.decor(lotusBeacon({ color: col, petalColor: 0xf3ecff, scale: 0.92 }),
+        { x: lx, y: -2.38, z: lz, w: 0.7, h: 0.35, d: 0.7, name: `l3Lotus_${i}`, soft: true, noFrame: true });
+    });
+
+    b.decor(floatingObelisk({ height: 1.55, pal: plum, gemColor: 0xffd54f }),
+      { x: -4.2, y: 3.9, z: -3.2, w: 0.8, h: 1.8, d: 0.8, name: 'obeliskW', soft: true, noFrame: true });
+    b.decor(floatingObelisk({ height: 1.55, pal: plum, gemColor: 0xc9a6ff }),
+      { x: 8.2, y: 3.9, z: -3.2, w: 0.8, h: 1.8, d: 0.8, name: 'obeliskE', soft: true, noFrame: true });
+
+    const activateSeal1 = () => {
+      if (eastTriggered) return;
+      eastTriggered = true;
+      sound.playSwitch();
+      if (ctx) {
+        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(2, 0.05, 3), 0xffd54f);
+        ctx.reframe({ floorY: -0.6, landed: [eastGroup] }, 920);
+      }
+      new TWEEN.Tween(sealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
+      new TWEEN.Tween(eastGroup.position)
+        .to({ y: 0 }, 880)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .onComplete(() => {
+          eastRisen = true;
+          sound.playRotateSnap();
+          ledgeE.syncNodes();
+          rockE.syncNodes();
+          b.graph.refresh();
+          if (ctx && ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(6, 2.05, 2), 0xffd54f);
+        })
+        .start();
+    };
+
+    const togglePortalRouter = () => {
+      portalMode = portalMode === 0 ? 1 : 0;
+      prismProp.userData.setState(portalMode === 1);
+      relayProp.userData.setMode(portalMode);
+      const col = portalMode === 0 ? 0xffd54f : 0xc9a6ff;
+      pDoorA.userData.setColor(col);
+      pDoorB1.userData.setActive(portalMode === 0);
+      pDoorB2.userData.setActive(portalMode === 1);
+      sound.playPrismShift();
+      g.refresh();
+      if (ctx && ctx.spawnPulse) {
+        ctx.spawnPulse(new THREE.Vector3(0, 0.08, 2), col);
+        ctx.spawnPulse(portalMode === 0 ? new THREE.Vector3(-2, 3.08, -2) : new THREE.Vector3(6, 3.08, -2), col);
+      }
+    };
+
+    const activateBellSeal = () => {
+      if (bellActivated) return;
+      bellActivated = true;
+      sound.playSwitch();
+      new TWEEN.Tween(bellSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
+      sumBridge.setOpen(true, 760);
+      if (ctx) {
+        if (ctx.spawnPulse) {
+          ctx.spawnPulse(new THREE.Vector3(-2, 3.08, -3), 0xffd54f);
+          ctx.spawnPulse(new THREE.Vector3(2, 0.08, -3), 0xffd54f);
+        }
+        ctx.reframe({ floorY: -0.6 }, 850);
+      }
+    };
+
+    const activateLiftSeal = () => {
+      if (liftUnlocked) return;
+      liftUnlocked = true;
+      northLift.locked = false;
+      sound.playSwitch();
+      new TWEEN.Tween(liftSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
+      g.refresh();
+      if (ctx) {
+        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(7, 3.08, -2), 0xc9a6ff);
+        ctx.shiftAtmosphere({ skyTop: '#e2d4f8', skyBottom: '#a68ed9', haze: '#c6b3ec', hazeAmount: 0.2 });
+      }
+    };
+
     return {
       startNodeId: 'start',
       goalNodeId: 'goal',
-      frame: { floorY: -0.6 }
+      frame: { floorY: -0.6 },
+      onEnterNode(id) {
+        if (id === 'seal_1') activateSeal1();
+        else if (id === 'prism_btn') togglePortalRouter();
+        else if (id === 'bell_seal') activateBellSeal();
+        else if (id === 'lift_seal') activateLiftSeal();
+      }
     };
   }
 };

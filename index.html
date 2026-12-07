@@ -6,6 +6,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="format-detection" content="telephone=no">
+  <meta name="color-scheme" content="light dark">
   <title>纪念碑谷 · Monument Valley (Three.js)</title>
   <link rel="stylesheet" href="style.css">
   <!-- Load Three.js and TWEEN from local libs -->
@@ -13,45 +14,87 @@
   <script src="libs/tween.umd.js"></script>
 </head>
 <body oncontextmenu="return false;">
-  <!-- Dynamic Sky Gradient Background -->
+  <!-- Dynamic Sky Gradient Background (dual-layer for smooth cross-fades) -->
   <div id="bg-gradient"></div>
+  <div id="bg-gradient-fade"></div>
 
   <!-- Three.js Canvas Container -->
   <div id="canvas-container"></div>
 
-  <!-- Game UI Overlay -->
-  <div id="ui-overlay">
-    <!-- Header: Level Info & Action Buttons -->
-    <header class="game-header">
-      <div class="level-meta">
-        <h1 id="level-title">第一章 · 起步之谷</h1>
-        <h2 id="level-subtitle">The Valley of Beginnings</h2>
-        <p id="level-hint">轻触石阶，唤醒沉睡的几何遗迹。</p>
+  <!-- Main Title Screen (Live 3D monument backdrop) -->
+  <div id="title-screen" class="active" aria-label="主界面">
+    <div class="title-top-actions">
+      <button id="btn-title-theme" class="icon-btn" title="外观：跟随系统" aria-label="切换深浅色模式">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button id="btn-title-mute" class="icon-btn" title="声音开关 (M)" aria-label="声音开关">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M18.36 5.64a9 9 0 0 1 0 12.73"/></svg>
+      </button>
+    </div>
+    <div class="title-card">
+      <div class="title-emblem" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="52" height="52" fill="none" stroke="currentColor" stroke-width="1.25">
+          <path d="M14 54V30a18 18 0 0 1 36 0v24" />
+          <path d="M22 54V32a10 10 0 0 1 20 0v22" opacity="0.55"/>
+          <polygon points="32,18 39,27 32,36 25,27" />
+          <line x1="10" y1="54" x2="54" y2="54" opacity="0.65"/>
+        </svg>
       </div>
+      <div class="title-en">MONUMENT VALLEY</div>
+      <h1>纪念碑谷</h1>
+      <p class="title-tagline">在错觉与高塔之间寻路</p>
+      <div class="title-actions">
+        <button id="btn-start-journey" class="primary-btn title-cta">开始游戏</button>
+        <button id="btn-continue-journey" class="glass-btn" style="display: none;">继续游戏</button>
+        <div class="title-sub-actions">
+          <button id="btn-title-chapters" class="glass-btn">选关</button>
+          <button id="btn-title-summary" class="glass-btn" style="display: none;">通关记录</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
+  <!-- Per-Chapter Editorial Intro Curtain -->
+  <div id="chapter-curtain" aria-live="polite">
+    <div class="curtain-inner">
+      <div id="curtain-num" class="curtain-num">CHAPTER I</div>
+      <div class="curtain-divider"><span></span><i></i><span></span></div>
+      <h2 id="curtain-title">第一章 · 折角花园</h2>
+      <div id="curtain-sub" class="curtain-sub">THE GARDEN</div>
+      <p id="curtain-desc"></p>
+      <div id="curtain-skip" class="curtain-skip">点击任意处继续</div>
+    </div>
+  </div>
+
+  <!-- Game UI Overlay -->
+  <div id="ui-overlay" class="hidden-hud">
+    <header class="game-header">
       <div class="header-actions">
-        <button id="btn-menu" class="icon-btn" title="关卡选择 (Esc)">
-          <span>☰</span>
+        <button id="btn-home" class="icon-btn" title="主界面" aria-label="返回主界面">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><path d="M9.5 20v-6h5v6"/></svg>
         </button>
-        <button id="btn-restart" class="icon-btn" title="重新开始 (R)">
-          <span>↺</span>
+        <button id="btn-menu" class="icon-btn" title="章节 (Esc)" aria-label="章节列表">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
         </button>
-        <button id="btn-mute" class="icon-btn" title="音乐开关 (M)">
-          <span>🎵</span>
+        <button id="btn-restart" class="icon-btn" title="重玩本章 (R)" aria-label="重玩本章">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
+        </button>
+        <button id="btn-theme" class="icon-btn" title="外观：跟随系统" aria-label="切换深浅色模式">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg>
+        </button>
+        <button id="btn-mute" class="icon-btn" title="声音开关 (M)" aria-label="声音开关">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M18.36 5.64a9 9 0 0 1 0 12.73"/></svg>
         </button>
       </div>
     </header>
 
-    <!-- Bottom: interaction legend (controls are contextual, on the object itself) -->
     <footer class="game-footer">
       <div class="hint-panel">
-        <span class="hint-item"><b>轻触石块</b> 让艾达前往</span>
+        <span class="hint-item"><b>点击石块或石门</b> 移动</span>
         <span class="hint-dot">·</span>
-        <span class="hint-item"><b>拖动机关</b> 使其转动 / 升降</span>
+        <span class="hint-item"><b>拖动或点击手柄</b> 操控机关（<span class="legend-gold">●</span> 可随行 · <span class="legend-iron">■</span> 需离台）</span>
         <span class="hint-dot">·</span>
-        <span class="hint-item"><kbd>A</kbd><kbd>D</kbd> 转动最近的机关</span>
-        <span class="hint-dot">·</span>
-        <span class="hint-item"><kbd>R</kbd> 重来 <kbd>M</kbd> 静音 <kbd>Esc</kbd> 章节</span>
+        <span class="hint-item"><kbd>R</kbd> 重来 <kbd>M</kbd> 静音 <kbd>Esc</kbd> 选关</span>
       </div>
     </footer>
   </div>
@@ -60,8 +103,10 @@
   <div id="level-modal" class="modal-backdrop">
     <div class="modal-content">
       <div class="modal-header">
-        <h3>章节目录 · Chapters</h3>
-        <button id="btn-close-modal" class="close-btn">✕</button>
+        <h3>章节</h3>
+        <button id="btn-close-modal" class="close-btn" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
       </div>
       <div id="level-grid" class="level-grid">
         <!-- 10 Level Cards generated via JS -->
@@ -69,16 +114,76 @@
     </div>
   </div>
 
-  <!-- Level Victory Celebration Modal -->
+  <!-- Level Victory Modal (Chapters 1-9) -->
   <div id="victory-modal" class="modal-backdrop">
     <div class="modal-content victory-content">
-      <div class="sacred-geometry-icon">
-        <div class="cube-inner"></div>
-        <div class="star-halo"></div>
+      <div class="sacred-geometry-icon" aria-hidden="true">
+        <svg viewBox="0 0 56 56" width="44" height="44" fill="none" stroke="currentColor" stroke-width="1.3">
+          <polygon points="28,6 48,28 28,50 8,28"/>
+          <polygon points="28,15 39,28 28,41 17,28" opacity="0.55"/>
+        </svg>
       </div>
-      <h3>几何共鸣 · 章节通关</h3>
-      <p>艾达归还了神圣几何碎片，通往下一个维度的门户已然开启。</p>
-      <button id="btn-next-level" class="primary-btn">启程下一章</button>
+      <div id="victory-chapter-name" class="victory-chapter-tag">第一章 · 折角花园</div>
+      <h3>本章完成</h3>
+      <p>前方的石门已然敞开。</p>
+      <div class="victory-stats">
+        <div class="vstat">
+          <span class="vstat-label">用时</span>
+          <strong id="victory-time">00:00.0</strong>
+        </div>
+        <div class="vstat">
+          <span class="vstat-label">步数</span>
+          <strong id="victory-steps">0</strong>
+        </div>
+        <div class="vstat">
+          <span class="vstat-label">机关</span>
+          <strong id="victory-ops">0</strong>
+        </div>
+      </div>
+      <div class="modal-btn-row">
+        <button id="btn-replay-level" class="glass-btn">重玩</button>
+        <button id="btn-next-level" class="primary-btn">下一章</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Grand Finale Summary Modal (After Chapter 10) -->
+  <div id="finale-modal" class="modal-backdrop">
+    <div class="modal-content finale-content">
+      <div class="sacred-geometry-icon finale-emblem" aria-hidden="true">
+        <svg viewBox="0 0 56 56" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.3">
+          <path d="M12 46V26a16 16 0 0 1 32 0v20"/>
+          <polygon points="28,16 34,25 28,34 22,25"/>
+        </svg>
+      </div>
+      <div class="finale-sub">JOURNEY COMPLETE</div>
+      <h3>十章已毕</h3>
+      <p class="finale-desc">十座高塔皆已走过。</p>
+
+      <div class="finale-kpis">
+        <div class="kpi-card">
+          <span>总用时</span>
+          <strong id="finale-total-time">00:00.0</strong>
+        </div>
+        <div class="kpi-card">
+          <span>最快章节</span>
+          <strong id="finale-fastest">--</strong>
+        </div>
+        <div class="kpi-card">
+          <span>总步数 / 机关</span>
+          <strong id="finale-ops">0 / 0</strong>
+        </div>
+      </div>
+
+      <div id="finale-breakdown" class="finale-list">
+        <!-- 10 per-chapter duration rows injected by JS -->
+      </div>
+
+      <div class="modal-btn-row finale-actions">
+        <button id="btn-finale-home" class="glass-btn">回主界面</button>
+        <button id="btn-finale-chapters" class="glass-btn">选关</button>
+        <button id="btn-finale-restart" class="primary-btn">重新开始</button>
+      </div>
     </div>
   </div>
 

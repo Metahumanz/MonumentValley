@@ -1,59 +1,110 @@
-// Decoration library — the pieces that turn a grid of boxes into a monument.
-// Everything here returns a THREE.Object3D built around the origin, with its
-// footprint contained inside the caller-declared bounding box.
+// Decoration & architectural prop library.
+// Every prop is built around its local origin with well-defined bounds so
+// Builder.validate() can guarantee zero interpenetration.
 
-import { facet } from './materials.js';
-import { DIRS } from './builder.js';
-
-const V = (x, y, z) => new THREE.Vector3(x, y, z);
+import { facet, makePalette, getSharedAtmosphere } from './materials.js';
 
 function solid(geometry, palette) {
   return new THREE.Mesh(facet(geometry), palette.material);
 }
 
+const goldPalCache = new Map();
+function goldPalette(hex = 0xffd54f) {
+  if (!goldPalCache.has(hex)) {
+    goldPalCache.set(hex, makePalette(hex, { plain: true, aoStrength: 0.06 }));
+  }
+  return goldPalCache.get(hex);
+}
+
 /* ------------------------------------------------------------------ domes */
 
-/** Onion dome with a drum, a swelling cap and a gold finial. */
+/** Sculpted Mughal onion dome with lathe ogee silhouette, ribs, stepped collar, and gold finial. */
 export function dome({ radius = 0.7, height = 1.5, body = 0x000000, bodyPal = null, gold = 0xffd54f } = {}) {
   const g = new THREE.Group();
   const pal = bodyPal || { material: new THREE.MeshBasicMaterial({ color: body }) };
-  const goldMat = new THREE.MeshBasicMaterial({ color: gold });
+  const gPal = goldPalette(gold);
 
-  const drum = solid(new THREE.CylinderGeometry(radius * 0.92, radius * 0.98, height * 0.3, 12), pal);
-  drum.position.y = height * 0.15;
+  // Stepped stone drum
+  const plinth = solid(new THREE.CylinderGeometry(radius * 0.96, radius * 1.02, height * 0.1, 14), pal);
+  plinth.position.y = height * 0.05;
+  g.add(plinth);
+
+  const drum = solid(new THREE.CylinderGeometry(radius * 0.88, radius * 0.94, height * 0.22, 14), pal);
+  drum.position.y = height * 0.21;
   g.add(drum);
 
-  const cap = solid(new THREE.SphereGeometry(radius, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), pal);
-  cap.scale.y = height * 0.62 / radius;
-  cap.position.y = height * 0.3;
-  g.add(cap);
-
-  const collar = solid(new THREE.CylinderGeometry(radius * 0.98, radius * 1.02, height * 0.08, 12), pal);
-  collar.position.y = height * 0.32;
+  // Carved collar molding
+  const collar = solid(new THREE.CylinderGeometry(radius * 0.98, radius * 0.95, height * 0.07, 14), pal);
+  collar.position.y = height * 0.34;
   g.add(collar);
 
-  const finial = solid(new THREE.CylinderGeometry(0.035, 0.06, height * 0.34, 6), { material: goldMat });
-  finial.position.y = height * 0.3 + height * 0.62 * 0.85 + height * 0.1;
+  // Ogee Mughal dome profile via LatheGeometry
+  const domeH = height * 0.56;
+  const pts = [
+    new THREE.Vector2(radius * 0.88, 0),
+    new THREE.Vector2(radius * 1.03, domeH * 0.22),
+    new THREE.Vector2(radius * 0.98, domeH * 0.46),
+    new THREE.Vector2(radius * 0.74, domeH * 0.70),
+    new THREE.Vector2(radius * 0.36, domeH * 0.88),
+    new THREE.Vector2(0.0, domeH)
+  ];
+  const cap = solid(new THREE.LatheGeometry(pts, 14), pal);
+  cap.position.y = height * 0.36;
+  g.add(cap);
+
+  // Decorative gold collar ring
+  const trimRing = solid(new THREE.CylinderGeometry(radius * 0.94, radius * 0.94, height * 0.03, 14), gPal);
+  trimRing.position.y = height * 0.37;
+  g.add(trimRing);
+
+  // Faceted gold finial + double orb spire
+  const finialBaseY = height * 0.92;
+  const orbLow = solid(new THREE.SphereGeometry(0.068, 8, 8), gPal);
+  orbLow.position.y = finialBaseY + height * 0.04;
+  g.add(orbLow);
+
+  const finial = solid(new THREE.CylinderGeometry(0.025, 0.052, height * 0.22, 8), gPal);
+  finial.position.y = finialBaseY + height * 0.16;
   g.add(finial);
 
-  const orb = solid(new THREE.SphereGeometry(0.075, 8, 8), { material: goldMat });
-  orb.position.y = finial.position.y + height * 0.24;
+  const orb = solid(new THREE.SphereGeometry(0.055, 8, 8), gPal);
+  orb.position.y = finialBaseY + height * 0.28;
   g.add(orb);
+
+  const tip = solid(new THREE.ConeGeometry(0.028, height * 0.14, 6), gPal);
+  tip.position.y = finialBaseY + height * 0.37;
+  g.add(tip);
   return g;
 }
 
-/** Pointed minaret spire (a tapered cone with a globe and a crescent-less tip). */
+/** Pointed minaret spire with balcony gallery, corbel collar, and faceted gold pinnacle. */
 export function minaret({ height = 1.6, radius = 0.26, pal, gold = 0xffd54f }) {
   const g = new THREE.Group();
-  const goldMat = new THREE.MeshBasicMaterial({ color: gold });
-  const shaft = solid(new THREE.CylinderGeometry(radius * 0.55, radius, height, 8), pal);
-  shaft.position.y = height / 2;
+  const gPal = goldPalette(gold);
+
+  const base = solid(new THREE.CylinderGeometry(radius * 1.04, radius * 1.16, height * 0.14, 8), pal);
+  base.position.y = height * 0.07;
+  g.add(base);
+
+  const shaft = solid(new THREE.CylinderGeometry(radius * 0.68, radius * 0.95, height * 0.68, 8), pal);
+  shaft.position.y = height * 0.48;
   g.add(shaft);
-  const orb = solid(new THREE.SphereGeometry(radius * 0.7, 8, 8), { material: goldMat });
-  orb.position.y = height + radius * 0.6;
+
+  // Overhanging carved balcony gallery
+  const gallery = solid(new THREE.CylinderGeometry(radius * 1.08, radius * 0.72, height * 0.09, 8), pal);
+  gallery.position.y = height * 0.83;
+  g.add(gallery);
+
+  const lanternNeck = solid(new THREE.CylinderGeometry(radius * 0.48, radius * 0.58, height * 0.14, 8), pal);
+  lanternNeck.position.y = height * 0.94;
+  g.add(lanternNeck);
+
+  const orb = solid(new THREE.SphereGeometry(radius * 0.56, 8, 8), gPal);
+  orb.position.y = height * 1.04 + radius * 0.42;
   g.add(orb);
-  const tip = solid(new THREE.ConeGeometry(radius * 0.22, radius * 1.6, 6), { material: goldMat });
-  tip.position.y = height + radius * 1.6;
+
+  const tip = solid(new THREE.ConeGeometry(radius * 0.22, radius * 1.5, 6), gPal);
+  tip.position.y = height * 1.04 + radius * 1.35;
   g.add(tip);
   return g;
 }
@@ -61,15 +112,14 @@ export function minaret({ height = 1.6, radius = 0.26, pal, gold = 0xffd54f }) {
 /* ------------------------------------------------------------------ arches */
 
 /**
- * A masonry arch ring that the walkway passes through.
- * `span` is the distance between the two leg centres, `spring` the height of
- * the springing line. Total height = spring + span/2 + thick/2 and the
- * footprint is exactly (span + thick) wide.
+ * Masonry arch ring that a walkway passes cleanly through.
+ * Built as a single closed U-profile contour (no bottom hole membrane), so the
+ * doorway between -ri and +ri is 100% open from y = 0 up to the crown.
  */
 export function arch({ span = 2.0, spring = 0.85, thick = 0.34, depth = 0.42, pal }) {
   const r = span / 2;
   const R = r + thick / 2;
-  const ri = Math.max(0.06, r - thick / 2);
+  const ri = Math.max(0.08, r - thick / 2);
   const totalH = spring + R;
 
   const shape = new THREE.Shape();
@@ -77,24 +127,20 @@ export function arch({ span = 2.0, spring = 0.85, thick = 0.34, depth = 0.42, pa
   shape.lineTo(-R, spring);
   shape.absarc(0, spring, R, Math.PI, 0, true);
   shape.lineTo(R, 0);
-  shape.lineTo(R - 0.0001, 0);
-
-  const hole = new THREE.Path();
-  hole.moveTo(-ri, 0.02);
-  hole.lineTo(-ri, spring);
-  hole.absarc(0, spring, ri, Math.PI, 0, true);
-  hole.lineTo(ri, 0.02);
-  hole.lineTo(ri - 0.0001, 0.02);
-  shape.holes.push(hole);
+  shape.lineTo(ri, 0);
+  shape.lineTo(ri, spring);
+  shape.absarc(0, spring, ri, 0, Math.PI, false);
+  shape.lineTo(-ri, 0);
+  shape.closePath();
 
   const geom = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 20 });
   geom.translate(0, 0, -depth / 2);
   const mesh = new THREE.Mesh(facet(geom), pal.material);
-  mesh.userData.archSize = { width: 2 * R, height: totalH, depth };
+  mesh.userData.archSize = { span, spring, thick, depth, width: 2 * R, height: totalH, ri, R };
   return mesh;
 }
 
-/** Blind arch / niche carved as a recess on a wall face (pure decoration, flat). */
+/** Blind arch / niche carved as a recess on a wall face. */
 export function archNiche({ width = 0.7, height = 1.1, pal, face = 'z+', tone = 0.22 }) {
   const r = width / 2;
   const shape = new THREE.Shape();
@@ -102,7 +148,7 @@ export function archNiche({ width = 0.7, height = 1.1, pal, face = 'z+', tone = 
   shape.lineTo(-r, height - r);
   shape.absarc(0, height - r, r, Math.PI, 0, true);
   shape.lineTo(r, 0);
-  shape.lineTo(r - 0.0001, 0);
+  shape.closePath();
   const geom = new THREE.ShapeGeometry(shape, 18);
   const mat = new THREE.MeshBasicMaterial({
     color: pal.core.clone().multiplyScalar(1 - tone),
@@ -119,57 +165,92 @@ export function archNiche({ width = 0.7, height = 1.1, pal, face = 'z+', tone = 
 
 /* --------------------------------------------------------------- furniture */
 
-/** Column with base and capital. */
+/** Column with stepped base, fluted shaft, astragal ring, and stepped capital. */
 export function pillar({ height = 2, radius = 0.22, pal, plinth = true }) {
   const g = new THREE.Group();
-  const shaft = solid(new THREE.CylinderGeometry(radius, radius * 1.06, height, 10), pal);
+  const shaft = solid(new THREE.CylinderGeometry(radius * 0.92, radius * 1.04, height, 10), pal);
   shaft.position.y = height / 2;
   g.add(shaft);
   if (plinth) {
-    const cap = solid(new THREE.BoxGeometry(radius * 2.9, 0.16, radius * 2.9), pal);
-    cap.position.y = height - 0.08;
+    const cap = solid(new THREE.BoxGeometry(radius * 2.55, 0.12, radius * 2.55), pal);
+    cap.position.y = height - 0.06;
     g.add(cap);
-    const base = solid(new THREE.BoxGeometry(radius * 3.1, 0.2, radius * 3.1), pal);
-    base.position.y = 0.1;
+    const neck = solid(new THREE.CylinderGeometry(radius * 1.12, radius * 0.96, 0.09, 10), pal);
+    neck.position.y = height - 0.16;
+    g.add(neck);
+    const base = solid(new THREE.BoxGeometry(radius * 2.75, 0.14, radius * 2.75), pal);
+    base.position.y = 0.07;
     g.add(base);
+    const step = solid(new THREE.BoxGeometry(radius * 2.35, 0.09, radius * 2.35), pal);
+    step.position.y = 0.18;
+    g.add(step);
   }
   return g;
 }
 
-/** Stone lantern / brazier that glows. */
+/** Stone lantern / brazier with pierced cage, faceted crystal flame, and soft aura. */
 export function lantern({ color = 0xffca28, post = 0.7, scale = 1 }) {
   const g = new THREE.Group();
   const dark = new THREE.MeshBasicMaterial({ color: 0x3b3230 });
   const glow = new THREE.MeshBasicMaterial({ color });
-  const stem = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.045, 0.06, post, 6)), dark);
+
+  const plinth = new THREE.Mesh(facet(new THREE.BoxGeometry(0.18 * scale, 0.07, 0.18 * scale)), dark);
+  plinth.position.y = 0.035;
+  g.add(plinth);
+
+  const stem = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.042, 0.062, post, 8)), dark);
   stem.position.y = post / 2;
   g.add(stem);
-  const body = new THREE.Mesh(facet(new THREE.OctahedronGeometry(0.16 * scale, 0)), glow);
+
+  const collar = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.14 * scale, 0.08 * scale, 0.06, 6)), dark);
+  collar.position.y = post + 0.03;
+  g.add(collar);
+
+  const body = new THREE.Mesh(facet(new THREE.OctahedronGeometry(0.145 * scale, 0)), glow);
   body.position.y = post + 0.18 * scale;
   g.add(body);
-  const hood = new THREE.Mesh(facet(new THREE.ConeGeometry(0.2 * scale, 0.16, 6)), dark);
-  hood.position.y = post + 0.34 * scale;
+
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(0.16 * scale, 0.24 * scale, 16).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending
+    })
+  );
+  halo.position.y = post + 0.18 * scale;
+  g.add(halo);
+
+  const hood = new THREE.Mesh(facet(new THREE.ConeGeometry(0.20 * scale, 0.16, 6)), dark);
+  hood.position.y = post + 0.35 * scale;
   g.add(hood);
   g.userData.glow = body;
+  g.userData.baseY = body.position.y;
   return g;
 }
 
-/** Stylised cypress / juniper tree. */
+/** Stylised 4-tier faceted cypress / juniper tree with gentle wind sway. */
 export function cypress({ height = 1.5, color = 0x4e7a5e, trunkColor = 0x6d4c41 }) {
   const g = new THREE.Group();
-  const trunk = new THREE.Mesh(
-    facet(new THREE.CylinderGeometry(0.06, 0.09, height * 0.28, 6)),
-    new THREE.MeshBasicMaterial({ color: trunkColor })
-  );
+  const trunkPal = makePalette(trunkColor, { plain: true, aoStrength: 0.08 });
+  const leafPal = makePalette(color, { plain: true, aoStrength: 0.10 });
+
+  const trunk = solid(new THREE.CylinderGeometry(0.052, 0.088, height * 0.28, 7), trunkPal);
   trunk.position.y = height * 0.14;
   g.add(trunk);
-  const leafMat = new THREE.MeshBasicMaterial({ color });
-  for (let i = 0; i < 3; i++) {
-    const s = 1 - i * 0.28;
-    const cone = new THREE.Mesh(facet(new THREE.ConeGeometry(0.3 * s, height * 0.45, 7)), leafMat);
-    cone.position.y = height * (0.28 + i * 0.22) + height * 0.2;
-    g.add(cone);
+
+  const foliage = new THREE.Group();
+  foliage.position.y = height * 0.24;
+  g.add(foliage);
+
+  const tiers = 4;
+  for (let i = 0; i < tiers; i++) {
+    const s = 1 - i * 0.22;
+    const cone = solid(new THREE.ConeGeometry(0.28 * s, height * 0.38, 7), leafPal);
+    cone.position.y = height * (i * 0.175) + height * 0.16;
+    cone.rotation.y = i * 0.48;
+    foliage.add(cone);
   }
+  g.userData.treeSway = foliage;
   return g;
 }
 
@@ -177,17 +258,18 @@ export function cypress({ height = 1.5, color = 0x4e7a5e, trunkColor = 0x6d4c41 
 export function banner({ height = 1.6, color = 0xff7043, pal }) {
   const g = new THREE.Group();
   const pole = new THREE.Mesh(
-    facet(new THREE.CylinderGeometry(0.035, 0.035, height, 6)),
+    facet(new THREE.CylinderGeometry(0.032, 0.032, height, 6)),
     new THREE.MeshBasicMaterial({ color: pal ? pal.shade.getHex() : 0x5d4037 })
   );
   pole.position.y = height / 2;
   g.add(pole);
   const cloth = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.34, height * 0.5),
+    new THREE.PlaneGeometry(0.32, height * 0.48),
     new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
   );
-  cloth.position.set(0.18, height * 0.68, 0);
+  cloth.position.set(0.17, height * 0.68, 0);
   g.add(cloth);
+  g.userData.cloth = cloth;
   return g;
 }
 
@@ -196,61 +278,477 @@ export function pressurePlate({ color = 0xff7043, pal }) {
   const g = new THREE.Group();
   g.userData = { isButton: true, pressed: false };
   const ring = new THREE.Mesh(
-    facet(new THREE.CylinderGeometry(0.42, 0.46, 0.08, 16)),
+    facet(new THREE.CylinderGeometry(0.4, 0.44, 0.06, 16)),
     new THREE.MeshBasicMaterial({ color: pal ? pal.shade.getHex() : 0xbcaaa4 })
   );
-  ring.position.y = 0.04;
+  ring.position.y = 0.03;
   g.add(ring);
   const pad = new THREE.Mesh(
-    facet(new THREE.CylinderGeometry(0.33, 0.35, 0.1, 16)),
+    facet(new THREE.CylinderGeometry(0.31, 0.33, 0.08, 16)),
     new THREE.MeshBasicMaterial({ color })
   );
-  pad.position.y = 0.1;
+  pad.position.y = 0.08;
   g.add(pad);
   g.userData.pad = pad;
   return g;
 }
 
-/** Goal altar: paved dais, glowing ring and a floating sacred-geometry gem. */
+/**
+ * Momentary Weight Plate (holds active only while occupied by Ida, a Crow, or the Totem).
+ * Features a double-ring octagonal bezel and a spring-loaded glowing core.
+ */
+export function holdPlate({ color = 0xffb454, pal }) {
+  const g = new THREE.Group();
+  g.userData = { isButton: true, isHoldPlate: true, pressed: false };
+  const outer = new THREE.Mesh(
+    facet(new THREE.CylinderGeometry(0.44, 0.46, 0.05, 8)),
+    new THREE.MeshBasicMaterial({ color: pal ? pal.shade.getHex() : 0x8d6e63 })
+  );
+  outer.position.y = 0.025;
+  g.add(outer);
+
+  const innerRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.32, 0.4, 8).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+  );
+  innerRing.position.y = 0.055;
+  g.add(innerRing);
+
+  const pad = new THREE.Mesh(
+    facet(new THREE.CylinderGeometry(0.28, 0.3, 0.1, 8)),
+    new THREE.MeshBasicMaterial({ color })
+  );
+  pad.position.y = 0.09;
+  g.add(pad);
+  g.userData.pad = pad;
+
+  g.userData.setPressed = (down) => {
+    g.userData.pressed = down;
+    new TWEEN.Tween(pad.position)
+      .to({ y: down ? 0.025 : 0.09 }, 160)
+      .easing(TWEEN.Easing.Quadratic.Out)
+      .start();
+  };
+  return g;
+}
+
+/**
+ * Monument Valley Portal Doorway: sculpted Moorish arched threshold with a
+ * glowing dual-ring floor sigil mounted on the rear edge of a tile.
+ */
+export function portalDoor({ color = 0xffd54f, pal, back = 'z-', initialOpen = true } = {}) {
+  const g = new THREE.Group();
+  const intoVec = back === 'z-' ? new THREE.Vector3(0, 0, -0.44)
+    : back === 'x-' ? new THREE.Vector3(-0.44, 0, 0)
+    : back === 'z+' ? new THREE.Vector3(0, 0, 0.44)
+    : new THREE.Vector3(0.44, 0, 0);
+  g.userData = {
+    isPortal: true,
+    soft: true,
+    isOpen: !!initialOpen,
+    portalActive: !!initialOpen,
+    back,
+    intoArch: intoVec,
+    doorColor: color
+  };
+
+  // Dual concentric glowing floor threshold runes at tile center
+  const sigil = new THREE.Mesh(
+    new THREE.RingGeometry(0.22, 0.33, 24).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+  );
+  sigil.position.y = 0.016;
+  g.add(sigil);
+
+  const innerSigil = new THREE.Mesh(
+    new THREE.RingGeometry(0.11, 0.16, 8).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+  );
+  innerSigil.position.y = 0.018;
+  g.add(innerSigil);
+
+  const frameGroup = new THREE.Group();
+  const frameMat = pal ? pal.material : new THREE.MeshBasicMaterial({ color: 0x5d4037 });
+  const voidMat = new THREE.MeshBasicMaterial({ color: 0x120e20 });
+  const glowMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 });
+  const shutterMat = new THREE.MeshBasicMaterial({ color: pal ? pal.shade.getHex() : 0x45355a });
+  const shutterTrimMat = new THREE.MeshBasicMaterial({ color: 0x7a6988 });
+
+  // Extruded arched portal frame
+  const ow = 0.36, oh = 0.92, iw = 0.21, spring = 0.56;
+  const outer = new THREE.Shape();
+  outer.moveTo(-ow, 0);
+  outer.lineTo(-ow, oh);
+  outer.lineTo(ow, oh);
+  outer.lineTo(ow, 0);
+  outer.lineTo(iw, 0);
+  outer.lineTo(iw, spring);
+  outer.absarc(0, spring, iw, 0, Math.PI, false);
+  outer.lineTo(-iw, 0);
+  outer.closePath();
+
+  const frameGeom = new THREE.ExtrudeGeometry(outer, { depth: 0.14, bevelEnabled: false, curveSegments: 16 });
+  frameGeom.translate(0, 0, -0.07);
+  frameGroup.add(new THREE.Mesh(facet(frameGeom), frameMat));
+
+  // Inner dark cosmic arch void
+  const voidShape = new THREE.Shape();
+  voidShape.moveTo(-iw, 0);
+  voidShape.lineTo(-iw, spring);
+  voidShape.absarc(0, spring, iw, Math.PI, 0, true);
+  voidShape.lineTo(iw, 0);
+  voidShape.closePath();
+  const voidGeom = new THREE.ExtrudeGeometry(voidShape, { depth: 0.06, bevelEnabled: false, curveSegments: 16 });
+  voidGeom.translate(0, 0, -0.05);
+  frameGroup.add(new THREE.Mesh(voidGeom, voidMat));
+
+  // Solid arched stone shutter leaf that visibly slides open/closed when active state switches
+  const shutterGeom = new THREE.ExtrudeGeometry(voidShape, { depth: 0.05, bevelEnabled: false, curveSegments: 16 });
+  shutterGeom.translate(0, 0, -0.025);
+  const doorLeaf = new THREE.Group();
+  doorLeaf.position.z = 0.022;
+  const leafBody = new THREE.Mesh(facet(shutterGeom), shutterMat);
+  const seamBar = new THREE.Mesh(new THREE.BoxGeometry(0.032, spring + iw * 0.7, 0.065), shutterTrimMat);
+  seamBar.position.set(0, (spring + iw * 0.7) * 0.5, 0);
+  leafBody.raycast = () => {};
+  seamBar.raycast = () => {};
+  doorLeaf.add(leafBody);
+  doorLeaf.add(seamBar);
+  doorLeaf.visible = !initialOpen;
+  doorLeaf.scale.x = initialOpen ? 0.001 : 1;
+  frameGroup.add(doorLeaf);
+
+  // Glowing arch keystone rim
+  const archGlowShape = new THREE.Shape();
+  archGlowShape.absarc(0, spring, iw + 0.04, 0, Math.PI, false);
+  archGlowShape.absarc(0, spring, iw, Math.PI, 0, true);
+  const archGlowGeom = new THREE.ShapeGeometry(archGlowShape, 16);
+  const archGlow = new THREE.Mesh(archGlowGeom, glowMat);
+  archGlow.position.z = 0.075;
+  frameGroup.add(archGlow);
+
+  if (back === 'z-') {
+    frameGroup.position.set(0, 0, -0.42);
+  } else if (back === 'x-') {
+    frameGroup.rotation.y = Math.PI / 2;
+    frameGroup.position.set(-0.42, 0, 0);
+  } else if (back === 'z+') {
+    frameGroup.rotation.y = Math.PI;
+    frameGroup.position.set(0, 0, 0.42);
+  } else if (back === 'x+') {
+    frameGroup.rotation.y = -Math.PI / 2;
+    frameGroup.position.set(0.42, 0, 0);
+  }
+  g.add(frameGroup);
+  g.userData.portalRing = sigil;
+  g.userData.doorLeaf = doorLeaf;
+
+  g.userData.setColor = (hex) => {
+    sigil.material.color.set(hex);
+    innerSigil.material.color.set(hex);
+    archGlow.material.color.set(hex);
+  };
+
+  let shutterTween = null;
+  g.userData.setActive = (active, animate = true) => {
+    const on = !!active;
+    g.userData.isOpen = on;
+    g.userData.portalActive = on;
+    if (shutterTween) { shutterTween.stop(); shutterTween = null; }
+    if (!animate) {
+      doorLeaf.visible = !on;
+      doorLeaf.scale.x = on ? 0.001 : 1;
+      sigil.material.opacity = on ? 0.92 : 0.16;
+      innerSigil.material.opacity = on ? 0.65 : 0.10;
+      archGlow.material.opacity = on ? 0.92 : 0.16;
+      if (!on) sigil.scale.set(1, 1, 1);
+      return;
+    }
+    doorLeaf.visible = true;
+    const obj = {
+      sx: doorLeaf.scale.x,
+      o1: sigil.material.opacity,
+      o2: innerSigil.material.opacity,
+      o3: archGlow.material.opacity
+    };
+    shutterTween = new TWEEN.Tween(obj)
+      .to({
+        sx: on ? 0.001 : 1,
+        o1: on ? 0.92 : 0.16,
+        o2: on ? 0.65 : 0.10,
+        o3: on ? 0.92 : 0.16
+      }, 420)
+      .easing(on ? TWEEN.Easing.Cubic.Out : TWEEN.Easing.Cubic.InOut)
+      .onUpdate(() => {
+        doorLeaf.scale.x = Math.max(0.001, obj.sx);
+        sigil.material.opacity = obj.o1;
+        innerSigil.material.opacity = obj.o2;
+        archGlow.material.opacity = obj.o3;
+      })
+      .onComplete(() => {
+        doorLeaf.visible = !on;
+        doorLeaf.scale.x = on ? 0.001 : 1;
+        if (!on) sigil.scale.set(1, 1, 1);
+        shutterTween = null;
+      })
+      .start();
+  };
+
+  if (!initialOpen) {
+    g.userData.setActive(false, false);
+  }
+  return g;
+}
+
+/**
+ * Toggle Crystal Pedestal: a bi-state crystal switch (clutch release, tide toggle,
+ * or portal router) that pulses and changes hue when stepped on.
+ */
+export function toggleCrystal({ colorA = 0xffd54f, colorB = 0x52e0d4, pal } = {}) {
+  const g = new THREE.Group();
+  g.userData = { isButton: true, isToggle: true, state: false };
+
+  const base = new THREE.Mesh(
+    facet(new THREE.CylinderGeometry(0.4, 0.44, 0.08, 8)),
+    new THREE.MeshBasicMaterial({ color: pal ? pal.shade.getHex() : 0x8d6e63 })
+  );
+  base.position.y = 0.04;
+  g.add(base);
+
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.26, 0.34, 8).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: colorA, side: THREE.DoubleSide })
+  );
+  ring.position.y = 0.085;
+  g.add(ring);
+
+  const crystalMat = new THREE.MeshBasicMaterial({ color: colorA });
+  const crystal = new THREE.Mesh(facet(new THREE.OctahedronGeometry(0.18, 0)), crystalMat);
+  crystal.position.y = 0.42;
+  g.add(crystal);
+
+  g.userData.toggleCrystal = crystal;
+  g.userData.baseY = 0.42;
+  g.userData.setState = (on) => {
+    g.userData.state = !!on;
+    const hex = on ? colorB : colorA;
+    crystalMat.color.set(hex);
+    ring.material.color.set(hex);
+    new TWEEN.Tween(crystal.scale)
+      .to({ x: 1.28, y: 1.28, z: 1.28 }, 150)
+      .yoyo(true).repeat(1)
+      .easing(TWEEN.Easing.Quadratic.Out)
+      .start();
+  };
+  return g;
+}
+
+/**
+ * Prism Relay Obelisk: decorative beacon beside a Portal Router that shifts
+ * colour and snaps 45° whenever the active portal route changes.
+ */
+export function prismRelay({ colors = [0xffd54f, 0xc9a6ff], pal } = {}) {
+  const g = new THREE.Group();
+  const frameMat = new THREE.MeshBasicMaterial({ color: pal ? pal.shade.getHex() : 0x6d5a96 });
+  const base = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.28, 0.34, 0.22, 6)), frameMat);
+  base.position.y = 0.11;
+  g.add(base);
+
+  const coreMat = new THREE.MeshBasicMaterial({ color: colors[0] });
+  const core = new THREE.Mesh(facet(new THREE.OctahedronGeometry(0.22, 0)), coreMat);
+  core.position.y = 0.62;
+  g.add(core);
+
+  const haloMat = new THREE.MeshBasicMaterial({ color: colors[0], wireframe: true, transparent: true, opacity: 0.7 });
+  const halo = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), haloMat);
+  halo.position.y = 0.62;
+  g.add(halo);
+
+  g.userData = {
+    prismCore: core,
+    mode: 0,
+    setMode(idx) {
+      this.mode = idx % colors.length;
+      const hex = colors[this.mode];
+      coreMat.color.set(hex);
+      haloMat.color.set(hex);
+      new TWEEN.Tween(halo.rotation).to({ y: halo.rotation.y + Math.PI / 2 }, 320).easing(TWEEN.Easing.Back.Out).start();
+    }
+  };
+  return g;
+}
+
+/**
+ * Brass Gear Ring mounted beneath coupled rotators to visually signal mechanical gearing.
+ */
+export function gearRing({ radius = 0.72, teeth = 10, color = 0xd9a84e, offColor = 0x54687a } = {}) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color });
+  const ring = new THREE.Mesh(
+    facet(new THREE.CylinderGeometry(radius, radius, 0.08, teeth * 2)),
+    mat
+  );
+  g.add(ring);
+  for (let i = 0; i < teeth; i++) {
+    const a = (i / teeth) * Math.PI * 2;
+    const tooth = new THREE.Mesh(facet(new THREE.BoxGeometry(0.14, 0.08, 0.14)), mat);
+    tooth.position.set(Math.cos(a) * (radius + 0.04), 0, Math.sin(a) * (radius + 0.04));
+    tooth.rotation.y = -a;
+    g.add(tooth);
+  }
+
+  let baseY = null;
+  let gearTween = null;
+  const colOn = new THREE.Color(color);
+  const colOff = new THREE.Color(offColor);
+  g.userData.coupled = true;
+  g.userData.setCoupled = (coupled, animate = true) => {
+    const on = !!coupled;
+    g.userData.coupled = on;
+    if (baseY === null) baseY = g.position.y;
+    if (gearTween) { gearTween.stop(); gearTween = null; }
+    const targetScale = on ? 1.0 : 0.72;
+    const targetY = on ? baseY : baseY - 0.18;
+    const targetMix = on ? 0 : 1;
+    if (!animate) {
+      g.scale.setScalar(targetScale);
+      g.position.y = targetY;
+      mat.color.copy(on ? colOn : colOff);
+      return;
+    }
+    const obj = {
+      s: g.scale.x,
+      y: g.position.y,
+      m: g._mix || 0
+    };
+    gearTween = new TWEEN.Tween(obj)
+      .to({ s: targetScale, y: targetY, m: targetMix }, 380)
+      .easing(on ? TWEEN.Easing.Back.Out : TWEEN.Easing.Cubic.InOut)
+      .onUpdate(() => {
+        g.scale.setScalar(obj.s);
+        g.position.y = obj.y;
+        g._mix = obj.m;
+        mat.color.copy(colOn).lerp(colOff, obj.m);
+      })
+      .onComplete(() => { gearTween = null; })
+      .start();
+  };
+  return g;
+}
+
+/**
+ * Illuminated counterweight collar around coupled elevator shafts.
+ */
+export function couplingCollar({ radius = 0.54, color = 0xffd54f, offColor = 0x54687a } = {}) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color });
+  const rim = new THREE.Mesh(
+    facet(new THREE.CylinderGeometry(radius, radius + 0.03, 0.09, 8)),
+    mat
+  );
+  g.add(rim);
+
+  const glowRing = new THREE.Mesh(
+    new THREE.RingGeometry(radius * 0.85, radius * 1.15, 8).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+  );
+  glowRing.position.y = 0.05;
+  g.add(glowRing);
+
+  let baseY = null;
+  let collarTween = null;
+  const colOn = new THREE.Color(color);
+  const colOff = new THREE.Color(offColor);
+  g.userData.coupled = true;
+  g.userData.setCoupled = (coupled, animate = true) => {
+    const on = !!coupled;
+    g.userData.coupled = on;
+    if (baseY === null) baseY = g.position.y;
+    if (collarTween) { collarTween.stop(); collarTween = null; }
+    const targetScale = on ? 1.0 : 0.76;
+    const targetY = on ? baseY : baseY - 0.14;
+    const targetOp = on ? 0.75 : 0.16;
+    const targetMix = on ? 0 : 1;
+    if (!animate) {
+      g.scale.setScalar(targetScale);
+      g.position.y = targetY;
+      mat.color.copy(on ? colOn : colOff);
+      glowRing.material.color.copy(on ? colOn : colOff);
+      glowRing.material.opacity = targetOp;
+      return;
+    }
+    const obj = { s: g.scale.x, y: g.position.y, m: g._mix || 0, op: glowRing.material.opacity };
+    collarTween = new TWEEN.Tween(obj)
+      .to({ s: targetScale, y: targetY, m: targetMix, op: targetOp }, 360)
+      .easing(on ? TWEEN.Easing.Back.Out : TWEEN.Easing.Cubic.InOut)
+      .onUpdate(() => {
+        g.scale.setScalar(obj.s);
+        g.position.y = obj.y;
+        g._mix = obj.m;
+        mat.color.copy(colOn).lerp(colOff, obj.m);
+        glowRing.material.color.copy(mat.color);
+        glowRing.material.opacity = obj.op;
+      })
+      .onComplete(() => { collarTween = null; })
+      .start();
+  };
+  return g;
+}
+
+/** Goal altar: stepped octagonal dais, sacred light beam, and floating polyhedral gem. */
 export function goalAltar({ gem = 0xffd54f, pal, halo = 0xffffff }) {
   const g = new THREE.Group();
   g.userData = { isGoal: true };
+  const gemPal = goldPalette(gem);
 
-  const dais = new THREE.Mesh(
-    facet(new THREE.CylinderGeometry(0.46, 0.5, 0.12, 16)),
+  const daisBase = new THREE.Mesh(
+    facet(new THREE.CylinderGeometry(0.42, 0.46, 0.055, 8)),
     new THREE.MeshBasicMaterial({ color: pal ? pal.shade.getHex() : 0xbfaea4 })
   );
-  dais.position.y = 0.06;
-  g.add(dais);
+  daisBase.position.y = 0.028;
+  g.add(daisBase);
+
+  const daisTop = new THREE.Mesh(
+    facet(new THREE.CylinderGeometry(0.32, 0.36, 0.045, 8)),
+    new THREE.MeshBasicMaterial({ color: pal ? pal.lit.getHex() : 0xd7ccc8 })
+  );
+  daisTop.position.y = 0.075;
+  g.add(daisTop);
 
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.24, 0.36, 28).rotateX(-Math.PI / 2),
+    new THREE.RingGeometry(0.22, 0.30, 28).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: gem, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
   );
-  ring.position.y = 0.125;
+  ring.position.y = 0.102;
   g.add(ring);
 
+  // Subtle translucent light beam rising from the altar dais
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: halo, transparent: true, opacity: 0.14, depthWrite: false,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide
+  });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.08, 1.55, 12, 1, true), beamMat);
+  beam.position.y = 0.88;
+  g.add(beam);
+  g.userData.beamPulse = beam;
+
   const swing = new THREE.Group();
-  swing.position.y = 1.05;
+  swing.position.y = 1.08;
   g.add(swing);
 
-  const core = new THREE.Mesh(
-    facet(new THREE.OctahedronGeometry(0.26, 0)),
-    new THREE.MeshBasicMaterial({ color: gem })
-  );
+  const core = solid(new THREE.OctahedronGeometry(0.24, 0), gemPal);
   swing.add(core);
 
   const shell = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.42, 0),
-    new THREE.MeshBasicMaterial({ color: halo, wireframe: true, transparent: true, opacity: 0.65 })
+    new THREE.IcosahedronGeometry(0.38, 0),
+    new THREE.MeshBasicMaterial({ color: halo, wireframe: true, transparent: true, opacity: 0.7 })
   );
   swing.add(shell);
 
-  const shardMat = new THREE.MeshBasicMaterial({ color: gem, transparent: true, opacity: 0.85 });
-  for (let i = 0; i < 3; i++) {
-    const shard = new THREE.Mesh(facet(new THREE.TetrahedronGeometry(0.1, 0)), shardMat);
-    const a = (i / 3) * Math.PI * 2;
-    shard.position.set(Math.cos(a) * 0.55, Math.sin(a * 2) * 0.12, Math.sin(a) * 0.55);
+  for (let i = 0; i < 4; i++) {
+    const shard = solid(new THREE.OctahedronGeometry(0.075, 0), gemPal);
+    const a = (i / 4) * Math.PI * 2;
+    shard.position.set(Math.cos(a) * 0.46, Math.sin(a * 2) * 0.11, Math.sin(a) * 0.46);
     swing.add(shard);
   }
 
@@ -274,6 +772,8 @@ const WATER_VERT = `
 const WATER_FRAG = `
   uniform vec3 uDeep;
   uniform vec3 uShallow;
+  uniform vec3 uHorizon;
+  uniform vec2 uCenter;
   uniform float uTime;
   uniform float uOpacity;
   varying vec2 vUv;
@@ -281,116 +781,262 @@ const WATER_FRAG = `
   void main(){
     float w1 = sin(vWorld.x * 1.15 + uTime * 0.55);
     float w2 = sin(vWorld.z * 0.95 - uTime * 0.42);
-    float w3 = sin((vWorld.x + vWorld.z) * 0.6 + uTime * 0.3);
-    float ripple = (w1 + w2 + w3) / 3.0;
-    float band = smoothstep(0.15, 0.9, ripple);
-    vec3 col = mix(uDeep, uShallow, band * 0.55 + 0.15);
-    float d = length(vWorld.xz) * 0.06;
-    col = mix(col, uShallow, clamp(d, 0.0, 0.35));
+    float w3 = sin((vWorld.x + vWorld.z) * 0.62 + uTime * 0.34);
+    float w4 = cos((vWorld.x - vWorld.z) * 1.4 - uTime * 0.52);
+    float ripple = (w1 + w2 + w3 + w4 * 0.5) / 3.5;
+    float band = smoothstep(0.10, 0.85, ripple);
+    float glint = smoothstep(0.68, 0.92, ripple);
+    vec3 col = mix(uDeep, uShallow, band * 0.56 + 0.14);
+    col = mix(col, min(uShallow * 1.16, vec3(1.0)), glint * 0.42);
+    vec2 rel = vWorld.xz - uCenter;
+    float d = length(rel) * 0.055;
+    col = mix(col, uShallow, clamp(d, 0.0, 0.36));
+    float farBlend = smoothstep(22.0, 96.0, length(rel)) * 0.62;
+    col = mix(col, uHorizon, farBlend);
     gl_FragColor = vec4(col, uOpacity);
   }
 `;
 
 export function water({ size = 30, deep = 0x2f9c96, shallow = 0x8fe2d8, opacity = 0.92, timeUniform }) {
+  const isSea = size >= 10;
+  const span = isSea ? Math.max(size, 260) : size;
+  const sharedAtmo = getSharedAtmosphere();
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uDeep: { value: new THREE.Color(deep) },
       uShallow: { value: new THREE.Color(shallow) },
+      uHorizon: sharedAtmo.uFogColor,
+      uCenter: { value: new THREE.Vector2(0, 0) },
       uTime: timeUniform || { value: 0 },
       uOpacity: { value: opacity }
     },
     vertexShader: WATER_VERT,
     fragmentShader: WATER_FRAG,
-    // Kept opaque on purpose: an opaque water plane hides everything below the
-    // waterline (sunken mechanisms, rock skirts) the way real water does.
     transparent: false,
     depthWrite: true
   });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), mat);
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(span, span).rotateX(-Math.PI / 2), mat);
   mesh.renderOrder = -1;
+  mesh.userData.waterMat = mat;
+  mesh.userData.isSea = isSea;
   return mesh;
 }
 
 /* ------------------------------------------------------------- mechanism */
 
 /** A solid walkable girder tile used by rotating arms, elevators and rafts. */
-export function girder({ pal, thickness = 0.7, w = 1, d = 1, inlay = true }) {
+export function girder({ pal, thickness = 0.7, w = 1, d = 1, inlay = true, rideable = true }) {
   const g = new THREE.Group();
+  g.userData.rideable = rideable;
   const geom = new THREE.BoxGeometry(w, thickness, d);
   geom.translate(0, -thickness / 2, 0);
   g.add(new THREE.Mesh(facet(geom), pal.material));
 
-  if (inlay) {
-    const frame = new THREE.Mesh(
-      new THREE.PlaneGeometry(w * 0.72, d * 0.72).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: pal.top, transparent: true, opacity: 0.85 })
-    );
-    frame.position.y = 0.004;
-    g.add(frame);
-  }
-  return g;
-}
-
-/** Brass control dial: the thing the player actually grabs. */
-export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f, spokes = 3 }) {
-  const g = new THREE.Group();
-  g.userData = { isHandle: true };
-
-  const plate = new THREE.Mesh(
-    facet(new THREE.CylinderGeometry(radius, radius, 0.1, 24)),
-    new THREE.MeshBasicMaterial({ color: dialColor })
-  );
-  plate.rotation.x = Math.PI / 2;
-  g.add(plate);
-
+  // Stepped underside molding for sculptural mechanism depth
   const trim = new THREE.Mesh(
-    new THREE.RingGeometry(radius * 0.82, radius * 0.98, 28),
-    new THREE.MeshBasicMaterial({ color: trimColor, side: THREE.DoubleSide })
+    facet(new THREE.BoxGeometry(w * 0.82, 0.07, d * 0.82)),
+    pal.material
   );
-  trim.position.z = 0.056;
+  trim.position.y = -thickness - 0.032;
   g.add(trim);
 
-  const hub = new THREE.Mesh(
-    facet(new THREE.CylinderGeometry(radius * 0.24, radius * 0.24, 0.14, 12)),
-    new THREE.MeshBasicMaterial({ color: trimColor })
-  );
-  hub.rotation.x = Math.PI / 2;
-  hub.position.z = 0.05;
-  g.add(hub);
+  if (inlay) {
+    if (rideable) {
+      const frame = new THREE.Mesh(
+        new THREE.PlaneGeometry(w * 0.72, d * 0.72).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: pal.top, transparent: true, opacity: 0.88 })
+      );
+      frame.position.y = 0.004;
+      g.add(frame);
 
-  const spokeMat = new THREE.MeshBasicMaterial({ color: trimColor });
-  for (let i = 0; i < spokes; i++) {
-    const a = (i / spokes) * Math.PI * 2;
-    const spoke = new THREE.Mesh(facet(new THREE.BoxGeometry(radius * 0.44, 0.07, 0.07)), spokeMat);
-    spoke.position.set(Math.cos(a) * radius * 0.5, Math.sin(a) * radius * 0.5, 0.07);
-    spoke.rotation.z = a;
-    g.add(spoke);
+      // Luminous golden medallion indicating Ida can safely ride while active
+      const medal = new THREE.Mesh(
+        new THREE.RingGeometry(Math.min(w, d) * 0.20, Math.min(w, d) * 0.27, 24).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide })
+      );
+      medal.position.y = 0.006;
+      g.add(medal);
+
+      const coreDot = new THREE.Mesh(
+        new THREE.CircleGeometry(Math.min(w, d) * 0.095, 16).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xfff3c4 })
+      );
+      coreDot.position.y = 0.007;
+      g.add(coreDot);
+
+      const studMat = new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.9 });
+      const sx = w * 0.34, sz = d * 0.34;
+      for (const [cx, cz] of [[-sx, -sz], [sx, -sz], [-sx, sz], [sx, sz]]) {
+        const stud = new THREE.Mesh(new THREE.CircleGeometry(0.036, 8).rotateX(-Math.PI / 2), studMat);
+        stud.position.set(cx, 0.007, cz);
+        g.add(stud);
+      }
+    } else {
+      // Cool dark slate-iron structural deck indicating Ida must step off before moving
+      const frame = new THREE.Mesh(
+        new THREE.PlaneGeometry(w * 0.74, d * 0.74).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: pal.shade, transparent: true, opacity: 0.72 })
+      );
+      frame.position.y = 0.003;
+      g.add(frame);
+
+      const ironMat = new THREE.MeshBasicMaterial({ color: 0x445063 });
+      const steelMat = new THREE.MeshBasicMaterial({ color: 0x8e9eb0 });
+      const span = Math.min(w, d) * 0.56;
+      for (const ang of [Math.PI / 4, -Math.PI / 4]) {
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(span, 0.012, 0.065), ironMat);
+        bar.position.y = 0.006;
+        bar.rotation.y = ang;
+        g.add(bar);
+      }
+      const centerLock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.016, 0.16), steelMat);
+      centerLock.position.y = 0.008;
+      g.add(centerLock);
+
+      const sx = w * 0.34, sz = d * 0.34;
+      for (const [cx, cz] of [[-sx, -sz], [sx, -sz], [-sx, sz], [sx, sz]]) {
+        const rivet = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.014, 0.065), steelMat);
+        rivet.position.set(cx, 0.007, cz);
+        g.add(rivet);
+      }
+    }
   }
-  // A visible notch so the player can read the dial's rotation.
-  const notch = new THREE.Mesh(
-    facet(new THREE.BoxGeometry(0.09, radius * 0.5, 0.05)),
-    new THREE.MeshBasicMaterial({ color: 0x33261f })
-  );
-  notch.position.set(0, radius * 0.62, 0.09);
-  g.add(notch);
   return g;
 }
 
-/** Slider handle: chunky grip the player drags along a rail. */
-export function sliderHandle({ pal, color = 0xffd54f }) {
+/**
+ * Monument Valley 4-spoked capstan wheel:
+ *   • rideable: warm bronze drum, glowing golden brass collar, spherical tips
+ *   • non-rideable: cool octagonal slate-iron wheel & square beam lugs (step off to turn)
+ */
+export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f, spokes = 4, rideable = true }) {
   const g = new THREE.Group();
-  g.userData = { isHandle: true };
-  const body = new THREE.Mesh(
-    facet(new THREE.BoxGeometry(0.3, 0.34, 0.3)),
-    new THREE.MeshBasicMaterial({ color: pal ? pal.shade.getHex() : 0x8d6e63 })
-  );
-  g.add(body);
-  const grip = new THREE.Mesh(
-    facet(new THREE.CylinderGeometry(0.055, 0.055, 0.44, 8).rotateZ(Math.PI / 2)),
-    new THREE.MeshBasicMaterial({ color })
-  );
-  grip.position.y = 0.19;
-  g.add(grip);
+  g.userData = { isHandle: true, rideable };
+
+  if (rideable) {
+    const drumPal = makePalette(dialColor, { plain: true, aoStrength: 0.06 });
+    const brassPal = goldPalette(trimColor);
+
+    const plate = solid(new THREE.CylinderGeometry(radius * 0.6, radius * 0.6, 0.14, 20), drumPal);
+    plate.rotation.x = Math.PI / 2;
+    g.add(plate);
+
+    const innerBoss = solid(new THREE.CylinderGeometry(radius * 0.42, radius * 0.46, 0.17, 16), drumPal);
+    innerBoss.rotation.x = Math.PI / 2;
+    g.add(innerBoss);
+
+    const trim = new THREE.Mesh(
+      new THREE.RingGeometry(radius * 0.72, radius * 0.92, 28),
+      new THREE.MeshBasicMaterial({ color: trimColor, side: THREE.DoubleSide })
+    );
+    trim.position.z = 0.065;
+    g.add(trim);
+
+    const hub = solid(new THREE.CylinderGeometry(radius * 0.24, radius * 0.26, 0.2, 12), brassPal);
+    hub.rotation.x = Math.PI / 2;
+    hub.position.z = 0.05;
+    g.add(hub);
+
+    for (let i = 0; i < spokes; i++) {
+      const a = (i / spokes) * Math.PI * 2;
+      const armLen = radius * 1.15;
+      const spoke = solid(new THREE.CylinderGeometry(0.036, 0.048, armLen, 8), brassPal);
+      spoke.position.set(Math.cos(a) * armLen * 0.5, Math.sin(a) * armLen * 0.5, 0.06);
+      spoke.rotation.z = a - Math.PI / 2;
+      g.add(spoke);
+
+      const knob = solid(new THREE.SphereGeometry(0.068, 10, 8), drumPal);
+      knob.position.set(Math.cos(a) * armLen, Math.sin(a) * armLen, 0.06);
+      g.add(knob);
+    }
+  } else {
+    const ironPal = makePalette(0x3e4959, { plain: true, aoStrength: 0.06 });
+    const steelPal = makePalette(0x8e9eb0, { plain: true, aoStrength: 0.05 });
+
+    const plate = solid(new THREE.CylinderGeometry(radius * 0.62, radius * 0.64, 0.14, 8), ironPal);
+    plate.rotation.x = Math.PI / 2;
+    g.add(plate);
+
+    const rim = new THREE.Mesh(
+      new THREE.RingGeometry(radius * 0.68, radius * 0.90, 8),
+      new THREE.MeshBasicMaterial({ color: 0x8e9eb0, side: THREE.DoubleSide })
+    );
+    rim.position.z = 0.065;
+    g.add(rim);
+
+    const nut = solid(new THREE.CylinderGeometry(radius * 0.22, radius * 0.22, 0.2, 6), steelPal);
+    nut.rotation.x = Math.PI / 2;
+    nut.position.z = 0.05;
+    g.add(nut);
+
+    for (let i = 0; i < spokes; i++) {
+      const a = (i / spokes) * Math.PI * 2;
+      const armLen = radius * 1.12;
+      const spoke = solid(new THREE.BoxGeometry(0.085, armLen, 0.075), steelPal);
+      spoke.position.set(Math.cos(a) * armLen * 0.5, Math.sin(a) * armLen * 0.5, 0.06);
+      spoke.rotation.z = a - Math.PI / 2;
+      g.add(spoke);
+
+      const cap = solid(new THREE.BoxGeometry(0.115, 0.115, 0.10), ironPal);
+      cap.position.set(Math.cos(a) * armLen, Math.sin(a) * armLen, 0.06);
+      cap.rotation.z = a;
+      g.add(cap);
+    }
+  }
+  return g;
+}
+
+/**
+ * Slider handle:
+ *   • rideable: warm gold 3-dot brass bar + luminous ring grip
+ *   • non-rideable: cool slate-iron 3-bolt plate + squared steel T-bar handle
+ */
+export function sliderHandle({ pal, color = 0xffd54f, rideable = true }) {
+  const g = new THREE.Group();
+  g.userData = { isHandle: true, rideable };
+
+  if (rideable) {
+    const brassPal = goldPalette(color);
+    const body = new THREE.Mesh(
+      facet(new THREE.BoxGeometry(0.42, 0.26, 0.20)),
+      new THREE.MeshBasicMaterial({ color: pal ? pal.shade.getHex() : 0x8d6e63 })
+    );
+    body.position.y = -0.18;
+    g.add(body);
+
+    for (const ox of [-0.11, 0, 0.11]) {
+      const dot = solid(new THREE.CylinderGeometry(0.032, 0.032, 0.04, 10), brassPal);
+      dot.rotation.x = Math.PI / 2;
+      dot.position.set(ox, -0.18, 0.105);
+      g.add(dot);
+    }
+
+    const grip = solid(new THREE.TorusGeometry(0.135, 0.042, 8, 18), brassPal);
+    grip.position.set(0, -0.18, 0.135);
+    g.add(grip);
+  } else {
+    const ironPal = makePalette(0x3e4959, { plain: true, aoStrength: 0.06 });
+    const steelPal = makePalette(0x8e9eb0, { plain: true, aoStrength: 0.05 });
+
+    const body = solid(new THREE.BoxGeometry(0.42, 0.26, 0.20), ironPal);
+    body.position.y = -0.18;
+    g.add(body);
+
+    for (const ox of [-0.11, 0, 0.11]) {
+      const bolt = solid(new THREE.BoxGeometry(0.055, 0.055, 0.04), steelPal);
+      bolt.position.set(ox, -0.18, 0.105);
+      g.add(bolt);
+    }
+
+    const stem = solid(new THREE.BoxGeometry(0.075, 0.075, 0.10), steelPal);
+    stem.position.set(0, -0.18, 0.145);
+    g.add(stem);
+
+    const tbar = solid(new THREE.BoxGeometry(0.30, 0.075, 0.075), steelPal);
+    tbar.position.set(0, -0.18, 0.19);
+    g.add(tbar);
+  }
+
   return g;
 }
 
@@ -449,4 +1095,216 @@ export function dustMotes(count = 46, extent = 14, height = 10, color = 0xffffff
   const points = new THREE.Points(geom, mat);
   points.userData.motes = mat;
   return points;
+}
+
+/* ----------------------------------------------------- atmospheric props */
+
+/** Floating geometric lotus beacon for sea & twilight water depth cues. */
+export function lotusBeacon({ color = 0xffd54f, petalColor = 0xfdf2e9, scale = 1 } = {}) {
+  const g = new THREE.Group();
+  g.userData.isWaterDecor = true;
+  const baseMat = new THREE.MeshBasicMaterial({ color: 0x2a3b47 });
+  const pad = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.32 * scale, 0.36 * scale, 0.04, 8)), baseMat);
+  g.add(pad);
+
+  const petalPal = makePalette(petalColor, { plain: true, aoStrength: 0.06 });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const petal = solid(new THREE.ConeGeometry(0.11 * scale, 0.24 * scale, 4), petalPal);
+    petal.position.set(Math.cos(a) * 0.16 * scale, 0.09 * scale, Math.sin(a) * 0.16 * scale);
+    petal.rotation.z = -Math.cos(a) * 0.55;
+    petal.rotation.x = Math.sin(a) * 0.55;
+    g.add(petal);
+  }
+
+  const core = new THREE.Mesh(
+    facet(new THREE.OctahedronGeometry(0.10 * scale, 0)),
+    new THREE.MeshBasicMaterial({ color })
+  );
+  core.position.y = 0.16 * scale;
+  g.add(core);
+  g.userData.bob = g;
+  return g;
+}
+
+/** Celestial armillary sphere framing sky sanctuaries. */
+export function armillaryRing({ radius = 1.6, color = 0xffd54f, accent = 0xc9a6ff } = {}) {
+  const g = new THREE.Group();
+  const goldMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.78 });
+  const accentMat = new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.55 });
+
+  const r1 = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.032, 6, 36), goldMat);
+  r1.rotation.set(0.45, 0.3, 0);
+  g.add(r1);
+
+  const r2 = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.78, 0.025, 6, 32), accentMat);
+  r2.rotation.set(-0.6, 0.8, 0.4);
+  g.add(r2);
+
+  const r3 = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.56, 0.022, 6, 28), goldMat);
+  r3.rotation.set(0.9, -0.4, 0.5);
+  g.add(r3);
+
+  const star = new THREE.Mesh(
+    facet(new THREE.OctahedronGeometry(radius * 0.15, 0)),
+    new THREE.MeshBasicMaterial({ color })
+  );
+  g.add(star);
+
+  g.userData.armillary = { r1, r2, r3, star };
+  return g;
+}
+
+/** Submerged brass guide track & station medallions showing Totem/ferry routes cleanly. */
+export function waterChannelTrack({ points = [], color = 0xffd54f, railColor = 0x2c6e68 } = {}) {
+  const g = new THREE.Group();
+  g.userData.isWaterDecor = true;
+  const railMat = new THREE.MeshBasicMaterial({ color: railColor, transparent: true, opacity: 0.72 });
+  const nodeMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i], b = points[i + 1];
+    const dir = b.clone().sub(a);
+    const len = dir.length();
+    if (len < 1e-4) continue;
+    const mid = a.clone().add(b).multiplyScalar(0.5);
+    const angle = Math.atan2(dir.x, dir.z);
+    for (const side of [-0.18, 0.18]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.04, len), railMat);
+      beam.position.set(mid.x + Math.cos(angle) * side, mid.y, mid.z - Math.sin(angle) * side);
+      beam.rotation.y = angle;
+      g.add(beam);
+    }
+  }
+
+  for (const pt of points) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.34, 8).rotateX(-Math.PI / 2), nodeMat);
+    ring.position.set(pt.x, pt.y + 0.025, pt.z);
+    g.add(ring);
+  }
+  return g;
+}
+
+/** Vertical brass counterweight guide column & plumb bob beside coupled elevators. */
+export function counterweightChain({ height = 4.6, color = 0xe8b44a } = {}) {
+  const g = new THREE.Group();
+  const pal = goldPalette(color);
+  const rod = solid(new THREE.CylinderGeometry(0.028, 0.028, height, 6), pal);
+  rod.position.y = height * 0.5;
+  g.add(rod);
+
+  const cap = solid(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 8), pal);
+  cap.position.y = height;
+  g.add(cap);
+
+  const plumb = solid(new THREE.OctahedronGeometry(0.14, 0), pal);
+  plumb.position.y = height * 0.45;
+  g.add(plumb);
+  g.userData.plumb = plumb;
+  return g;
+}
+
+/** Cascading translucent Monument Valley waterfall ribbon with animated foam & base ripple. */
+export function waterfallRibbon({ height = 3.4, width = 0.58, color = 0x76d6ca, foam = 0xeffffc } = {}) {
+  const g = new THREE.Group();
+  g.userData.isWaterDecor = true;
+
+  const sheetMat = new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 0.72, side: THREE.DoubleSide
+  });
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.14), sheetMat);
+  sheet.position.y = -height * 0.5;
+  g.add(sheet);
+
+  const lipMat = new THREE.MeshBasicMaterial({ color: foam, transparent: true, opacity: 0.88 });
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(width * 1.04, 0.08, 0.18), lipMat);
+  lip.position.y = -0.02;
+  g.add(lip);
+
+  const bands = [];
+  for (let i = 0; i < 4; i++) {
+    const b = new THREE.Mesh(
+      new THREE.BoxGeometry(width * 0.72, height * 0.14, 0.17),
+      new THREE.MeshBasicMaterial({ color: foam, transparent: true, opacity: 0.55 })
+    );
+    b.position.y = -(i / 4) * height;
+    g.add(b);
+    bands.push({ mesh: b, phase: i / 4 });
+  }
+
+  const ripple = new THREE.Mesh(
+    new THREE.RingGeometry(width * 0.35, width * 0.75, 16).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: foam, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+  );
+  ripple.position.y = -height + 0.04;
+  g.add(ripple);
+
+  g.userData.waterfall = { bands, ripple, height };
+  return g;
+}
+
+/** Turning architectural windwheel / waterwheel with sculpted sails. */
+export function windmillSail({ radius = 1.15, pal, accent = 0xffd54f, spokes = 4 } = {}) {
+  const g = new THREE.Group();
+  g.userData.isWaterDecor = true;
+  const wheel = new THREE.Group();
+  g.add(wheel);
+
+  const rimPal = pal || makePalette(0xb07d5a, { plain: true, aoStrength: 0.06 });
+  const accentMat = new THREE.MeshBasicMaterial({ color: accent });
+
+  const hub = solid(new THREE.CylinderGeometry(0.16, 0.18, 0.24, 10), rimPal);
+  hub.rotation.x = Math.PI / 2;
+  wheel.add(hub);
+
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.68, 0.035, 6, 24), accentMat);
+  wheel.add(ring);
+
+  for (let i = 0; i < spokes; i++) {
+    const a = (i / spokes) * Math.PI * 2;
+    const arm = new THREE.Group();
+    arm.rotation.z = a;
+    const spar = solid(new THREE.BoxGeometry(0.06, radius, 0.05), rimPal);
+    spar.position.y = radius * 0.5;
+    arm.add(spar);
+
+    const blade = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, radius * 0.48, 0.03),
+      new THREE.MeshBasicMaterial({ color: 0xfef8ec, transparent: true, opacity: 0.88 })
+    );
+    blade.position.set(0.14, radius * 0.7, 0.02);
+    blade.rotation.y = 0.22;
+    arm.add(blade);
+    wheel.add(arm);
+  }
+
+  g.userData.spinWheel = wheel;
+  return g;
+}
+
+/** Levitating faceted obelisk spire with orbiting halo ring. */
+export function floatingObelisk({ height = 1.5, pal, gemColor = 0xffd54f } = {}) {
+  const g = new THREE.Group();
+  g.userData.isWaterDecor = true;
+  const bodyPal = pal || goldPalette(gemColor);
+
+  const upper = solid(new THREE.ConeGeometry(0.24, height * 0.72, 4), bodyPal);
+  upper.position.y = height * 0.36;
+  upper.rotation.y = Math.PI / 4;
+  g.add(upper);
+
+  const lower = solid(new THREE.ConeGeometry(0.24, height * 0.28, 4), bodyPal);
+  lower.position.y = -height * 0.14;
+  lower.rotation.x = Math.PI;
+  lower.rotation.y = Math.PI / 4;
+  g.add(lower);
+
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(0.32, 0.38, 16).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: gemColor, side: THREE.DoubleSide, transparent: true, opacity: 0.8 })
+  );
+  g.add(halo);
+
+  g.userData.levitate = { body: g, halo };
+  return g;
 }

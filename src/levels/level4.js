@@ -1,118 +1,263 @@
-// Level 4 · 浮升回廊 — The Floating Terrace
-// Two stone lifts. Grab a lift and drag it up or down; it settles on the
-// nearest floor. Ride them to climb the terrace stack.
+// Level 4 · 天秤配重 — The Counterweight Towers
+// Two 3-stop stone elevators (lift_a and lift_b, y ∈ [0, 2, 4]) are coupled
+// as an inverse counterweight balance (y_a + y_b = 4):
+//   1. Board lift_a at y = 0 and raise to y = 2 -> lift_b counter-drops to y = 2.
+//      Cross the Middle Courtyard to press the East Seal (6, 2, 0), raising
+//      both the Upper West Belfry (y = 4) and the Summit Keystone (5, 4, -1)!
+//   2. Ride lift_a up to y = 4 (dropping lift_b to y = 0) to reach the Upper
+//      West Belfry and step on the Clutch Crystal (1, 4, 2) — disengaging the
+//      counterweight coupling and unlocking the Summit Rotator (5, 4, -3)!
+//   3. Descend on lift_a to y = 2, cross to lift_b, raise lift_b independently
+//      to y = 4, turn the Summit Rotator to N-S, and claim the Altar!
 
-import { dome, minaret, pillar, lantern, arch, goalAltar, cypress, banner, water } from '../core/props.js';
-import { Elevator } from '../mechanisms.js';
+import {
+  dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, goalAltar, cypress, banner, water,
+  couplingCollar, counterweightChain, lotusBeacon
+} from '../core/props.js';
+import { Elevator, Rotator, coupleElevators } from '../mechanisms.js';
+import { sound } from '../audio.js';
 
 export const level4 = {
   id: 4,
-  title: '第四章 · 浮升回廊',
-  subtitle: 'The Floating Terrace',
-  description: '拖动石台上的铜环，让升降石阶停在你要去的那一层。',
+  title: '第四章 · 衡塔',
+  subtitle: 'The Spire',
+  description: '一端升起，另一端便沉入影中。',
   theme: {
     skyTop: '#fdeee2', skyBottom: '#f3c9a8', accent: '#c9663f',
     haze: '#f7dcc6', hazeAmount: 0.15
   },
   ambientFreq: 155.56,
+  ambientMode: 'suspended',
 
-  build(b) {
+  build(b, ctx) {
     b.pal('clay', 0xd9a183, { top: 0xf6d6c0, lit: 0xd9a183, shade: 0xb37e62, core: 0x8d5f47 });
     b.pal('sand', 0xe8d2b0, { top: 0xfdf3e0, lit: 0xe8d2b0, shade: 0xc3a883, core: 0x9c8464 });
     b.pal('rust', 0xc0603c, { top: 0xe89a72, lit: 0xc0603c, shade: 0x9a4a2c, core: 0x71351e });
     b.pal('gold', 0xe8b44a, { top: 0xffdd8a, lit: 0xe8b44a, shade: 0xbd8c2c, core: 0x936a1c });
     b.pal('deep', 0xbf9678, { top: 0xdcb99c, lit: 0xbf9678, shade: 0x9c775c, core: 0x775942 });
 
-    const clay = b.get('clay'), sand = b.get('sand'), rust = b.get('rust'), deep = b.get('deep');
+    const clay = b.get('clay'), rust = b.get('rust'), gold = b.get('gold');
 
     const rock = b.terrain({ name: 'rock', palette: 'sand', baseY: -8 });
 
-    // -------------------------------------------------------- ground floor
-    const start = rock.cell(0, 0, 0, { id: 'start' });
-    const a = rock.cell(1, 0, 0, { id: 'a' });
-    const bb = rock.cell(2, 0, 0, { id: 'b' });
+    // ---- 1. Ground Floor (y = 0, z = 2)
+    const start = rock.cell(0, 0, 2, { id: 'start' });
+    const a = rock.cell(1, 0, 2, { id: 'a' });
+    const bb = rock.cell(2, 0, 2, { id: 'b' });
     rock.cell(0, 0, 1, { walkable: false });
     rock.cell(1, 0, 1, { walkable: false });
-    rock.cell(2, 0, -1, { walkable: false });
 
-    // ------------------------------------------------------- mid terrace
-    const m1 = rock.cell(4, 2, 0, { id: 'm1' });
-    const m2 = rock.cell(4, 2, -1, { id: 'm2' });
-    const m3 = rock.cell(5, 2, -1, { id: 'm3' });
-    rock.cell(5, 2, -2, { walkable: false });
-    rock.cell(3, 2, -1, { walkable: false });
+    // ---- 2. Middle Courtyard (y = 2, z = 0..1) between lift_a (3, y, 2) and lift_b (5, y, 0)
+    const m1 = rock.cell(3, 2, 1, { id: 'm1' });
+    const m2 = rock.cell(3, 2, 0, { id: 'm2' });
+    const m3 = rock.cell(4, 2, 0, { id: 'm3' });
+    rock.cell(2, 2, 0, { walkable: false });
 
-    // -------------------------------------------------------- top terrace
-    const c = rock.cell(6, 4, 0, { id: 'c' });
-    const t1 = rock.cell(6, 4, -1, { id: 't1' });
-    const t2 = rock.cell(7, 4, -1, { id: 't2' });
-    const goalCell = rock.cell(7, 4, -2, { id: 'goal' });
-    rock.cell(8, 4, -1, { walkable: false });
-    rock.cell(6, 4, -2, { walkable: false });
+    // ---- 3. East Middle Seal (y = 2)
+    const eastSeal = rock.cell(6, 2, 0, { id: 'east_seal' });
+    rock.cell(6, 2, -1, { walkable: false });
+
+    // Rising Upper West Belfry (y = 4, over open water z = 3) holding the Clutch Toggle Crystal
+    const belfryGroup = new THREE.Group();
+    belfryGroup.position.y = -9.5;
+    b.group.add(belfryGroup);
+    const belfryTerrain = b.terrain({ name: 'belfry', palette: 'clay', grounded: false, parent: belfryGroup });
+    const belf1 = belfryTerrain.cell(3, 4, 3, { id: 'belf_1' });
+    const clutchTile = belfryTerrain.cell(2, 4, 3, { id: 'clutch_tile', palette: 'gold' });
+
+    // Sunken Golden Keystone at (5, 4, -1) that rises when east_seal is pressed
+    const keyGroup = new THREE.Group();
+    keyGroup.position.y = -9.0;
+    b.group.add(keyGroup);
+    const keyTerrain = b.terrain({ name: 'key', palette: 'gold', baseY: -12, parent: keyGroup });
+    const keystone = keyTerrain.cell(5, 4, -1, { id: 'keystone' });
+
+    // ---- 4. Top Terrace (y = 4, z = -5..-6) beyond top_arm at (5, 4, -3)
+    rock.cell(5, 3, -3, { walkable: false, palette: 'clay' }); // support pier for top_arm
+    const t1 = rock.cell(5, 4, -5, { id: 't1' });
+    const goalCell = rock.cell(5, 4, -6, { id: 'goal' });
+    rock.cell(4, 4, -6, { walkable: false });
+    rock.cell(6, 4, -6, { walkable: false });
+    rock.cell(5, 4, -7, { walkable: false });
 
     // Background skyline
     const sky = b.terrain({ name: 'sky', palette: 'deep', baseY: -11 });
-    sky.cell(9, 3, 1, { walkable: false });
-    sky.cell(-3, 5, 0, { walkable: false });
+    sky.cell(1, 3, -3, { walkable: false });
+    sky.cell(-2, 2, -1, { walkable: false });
 
-    // ------------------------------------------------------------- lifts
+    // ------------------------------------------------------------- Coupled Lifts
     const liftA = new Elevator({
-      builder: b, id: 'lift_a', position: new THREE.Vector3(3, 0, 0),
-      axis: 'y', positions: [0, 2], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0, y: -0.05, z: 0.4 }, handleColor: 0xffd54f
+      builder: b, id: 'lift_a', position: new THREE.Vector3(3, 0, 2),
+      axis: 'y', positions: [0, 2, 4], initialIndex: 0,
+      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f
     }).attach();
-    liftA.addTile(0, 0, 0, 'lift_a_top', clay, { thickness: 0.55 });
+    liftA.addTile(0, 0, 0, 'lift_a_top', clay, { thickness: 0.65 });
+    const collarA = couplingCollar({ radius: 0.54, color: 0xffd54f });
+    collarA.position.y = -0.34;
+    liftA.group.add(collarA);
 
     const liftB = new Elevator({
-      builder: b, id: 'lift_b', position: new THREE.Vector3(5, 2, 0),
-      axis: 'y', positions: [2, 4], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0, y: -0.05, z: 0.4 }, handleColor: 0xffd54f
+      builder: b, id: 'lift_b', position: new THREE.Vector3(5, 4, 0),
+      axis: 'y', positions: [0, 2, 4], initialIndex: 2,
+      handlePalette: 'gold', handleOffset: { x: 0, y: 0, z: 0.54 }, handleColor: 0xffd54f
     }).attach();
-    liftB.addTile(0, 0, 0, 'lift_b_top', clay, { thickness: 0.55 });
+    liftB.addTile(0, 0, 0, 'lift_b_top', clay, { thickness: 0.65 });
+    const collarB = couplingCollar({ radius: 0.54, color: 0xffd54f });
+    collarB.position.y = -0.34;
+    liftB.group.add(collarB);
+
+    // Sculpted counterweight guide rods alongside both coupled shafts
+    const chainAProp = counterweightChain({ height: 4.5, color: 0xe8b44a });
+    b.decor(chainAProp, { x: 3.62, y: 0, z: 1.62, w: 0.16, h: 4.5, d: 0.16, name: 'chainA', soft: true, noFrame: true });
+    const chainBProp = counterweightChain({ height: 4.5, color: 0xe8b44a });
+    b.decor(chainBProp, { x: 5.36, y: 0, z: 0.62, w: 0.16, h: 4.5, d: 0.16, name: 'chainB', soft: true, noFrame: true });
+
+    const syncPlumbs = () => {
+      chainAProp.userData.plumb.position.y = THREE.MathUtils.clamp(4.15 - liftA.group.position.y * 0.85, 0.4, 4.15);
+      chainBProp.userData.plumb.position.y = THREE.MathUtils.clamp(4.15 - liftB.group.position.y * 0.85, 0.4, 4.15);
+    };
+    liftA.onChange = syncPlumbs;
+    liftB.onChange = syncPlumbs;
+    syncPlumbs();
+
+    // Summit Rotator at (5, 4, -3) — locked until clutch is released
+    const topArm = new Rotator({
+      builder: b, id: 'top_arm', position: new THREE.Vector3(5, 4, -3),
+      axis: 'y', steps: 4, initialStep: 0,
+      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dialColor: 0x9a4a2c, trimColor: 0xffd54f,
+      noRiderMove: true
+    }).attach();
+    topArm.addTile(-1, 0, 0, 'top_w', rust);
+    topArm.addTile(0, 0, 0, 'top_c', rust);
+    topArm.addTile(1, 0, 0, 'top_e', rust);
+    topArm.locked = true;
+    topArm.updateNodes();
+
+    let coupled = true;
+    coupleElevators(liftA, liftB, { inverse: true, isEnabled: () => coupled });
 
     // ------------------------------------------------------------- links
+    let sealTriggered = false;
+    let sealPressed = false;
+    let clutchUnlocked = false;
+
     const g = b.graph;
     g.chain([start, a, bb]);
     g.chain([m1, m2, m3]);
-    g.chain([c, t1, t2, goalCell]);
+    g.chain([belf1, clutchTile]);
+    g.chain(['top_w', 'top_c', 'top_e']);
+    g.chain([t1, goalCell]);
+
     g.rule([bb, 'lift_a_top'], () => liftA.index === 0);
     g.rule(['lift_a_top', m1], () => liftA.index === 1);
-    g.rule([m1, 'lift_b_top'], () => liftB.index === 0);
-    g.rule(['lift_b_top', c], () => liftB.index === 1);
+    g.rule(['lift_a_top', belf1], () => liftA.index === 2 && sealPressed);
+    g.rule([m3, 'lift_b_top'], () => liftB.index === 1);
+    g.rule(['lift_b_top', eastSeal], () => liftB.index === 1);
+    g.rule(['lift_b_top', keystone], () => liftB.index === 2 && sealPressed);
+
+    // top_arm at N-S (step 1 or 3) connects keystone (5,4,-1) <-> t1 (5,4,-5)
+    g.rule([keystone, 'top_w'], () => topArm.stepIndex === 1 && sealPressed);
+    g.rule(['top_e', t1], () => topArm.stepIndex === 1);
+    g.rule([keystone, 'top_e'], () => topArm.stepIndex === 3 && sealPressed);
+    g.rule(['top_w', t1], () => topArm.stepIndex === 3);
 
     // -------------------------------------------------------------- decor
+    const sealProp = pressurePlate({ color: 0xc9663f, pal: gold });
+    b.decor(sealProp, { x: 6, y: 2, z: 0, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true });
+
+    const clutchProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0x52e0d4, pal: rust });
+    b.decor(clutchProp, { x: 2, y: 4, z: 3, w: 0.88, h: 0.65, d: 0.88, name: 'clutchProp', parent: belfryGroup, soft: true });
+
     const altar = goalAltar({ gem: 0xffc061, pal: rust, halo: 0xfff0d8 });
-    b.decor(altar, { x: 7, y: 4, z: -2, w: 1, h: 1.7, d: 1, name: 'altar', soft: true });
+    b.decor(altar, { x: 5, y: 4, z: -6, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true });
 
-    b.decor(dome({ radius: 0.42, height: 1.0, bodyPal: rust, gold: 0xffe0a0 }),
-      { x: 5, y: 2, z: -2, w: 0.9, h: 1.5, d: 0.9, name: 'colDome' });
+    b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: rust, gold: 0xffe0a0 }),
+      { x: 2, y: 2, z: 0, w: 0.9, h: 1.55, d: 0.9, name: 'colDome' });
+    b.decor(pillar({ height: 1.1, radius: 0.18, pal: clay }),
+      { x: 6, y: 2, z: -1, w: 0.46, h: 1.1, d: 0.46, name: 'eastPillar' });
 
-    b.decor(dome({ radius: 0.6, height: 1.25, bodyPal: rust, gold: 0xffe0a0 }),
-      { x: 9, y: 3, z: 1, w: 1.2, h: 1.8, d: 1.2, name: 'skyDome', noFrame: true });
+    b.decor(dome({ radius: 0.48, height: 1.2, bodyPal: rust, gold: 0xffe0a0 }),
+      { x: 1, y: 3, z: -3, w: 0.96, h: 1.7, d: 0.96, name: 'skyDome', noFrame: true });
     b.decor(minaret({ height: 1.4, radius: 0.24, pal: rust, gold: 0xffd98a }),
-      { x: -3, y: 5, z: 0, w: 0.7, h: 2.0, d: 0.7, name: 'skySpire', noFrame: true });
+      { x: -2, y: 2, z: -1, w: 0.65, h: 2.0, d: 0.65, name: 'skySpire', noFrame: true });
 
-    // A free-standing gate behind the ground walkway
-    rock.cell(0, 0, -1, { walkable: false });
-    b.decor(arch({ span: 2.0, spring: 0.7, thick: 0.34, depth: 0.4, pal: sand }),
-      { x: 1, y: 0, z: -1, w: 2.34, h: 1.87, d: 0.4, name: 'arch1' });
-
-    b.decor(banner({ height: 1.5, color: 0xe07a4f, pal: clay }), { x: 6, y: 4, z: 1, w: 0.4, h: 1.5, d: 0.4, name: 'banner1', soft: true });
-    b.decor(banner({ height: 1.5, color: 0xe07a4f, pal: clay }), { x: 8, y: 4, z: 0, w: 0.4, h: 1.5, d: 0.4, name: 'banner2', soft: true });
-    b.decor(cypress({ height: 1.5, color: 0x8aa06a }), { x: 0, y: 0, z: 1, w: 0.7, h: 1.5, d: 0.7, name: 'tree1', soft: true });
-    b.decor(cypress({ height: 1.2, color: 0x9ab077 }), { x: 5, y: 2, z: -2, w: 0.6, h: 1.2, d: 0.6, name: 'tree2', soft: true });
-    b.decor(lantern({ color: 0xffce6b, post: 0.5 }), { x: 3, y: 2, z: -1, w: 0.42, h: 0.95, d: 0.42, name: 'lamp1', soft: true });
-    b.decor(lantern({ color: 0xffce6b, post: 0.5 }), { x: 2, y: 0, z: -1, w: 0.42, h: 0.95, d: 0.42, name: 'lamp2', soft: true });
+    b.decor(banner({ height: 1.5, color: 0xe07a4f, pal: clay }),
+      { x: 4, y: 4, z: -6, w: 0.4, h: 1.5, d: 0.4, name: 'banner1' });
+    b.decor(banner({ height: 1.5, color: 0xe07a4f, pal: clay }),
+      { x: 6, y: 4, z: -6, w: 0.4, h: 1.5, d: 0.4, name: 'banner2' });
+    b.decor(cypress({ height: 1.45, color: 0x8aa06a }),
+      { x: 0, y: 0, z: 1, w: 0.6, h: 1.45, d: 0.6, name: 'tree1' });
+    b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
+      { x: 5, y: 4, z: -7, w: 0.4, h: 0.95, d: 0.4, name: 'lamp1' });
+    b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
+      { x: 1, y: 0, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lamp2' });
 
     const waterMesh = water({ size: 34, deep: 0x3f8f92, shallow: 0xa8ded2, opacity: 0.9 });
     waterMesh.position.y = -3.4;
     waterMesh.userData.noFrame = true;
     b.group.add(waterMesh);
 
+    [[-2, 5, 0xffd54f], [8, 3, 0xffb74d], [8, -3, 0xffe0a0]].forEach(([lx, lz, col], i) => {
+      b.decor(lotusBeacon({ color: col, petalColor: 0xfff3e6, scale: 0.95 }),
+        { x: lx, y: -3.38, z: lz, w: 0.7, h: 0.35, d: 0.7, name: `l4Lotus_${i}`, soft: true, noFrame: true });
+    });
+
+    const activateSeal = () => {
+      if (sealTriggered) return;
+      sealTriggered = true;
+      sound.playSwitch();
+      if (ctx) {
+        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(6, 2.06, 0), 0xc9663f);
+        ctx.reframe({ floorY: -0.6, landed: [keyGroup, belfryGroup] }, 920);
+      }
+      new TWEEN.Tween(sealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
+      new TWEEN.Tween(keyGroup.position)
+        .to({ y: 0 }, 850)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .onComplete(() => {
+          sound.playRotateSnap();
+          keyTerrain.syncNodes();
+          b.graph.refresh();
+        })
+        .start();
+      new TWEEN.Tween(belfryGroup.position)
+        .to({ y: 0 }, 900)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .onComplete(() => {
+          sealPressed = true;
+          belfryTerrain.syncNodes();
+          b.graph.refresh();
+        })
+        .start();
+    };
+
+    const toggleClutch = () => {
+      coupled = !coupled;
+      clutchProp.userData.setState(!coupled);
+      collarA.userData.setCoupled(coupled);
+      collarB.userData.setCoupled(coupled);
+      sound.playToggle(!coupled);
+      if (!clutchUnlocked) {
+        clutchUnlocked = true;
+        topArm.locked = false;
+        if (ctx) {
+          ctx.shiftAtmosphere({ skyTop: '#fce2cf', skyBottom: '#ebad84', haze: '#f4c5a3', hazeAmount: 0.17 });
+        }
+      }
+      if (ctx && ctx.spawnPulse) {
+        ctx.spawnPulse(new THREE.Vector3(2, 4.06, 3), coupled ? 0xffd54f : 0x52e0d4);
+      }
+    };
+
     return {
       startNodeId: 'start',
       goalNodeId: 'goal',
-      frame: { floorY: -0.6 }
+      frame: { floorY: -0.6 },
+      onEnterNode(id) {
+        if (id === 'east_seal') activateSeal();
+        else if (id === 'clutch_tile') toggleClutch();
+      }
     };
   }
 };

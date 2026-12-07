@@ -14,8 +14,8 @@
 const shared = {
   uCamPos: { value: new THREE.Vector3() },
   uFogColor: { value: new THREE.Color(0xffffff) },
-  uFogNear: { value: 44.0 },
-  uFogFar: { value: 96.0 },
+  uFogNear: { value: 64.0 },
+  uFogFar: { value: 120.0 },
   uFogAmount: { value: 0.0 },
   uTime: { value: 0.0 }
 };
@@ -26,6 +26,10 @@ export function updateSharedTime(t) {
 
 export function updateCameraPosition(camera) {
   shared.uCamPos.value.copy(camera.position);
+}
+
+export function getSharedAtmosphere() {
+  return { uFogColor: shared.uFogColor };
 }
 
 export function setAtmosphere({ color, near, far, amount } = {}) {
@@ -61,6 +65,7 @@ const FRAG = /* glsl */`
   uniform float uAoBase;
   uniform float uAoHeight;
   uniform float uAoStrength;
+  uniform float uDetail;
   varying vec3 vWorldNormal;
   varying vec3 vWorldPos;
   varying float vDepth;
@@ -77,8 +82,32 @@ const FRAG = /* glsl */`
       col = n.z > 0.0 ? uShade : uLit;
     }
 
-    // Vertical ambient-occlusion gradient (dark near the ground plane)
-    float h = clamp((vWorldPos.y - uAoBase) / max(uAoHeight, 0.001), 0.0, 1.0);
+    // Architectural stone paving, inlaid tile frames, and ashlar course lines
+    // (100% invariant across integer +k*(1,1,1) optical illusion seams!)
+    if (uDetail > 0.5) {
+      if (ax.y >= ax.x && ax.y >= ax.z && n.y > 0.0) {
+        vec2 tileUv = abs(fract(vWorldPos.xz + 0.5) - 0.5);
+        float edgeDist = max(tileUv.x, tileUv.y);
+        float seam = smoothstep(0.465, 0.496, edgeDist);
+        float inlay = smoothstep(0.36, 0.38, edgeDist) * (1.0 - smoothstep(0.39, 0.41, edgeDist));
+        col *= 1.0 - seam * 0.068;
+        col = mix(col, min(col * 1.045, vec3(1.0)), inlay * 0.65);
+      } else if (ax.y < 0.5) {
+        float cy = fract(vWorldPos.y);
+        float courseLine = 1.0 - smoothstep(0.0, 0.032, min(cy, 1.0 - cy));
+        float topRim = smoothstep(0.90, 0.99, cy);
+        col *= 1.0 - courseLine * 0.035;
+        col = mix(col, min(col * 1.05, vec3(1.0)), topRim * 0.35);
+      }
+      // Ultra-subtle screen-printed gouache / sandstone paper grain
+      float grain = fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453);
+      col *= 0.990 + grain * 0.020;
+    }
+
+    // Screen-ray-invariant vertical ambient-occlusion gradient so isometric
+    // optical-illusion seams (offset along (1,1,1)) have zero colour delta.
+    float isoY = vWorldPos.y - 0.5 * (vWorldPos.x + vWorldPos.z);
+    float h = clamp((isoY - uAoBase) / max(uAoHeight, 0.001), 0.0, 1.0);
     col *= mix(1.0 - uAoStrength, 1.0, h * h * (3.0 - 2.0 * h));
 
     // Atmospheric depth haze
@@ -112,7 +141,8 @@ export function makePalette(baseHex, opts = {}) {
     core: opts.core !== undefined ? new THREE.Color(opts.core) : shift(-0.24, 0.02),
     aoBase: opts.aoBase !== undefined ? opts.aoBase : -4.0,
     aoHeight: opts.aoHeight !== undefined ? opts.aoHeight : 6.0,
-    aoStrength: opts.aoStrength !== undefined ? opts.aoStrength : 0.12
+    aoStrength: opts.aoStrength !== undefined ? opts.aoStrength : 0.12,
+    plain: !!opts.plain
   };
 
   pal.material = new THREE.ShaderMaterial({
@@ -124,6 +154,7 @@ export function makePalette(baseHex, opts = {}) {
       uAoBase: { value: pal.aoBase },
       uAoHeight: { value: pal.aoHeight },
       uAoStrength: { value: pal.aoStrength },
+      uDetail: { value: pal.plain ? 0.0 : 1.0 },
       uCamPos: shared.uCamPos,
       uFogColor: shared.uFogColor,
       uFogNear: shared.uFogNear,

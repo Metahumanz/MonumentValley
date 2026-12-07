@@ -5,6 +5,7 @@ Monument Valley - 一键启动与心跳监听自动退出服务器
 """
 
 import sys
+sys.dont_write_bytecode = True
 import os
 import time
 import socket
@@ -24,34 +25,46 @@ SERVER_STATE = {
     'running': True
 }
 
-HEARTBEAT_TIMEOUT = 5.0     # 建立连接后无心跳的最大超时（秒）
-SHUTDOWN_GRACE = 2.5        # 收到关闭信标后的防误触/刷新缓冲期（秒）
-INITIAL_GRACE = 45.0        # 启动后等待首次连接的宽限期（秒）
+HEARTBEAT_TIMEOUT = 120.0   # 建立连接后无心跳的最大超时（秒，兼容浏览器后台标签页节流）
+SHUTDOWN_GRACE = 3.0        # 收到关闭信标后的防误触/刷新缓冲期（秒）
+INITIAL_GRACE = 600.0       # 启动后等待首次连接的宽限期（秒）
 
 class HeartbeatHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
     """
-    具备心跳检测与自动退出通知的 HTTP 处理器
+    具备心跳检测、防缓存与自动退出通知的并发 HTTP 处理器
     """
+    timeout = 10
+
     def log_message(self, format, *args):
         # 仅在非心跳请求或调试时输出日志，保持控制台整洁
         if '/heartbeat' not in self.path:
             sys.stdout.write(f"[{time.strftime('%H:%M:%S')}] {args[0]} {args[1]}\n")
             sys.stdout.flush()
 
+    def end_headers(self):
+        # 禁用静态资源缓存，确保 ES Modules 与样式始终加载最新版本
+        self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+        self.send_header('Pragma', 'no-cache')
+        self.send_header('Expires', '0')
+        super().end_headers()
+
     def do_GET(self):
-        if self.path in ('/heartbeat', '/api/heartbeat'):
+        SERVER_STATE['has_connected'] = True
+        SERVER_STATE['last_heartbeat'] = time.time()
+        SERVER_STATE['shutdown_pending'] = False
+        if self.path.startswith('/heartbeat') or self.path.startswith('/api/heartbeat'):
             self._handle_heartbeat()
             return
-        elif self.path in ('/shutdown', '/api/shutdown'):
+        elif self.path.startswith('/shutdown') or self.path.startswith('/api/shutdown'):
             self._handle_shutdown()
             return
         super().do_GET()
 
     def do_POST(self):
-        if self.path in ('/heartbeat', '/api/heartbeat'):
+        if self.path.startswith('/heartbeat') or self.path.startswith('/api/heartbeat'):
             self._handle_heartbeat()
             return
-        elif self.path in ('/shutdown', '/api/shutdown'):
+        elif self.path.startswith('/shutdown') or self.path.startswith('/api/shutdown'):
             self._handle_shutdown()
             return
         super().do_POST()
@@ -63,7 +76,6 @@ class HeartbeatHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
-        self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate')
         self.end_headers()
         self.wfile.write(b'{"status":"ok","heartbeat":true}')
 
@@ -73,12 +85,11 @@ class HeartbeatHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
-        self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate')
         self.end_headers()
         self.wfile.write(b'{"status":"pending_shutdown"}')
 
 
-class ReusableTCPServer(socketserver.TCPServer):
+class ReusableTCPServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
@@ -101,14 +112,14 @@ def monitor_heartbeat(server):
         # 2. 正常连接后，心跳超时（如直接强制杀死浏览器进程）
         if SERVER_STATE['has_connected'] and not SERVER_STATE['shutdown_pending']:
             if now - SERVER_STATE['last_heartbeat'] > HEARTBEAT_TIMEOUT:
-                print("\n🔔 [心跳监控] 心跳超时（超过 5 秒未收到信号，客户端已离开），正在自动停止服务...")
+                print(f"\n🔔 [心跳监控] 心跳超时（超过 {int(HEARTBEAT_TIMEOUT)} 秒未收到信号，客户端已离开），正在自动停止服务...")
                 SERVER_STATE['running'] = False
                 break
 
         # 3. 初始宽限期（若启动后用户未在规定时间内打开浏览器）
         if not SERVER_STATE['has_connected']:
             if now - SERVER_STATE['start_time'] > INITIAL_GRACE:
-                print("\n⌛ [心跳监控] 启动超过 45 秒未检测到客户端连接，自动退出以释放资源...")
+                print(f"\n⌛ [心跳监控] 启动超过 {int(INITIAL_GRACE)} 秒未检测到客户端连接，自动退出以释放资源...")
                 SERVER_STATE['running'] = False
                 break
 

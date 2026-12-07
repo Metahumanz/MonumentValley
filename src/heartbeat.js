@@ -19,6 +19,13 @@ export function initHeartbeat(intervalMs = 2000) {
   // Send periodic heartbeat every 2 seconds
   const timer = setInterval(sendBeat, intervalMs);
 
+  // Immediately send a heartbeat when returning to the tab
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      sendBeat();
+    }
+  });
+
   // Send shutdown beacon when tab/window is closing or navigating away
   const onUnload = () => {
     isExiting = true;

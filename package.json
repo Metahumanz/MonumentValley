@@ -1,14 +1,11 @@
 {
-  "name": "monumentvalley",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "name": "monument-valley-threejs",
+  "version": "2.0.0",
+  "description": "Monument Valley isometric optical-illusion puzzle game built with Three.js and Web Audio API",
+  "type": "module",
   "scripts": {
-    "start": "python3 server.py",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "python3 -B server.py",
+    "serve": "python3 -B server.py --no-browser"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "module"
+  "license": "MIT"
 }

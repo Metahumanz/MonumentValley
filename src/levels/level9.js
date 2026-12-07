@@ -1,143 +1,498 @@
-// Level 9 · 方宇倒转 — The Inverted Monolith
-// A colossal slab turns head over heels about the screen axis. Ida rides it,
-// tumbling with the stone, and is set down on the far side of the chasm.
+// Level 9 · 星轨同心 — The Astral Orrery
+// Two-act 3-axis Celestial Clockwork chapter:
+//   Act I (外轨天平): Z-Axis Gimbal Monolith + Y-Axis Astrolabe Ring +
+//     X-Axis Flipping Star-Bridge carrying Ida into the Eclipse Portal!
+//   Act II (星穹内轨): Concentric counter-rotating Astrolabes (orr_a & orr_b),
+//     a Portal Router Prism, a Clutch Toggle Crystal, and a Z-Axis Crown Gimbal
+//     ascending to the Astral Crown Altar!
 
-import { dome, minaret, pillar, lantern, arch, goalAltar, cypress, water } from '../core/props.js';
-import { Rotator } from '../mechanisms.js';
+import {
+  dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, prismRelay,
+  portalDoor, goalAltar, cypress, water, gearRing, armillaryRing, floatingObelisk
+} from '../core/props.js';
+import { Rotator, coupleRotators } from '../mechanisms.js';
 import { sound } from '../audio.js';
 
 export const level9 = {
   id: 9,
-  title: '第九章 · 方宇倒转',
-  subtitle: 'The Inverted Monolith',
-  description: '踏上引力之石，整座方碑会翻转过来——你也会跟着一起倒转。',
+  title: '第九章 · 观星台',
+  subtitle: 'The Observatory',
+  description: '星盘缓缓偏转，上下不再有固定的方向。',
   theme: {
     skyTop: '#efe4ff', skyBottom: '#b9a3e8', accent: '#6a3fb5',
     haze: '#dccdf7', hazeAmount: 0.2
   },
   ambientFreq: 207.65,
+  ambientMode: 'suspended',
 
-  build(b) {
+  build(b, ctx) {
     b.pal('violet', 0x8a6fc4, { top: 0xc3aef0, lit: 0x8a6fc4, shade: 0x6a51a0, core: 0x4c3878 });
     b.pal('ink', 0x5b47a0, { top: 0x8f79d6, lit: 0x5b47a0, shade: 0x43327a, core: 0x2c2054 });
     b.pal('gold', 0xe8b44a, { top: 0xffdd8a, lit: 0xe8b44a, shade: 0xbd8c2c, core: 0x936a1c });
     b.pal('bone', 0xded6f2, { top: 0xf7f2ff, lit: 0xded6f2, shade: 0xb9aede, core: 0x9689bf });
     b.pal('deep', 0x6a58a8, { top: 0x9c89d0, lit: 0x6a58a8, shade: 0x4d3e7e, core: 0x33285a });
 
-    const violet = b.get('violet'), ink = b.get('ink'), bone = b.get('bone'), deep = b.get('deep');
+    const violet = b.get('violet'), ink = b.get('ink'), bone = b.get('bone'), gold = b.get('gold');
+    const g = b.graph;
 
-    const rock = b.terrain({ name: 'rock', palette: 'violet', baseY: -9 });
+    /* ============================================================== ACT I */
+    const act1 = b.createAct(1, { visible: true, hiddenY: -12 });
+    const rock = b.terrain({ name: 'rock', palette: 'violet', baseY: -9, act: 1 });
 
-    // -------------------------------------------------- east (start) terrace
+    // ---- 1. East Observatory (start, y = 3)
     const start = rock.cell(5, 3, 0, { id: 'start' });
+    const eastWalk = rock.cell(5, 3, 1, { id: 'east_walk' });
     rock.cell(6, 3, 0, { walkable: false });
-    rock.cell(5, 3, 1, { walkable: false });
     rock.cell(5, 3, -1, { walkable: false });
     rock.cell(7, 3, 0, { walkable: false });
     rock.cell(8, 3, 0, { walkable: false });
     rock.cell(6, 3, -1, { walkable: false });
 
-    // --------------------------------------------------- west (goal) terrace
-    const goalCell = rock.cell(1, 2, 0, { id: 'goal' });
-    rock.cell(0, 2, 0, { walkable: false });
-    rock.cell(0, 2, 1, { walkable: false });
-    rock.cell(1, 2, -1, { walkable: false });
-    rock.cell(-1, 2, 0, { walkable: false });
-    rock.cell(-2, 2, 0, { walkable: false });
-    rock.cell(-2, 2, 1, { walkable: false });
+    // ---- 2. West Gimbal Landing (y = 2) -> Astrolabe Ring (0, 2, 3)
+    const westLand = rock.cell(1, 2, 0, { id: 'west_land' });
+    const westS1 = rock.cell(0, 2, 0, { id: 'west_s1' });
+    const westS2 = rock.cell(0, 2, 1, { id: 'west_s2' });
+    rock.cell(0, 1, 3, { walkable: false }); // Astrolabe pier
 
-    // Background skyline
-    const sky = b.terrain({ name: 'sky', palette: 'deep', baseY: -13 });
-    sky.cell(3, 6, 4, { walkable: false });
-    sky.cell(-2, 5, -2, { walkable: false });
+    // ---- 3. South Star Seal Island (y = 2, z = 5)
+    const starSeal = rock.cell(0, 2, 5, { id: 'plate' });
+    rock.cell(-1, 2, 5, { walkable: false });
 
-    // ------------------------------------------------------ the monolith
-    let flipped = false;
+    // ---- 4. West Sanctuary Approach (y = 2, x = -2) leading to X-Axis Star-Bridge
+    const westApproach1 = rock.cell(-2, 2, 3, { id: 'west_app1' });
+    const westApproach2 = rock.cell(-2, 2, 2, { id: 'west_app2' });
+    const westApproach3 = rock.cell(-2, 2, 1, { id: 'west_app3' });
+    rock.cell(-3, 2, 0, { walkable: false });
+    rock.cell(-3, 2, 1, { walkable: false });
+
+    // ---- 5. Rising Outer Golden Causeway + High Eclipse Balcony (-2, 3, -3..-4)
+    const risers = new THREE.Group();
+    risers.position.y = -8;
+    act1.group.add(risers);
+    const riseTerrain = b.terrain({ name: 'risers', palette: 'bone', baseY: -14, parent: risers, act: 1 });
+    const a1Top = riseTerrain.cell(-2, 3, -3, { id: 'a1_top' });
+    const actPortal = riseTerrain.cell(-2, 3, -4, { id: 'act_portal' });
+    riseTerrain.cell(-3, 3, -4, { walkable: false });
+
+    const ret1 = riseTerrain.cell(1, 2, 5, { id: 'ret_1', palette: 'gold' });
+    const ret2 = riseTerrain.cell(2, 2, 5, { id: 'ret_2', palette: 'gold' });
+    const ret3 = riseTerrain.cell(2, 2, 4, { id: 'ret_3', palette: 'gold' });
+    const ret4 = riseTerrain.cell(2, 2, 3, { id: 'ret_4', palette: 'gold' });
+
+    b.decor(portalDoor({ color: 0xc0a6ff, pal: ink, back: 'z-' }),
+      { x: -2, y: 3, z: -4, w: 0.8, h: 0.95, d: 0.8, name: 'eclipseDoor', parent: risers, soft: true, act: 1 });
+
+    const sky1 = b.terrain({ name: 'sky1', palette: 'deep', baseY: -13, act: 1 });
+    sky1.cell(2, 4, -4, { walkable: false });
+    sky1.cell(-4, 5, -2, { walkable: false });
+
+    // Mechanism 1: Z-Axis Gimbal Monolith (3, 2.5, 0)
     const mono = new Rotator({
       builder: b, id: 'monolith', position: new THREE.Vector3(3, 2.5, 0),
-      axis: 'z', steps: 2, initialStep: 0, dial: false
-    }).attach();
+      axis: 'z', steps: 2, initialStep: 0,
+      dial: true, dialPos: new THREE.Vector3(0, 0, 0.55),
+      dialRadius: 0.42, dialColor: 0x43327a, trimColor: 0xffd54f,
+      act: 1
+    }).attach(act1.group);
 
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(3, 0.7, 1.7), ink.material);
-    slab.name = 'monolithBody';
-    mono.group.add(slab);
-    for (const s of [-1, 1]) {
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.14, 1.9), bone.material);
-      trim.position.y = s * 0.42;
-      mono.group.add(trim);
-    }
-    // Gold rune inlays on both faces
-    for (const s of [-1, 1]) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.42, 0.36), ink.material);
+    beam.position.set(0, 0, -0.68);
+    beam.rotation.z = Math.atan2(0.5, 1.0);
+    mono.group.add(beam);
+
+    const hubDrum = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.46, 0.46, 0.5, 20).rotateX(Math.PI / 2),
+      bone.material
+    );
+    hubDrum.position.set(0, 0, -0.65);
+    mono.group.add(hubDrum);
+
+    const gravA = mono.addTile(1, 0.5, 0, 'grav_a', bone, { thickness: 0.45, w: 0.74, d: 0.84, gimbal: true });
+    const gravB = mono.addTile(-1, -0.5, 0, 'grav_b', bone, { thickness: 0.45, w: 0.74, d: 0.84, gimbal: true });
+
+    // Mechanism 2: Y-Axis Astrolabe Ring (0, 2, 3)
+    const astrolabe = new Rotator({
+      builder: b, id: 'astrolabe', position: new THREE.Vector3(0, 2, 3),
+      axis: 'y', steps: 4, initialStep: 0,
+      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dialColor: 0x43327a, trimColor: 0xffd54f,
+      noRiderMove: true,
+      act: 1
+    }).attach(act1.group);
+    astrolabe.addTile(-1, 0, 0, 'ast_w', gold);
+    astrolabe.addTile(0, 0, 0, 'ast_c', gold);
+    astrolabe.addTile(1, 0, 0, 'ast_e', gold);
+    astrolabe.updateNodes();
+
+    // Mechanism 3: X-Axis Flipping Star-Bridge (-2, 2.5, -1)
+    const xGimbal = new Rotator({
+      builder: b, id: 'x_gimbal', position: new THREE.Vector3(-2, 2.5, -1),
+      axis: 'x', steps: 2, initialStep: 0,
+      dial: true, dialPos: new THREE.Vector3(0.55, 0, 0),
+      dialRadius: 0.4, dialColor: 0x43327a, trimColor: 0xffd54f,
+      act: 1
+    }).attach(act1.group);
+    const xBeam = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 2.4), ink.material);
+    xBeam.position.set(-0.68, 0, 0);
+    xBeam.rotation.x = Math.atan2(0.5, 1.0);
+    xGimbal.group.add(xBeam);
+    const xgA = xGimbal.addTile(0, -0.5, 1, 'xg_a', bone, { thickness: 0.45, w: 0.84, d: 0.74, gimbal: true });
+    const xgB = xGimbal.addTile(0, 0.5, -1, 'xg_b', bone, { thickness: 0.45, w: 0.84, d: 0.74, gimbal: true });
+    xGimbal.locked = true;
+
+    [gravA, gravB, xgA, xgB].forEach(tile => {
       const rune = new THREE.Mesh(
-        new THREE.RingGeometry(0.42, 0.56, 26).rotateX(-Math.PI / 2),
+        new THREE.RingGeometry(0.22, 0.32, 20).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide })
       );
-      rune.position.set(0, s * 0.36, 0);
-      mono.group.add(rune);
-    }
-
-    // The gravity stone: the only walkable tile, at the +x end of the slab
-    const gravTile = mono.addTile(1, 0.5, 0, 'grav', violet, { thickness: 0.3, w: 1, d: 1 });
-    const stone = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.34, 0.36, 0.14, 20),
-      new THREE.MeshBasicMaterial({ color: 0xffd54f })
-    );
-    stone.position.set(0, 0.08, 0);
-    gravTile.add(stone);
+      rune.position.set(0, 0.008, 0);
+      tile.add(rune);
+    });
     mono.updateNodes();
+    xGimbal.updateNodes();
 
-    // -------------------------------------------------------------- links
-    const g = b.graph;
-    g.rule([start, 'grav'], () => !flipped);
-    g.rule(['grav', goalCell], () => flipped);
+    let bridgeTriggered = false;
+    let bridgeUp = false;
+    let raising = false;
 
-    mono.onChange = () => {
-      flipped = mono.stepIndex === 1;
-      g.refresh();
-      sound.playRotateSnap();
-      if (window.gameInstance) {
-        window.gameInstance.rightIda(560);
-        if (flipped) window.gameInstance.celebrateTint = true;
+    g.chain([eastWalk, start]);
+    g.chain([westLand, westS1, westS2]);
+    g.chain(['ast_w', 'ast_c', 'ast_e']);
+    g.chain([westApproach1, westApproach2, westApproach3]);
+    g.chain([a1Top, actPortal]);
+
+    g.rule([start, 'grav_a'], () => mono.stepIndex === 0);
+    g.rule(['grav_b', westLand], () => mono.stepIndex === 0);
+    g.rule([start, 'grav_b'], () => mono.stepIndex === 1);
+    g.rule(['grav_a', westLand], () => mono.stepIndex === 1);
+
+    g.rule([westS2, 'ast_e'], () => astrolabe.stepIndex === 1);
+    g.rule(['ast_w', starSeal], () => astrolabe.stepIndex === 1);
+    g.rule([westS2, 'ast_w'], () => astrolabe.stepIndex === 3);
+    g.rule(['ast_e', starSeal], () => astrolabe.stepIndex === 3);
+
+    g.rule(['ast_w', westApproach1], () => astrolabe.stepIndex === 0);
+    g.rule([ret4, 'ast_e'], () => astrolabe.stepIndex === 0 && bridgeUp);
+    g.rule(['ast_e', westApproach1], () => astrolabe.stepIndex === 2);
+    g.rule([ret4, 'ast_w'], () => astrolabe.stepIndex === 2 && bridgeUp);
+
+    g.rule([starSeal, ret1, ret2, ret3, ret4], () => bridgeUp);
+
+    // X-Axis Star-Bridge connections
+    g.rule([westApproach3, 'xg_a'], () => xGimbal.stepIndex === 0);
+    g.rule(['xg_b', a1Top], () => xGimbal.stepIndex === 0 && bridgeUp);
+    g.rule([westApproach3, 'xg_b'], () => xGimbal.stepIndex === 1);
+    g.rule(['xg_a', a1Top], () => xGimbal.stepIndex === 1 && bridgeUp);
+
+    // Act I decor
+    b.decor(dome({ radius: 0.48, height: 1.25, bodyPal: ink, gold: 0xffe0a0 }),
+      { x: 2, y: 4, z: -4, w: 0.96, h: 1.75, d: 0.96, name: 'skyDome', noFrame: true, act: 1 });
+    b.decor(minaret({ height: 1.7, radius: 0.24, pal: violet, gold: 0xffd98a }),
+      { x: -4, y: 5, z: -2, w: 0.65, h: 2.3, d: 0.65, name: 'skySpire', noFrame: true, act: 1 });
+    b.decor(pillar({ height: 1.5, radius: 0.22, pal: bone }),
+      { x: 5, y: 3, z: -1, w: 0.55, h: 1.5, d: 0.55, name: 'eastPillar', act: 1 });
+    b.decor(pillar({ height: 1.5, radius: 0.22, pal: bone }),
+      { x: 6, y: 3, z: 0, w: 0.55, h: 1.5, d: 0.55, name: 'eastPillar2', act: 1 });
+    b.decor(cypress({ height: 1.55, color: 0x6f5f9e }),
+      { x: 7, y: 3, z: 0, w: 0.6, h: 1.55, d: 0.6, name: 'tree1', act: 1 });
+    b.decor(cypress({ height: 1.3, color: 0x7f6fae }),
+      { x: 6, y: 3, z: -1, w: 0.55, h: 1.3, d: 0.55, name: 'tree2', act: 1 });
+    b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
+      { x: -3, y: 2, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lamp3', act: 1 });
+    b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
+      { x: -1, y: 2, z: 5, w: 0.4, h: 0.95, d: 0.4, name: 'lampSouth', act: 1 });
+    b.decor(dome({ radius: 0.46, height: 1.1, bodyPal: violet, gold: 0xffe0a0 }),
+      { x: 8, y: 3, z: 0, w: 0.92, h: 1.6, d: 0.92, name: 'eastDome', act: 1 });
+    b.decor(dome({ radius: 0.46, height: 1.05, bodyPal: ink, gold: 0xffe0a0 }),
+      { x: -3, y: 2, z: 0, w: 0.92, h: 1.55, d: 0.92, name: 'westDome', act: 1 });
+
+    const plateProp = pressurePlate({ color: 0xffd54f, pal: gold });
+    b.decor(plateProp, { x: 0, y: 2, z: 5, w: 0.88, h: 0.2, d: 0.88, name: 'plateProp', soft: true, act: 1 });
+
+    const water1 = water({ size: 40, deep: 0x3b2f70, shallow: 0xa294d8, opacity: 0.92 });
+    water1.position.y = -3.4;
+    water1.userData.noFrame = true;
+    act1.group.add(water1);
+
+    b.decor(armillaryRing({ radius: 1.75, color: 0xffd54f, accent: 0xc0a6ff }),
+      { x: 0, y: 6.2, z: -7, w: 3.6, h: 3.6, d: 3.6, name: 'a1Armillary', soft: true, noFrame: true, act: 1 });
+    b.decor(floatingObelisk({ height: 1.5, pal: ink, gemColor: 0xffd54f }),
+      { x: 5.2, y: 4.5, z: -4.5, w: 0.8, h: 1.8, d: 0.8, name: 'a1Obelisk', soft: true, noFrame: true, act: 1 });
+
+    /* ============================================================== ACT II */
+    const act2 = b.createAct(2, { visible: false, hiddenY: -12 });
+    const orrery = b.terrain({ name: 'orrery', palette: 'violet', baseY: -9, act: 2 });
+
+    // Entry & Central Prism Isle (y = 1)
+    const a2Entry = orrery.cell(4, 1, 2, { id: 'a2_entry' });
+    orrery.cell(5, 1, 2, { walkable: false });
+    orrery.cell(2, 0, 2, { walkable: false }); // orr_a pier
+
+    const a2Mid = orrery.cell(0, 1, 2, { id: 'a2_mid' });
+    const a2Mid2 = orrery.cell(0, 1, 1, { id: 'a2_mid2' });
+    const a2Prism = orrery.cell(-1, 1, 1, { id: 'a2_prism' });
+    const a2PortalA = orrery.cell(0, 1, 0, { id: 'a2_portal_a' });
+    orrery.cell(-1, 1, 0, { walkable: false }); // prismRelay pedestal
+
+    // Clutch Balcony (y = 2) -> mode 0
+    const a2PortalB1 = orrery.cell(-4, 2, 2, { id: 'a2_portal_b1', palette: 'bone' });
+    const a2Clutch = orrery.cell(-4, 2, 1, { id: 'a2_clutch', palette: 'gold' });
+    orrery.cell(-5, 2, 2, { walkable: false });
+
+    // Upper Orrery Balcony (y = 2) -> mode 1
+    const a2PortalB2 = orrery.cell(0, 2, -2, { id: 'a2_portal_b2', palette: 'bone' });
+    orrery.cell(-2, 1, -2, { walkable: false }); // orr_b pier
+    const a2WestLand = orrery.cell(-4, 2, -2, { id: 'a2_west_land', palette: 'bone' });
+    const a2WestN = orrery.cell(-4, 2, -3, { id: 'a2_west_n', palette: 'bone' });
+
+    // Astral Crown Summit (y = 3) beyond crown_gimbal (-3, 2.5, -4)
+    const a2Top = orrery.cell(-1, 3, -4, { id: 'a2_top', palette: 'bone' });
+    const goalCell = orrery.cell(-1, 3, -5, { id: 'goal', palette: 'gold' });
+    orrery.cell(-2, 3, -5, { walkable: false });
+    orrery.cell(-1, 3, -6, { walkable: false });
+
+    // Concentric Coupled Rotators (orr_a at (2,1,2), orr_b at (-2,2,-2))
+    const orrA = new Rotator({
+      builder: b, id: 'orr_a', position: new THREE.Vector3(2, 1, 2),
+      axis: 'y', steps: 4, initialStep: 1,
+      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dialColor: 0x43327a, trimColor: 0xffd54f,
+      noRiderMove: true,
+      act: 2
+    }).attach(act2.group);
+    orrA.addTile(-1, 0, 0, 'oa_w', gold);
+    orrA.addTile(0, 0, 0, 'oa_c', gold);
+    orrA.addTile(1, 0, 0, 'oa_e', gold);
+    const ringOA = gearRing({ radius: 0.62, teeth: 8, color: 0xffd54f });
+    ringOA.position.y = -0.46;
+    orrA.group.add(ringOA);
+    orrA.updateNodes();
+
+    const orrB = new Rotator({
+      builder: b, id: 'orr_b', position: new THREE.Vector3(-2, 2, -2),
+      axis: 'y', steps: 4, initialStep: 0,
+      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dialColor: 0x43327a, trimColor: 0xffd54f,
+      noRiderMove: true,
+      act: 2
+    }).attach(act2.group);
+    orrB.addTile(-1, 0, 0, 'ob_w', bone);
+    orrB.addTile(0, 0, 0, 'ob_c', bone);
+    orrB.addTile(1, 0, 0, 'ob_e', bone);
+    const ringOB = gearRing({ radius: 0.62, teeth: 8, color: 0xc0a6ff });
+    ringOB.position.y = -0.46;
+    orrB.group.add(ringOB);
+    orrB.updateNodes();
+
+    let orrCoupled = true;
+    coupleRotators(orrA, orrB, { ratio: -1, isEnabled: () => orrCoupled });
+
+    // Z-Axis Crown Gimbal at (-3, 2.5, -4)
+    const crownGimbal = new Rotator({
+      builder: b, id: 'crown_gimbal', position: new THREE.Vector3(-3, 2.5, -4),
+      axis: 'z', steps: 2, initialStep: 0,
+      dial: true, dialPos: new THREE.Vector3(0, 0, 0.55),
+      dialRadius: 0.4, dialColor: 0x43327a, trimColor: 0xffd54f,
+      act: 2
+    }).attach(act2.group);
+    const cBeam = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.42, 0.36), ink.material);
+    cBeam.position.set(0, 0, -0.68);
+    cBeam.rotation.z = Math.atan2(-0.5, 1.0);
+    crownGimbal.group.add(cBeam);
+    const cgW = crownGimbal.addTile(-1, -0.5, 0, 'cg_w', bone, { thickness: 0.45, w: 0.74, d: 0.84, gimbal: true });
+    const cgE = crownGimbal.addTile(1, 0.5, 0, 'cg_e', bone, { thickness: 0.45, w: 0.74, d: 0.84, gimbal: true });
+    [cgW, cgE].forEach(tile => {
+      const rune = new THREE.Mesh(
+        new THREE.RingGeometry(0.22, 0.32, 20).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide })
+      );
+      rune.position.set(0, 0.008, 0);
+      tile.add(rune);
+    });
+    crownGimbal.locked = true;
+    crownGimbal.updateNodes();
+
+    let a2PortalMode = 0; // 0 = Gold (Clutch), 1 = Violet (Upper Orrery)
+    let crownUnlocked = false;
+
+    g.chain(['oa_w', 'oa_c', 'oa_e']);
+    g.chain(['ob_w', 'ob_c', 'ob_e']);
+    g.chain([a2Mid, a2Mid2, a2PortalA]);
+    g.link(a2Mid2, a2Prism);
+    g.chain([a2PortalB1, a2Clutch]);
+    g.chain([a2WestLand, a2WestN]);
+    g.chain([a2Top, goalCell]);
+
+    g.rule([a2Entry, 'oa_e'], () => orrA.stepIndex === 0);
+    g.rule(['oa_w', a2Mid], () => orrA.stepIndex === 0);
+    g.rule([a2Entry, 'oa_w'], () => orrA.stepIndex === 2);
+    g.rule(['oa_e', a2Mid], () => orrA.stepIndex === 2);
+
+    g.portal(a2PortalA, a2PortalB1, () => a2PortalMode === 0);
+    g.portal(a2PortalA, a2PortalB2, () => a2PortalMode === 1);
+
+    g.rule([a2PortalB2, 'ob_e'], () => orrB.stepIndex === 0);
+    g.rule(['ob_w', a2WestLand], () => orrB.stepIndex === 0);
+    g.rule([a2PortalB2, 'ob_w'], () => orrB.stepIndex === 2);
+    g.rule(['ob_e', a2WestLand], () => orrB.stepIndex === 2);
+
+    g.rule([a2WestN, 'cg_w'], () => crownGimbal.stepIndex === 0);
+    g.rule(['cg_e', a2Top], () => crownGimbal.stepIndex === 0 && crownUnlocked);
+    g.rule([a2WestN, 'cg_e'], () => crownGimbal.stepIndex === 1);
+    g.rule(['cg_w', a2Top], () => crownGimbal.stepIndex === 1 && crownUnlocked);
+
+    // Act II decor
+    const a2PrismProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0xc0a6ff, pal: ink });
+    b.decor(a2PrismProp, { x: -1, y: 1, z: 1, w: 0.88, h: 0.65, d: 0.88, name: 'a2PrismProp', soft: true, act: 2 });
+
+    const a2RelayProp = prismRelay({ colors: [0xffd54f, 0xc0a6ff], pal: ink });
+    b.decor(a2RelayProp, { x: -1, y: 1, z: 0, w: 0.72, h: 1.0, d: 0.72, name: 'a2RelayProp', act: 2 });
+
+    const a2ClutchProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0x52e0d4, pal: ink });
+    b.decor(a2ClutchProp, { x: -4, y: 2, z: 1, w: 0.88, h: 0.65, d: 0.88, name: 'a2ClutchProp', soft: true, act: 2 });
+
+    const a2DoorA = portalDoor({ color: 0xffd54f, pal: ink, back: 'z-', initialOpen: true });
+    b.decor(a2DoorA, { x: 0, y: 1, z: 0, w: 0.8, h: 0.95, d: 0.8, name: 'a2DoorA', soft: true, act: 2 });
+    b.decor(portalDoor({ color: 0xffd54f, pal: ink, back: 'z-' }),
+      { x: 4, y: 1, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a2EntryDoor', soft: true, act: 2 });
+    const a2DoorB1 = portalDoor({ color: 0xffd54f, pal: ink, back: 'x-', initialOpen: true });
+    b.decor(a2DoorB1,
+      { x: -4, y: 2, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a2DoorB1', soft: true, act: 2 });
+    const a2DoorB2 = portalDoor({ color: 0xc0a6ff, pal: ink, back: 'z-', initialOpen: false });
+    b.decor(a2DoorB2,
+      { x: 0, y: 2, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'a2DoorB2', soft: true, act: 2 });
+
+    b.decor(goalAltar({ gem: 0xc0a6ff, pal: ink, halo: 0xf4eeff }),
+      { x: -1, y: 3, z: -5, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 2 });
+    b.decor(dome({ radius: 0.46, height: 1.2, bodyPal: ink, gold: 0xffe0a0 }),
+      { x: -1, y: 3, z: -6, w: 0.92, h: 1.7, d: 0.92, name: 'a2GoalDome', act: 2 });
+    b.decor(pillar({ height: 1.3, radius: 0.19, pal: bone }),
+      { x: -2, y: 3, z: -5, w: 0.48, h: 1.3, d: 0.48, name: 'a2Pillar', act: 2 });
+    b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: violet, gold: 0xffe0a0 }),
+      { x: 5, y: 1, z: 2, w: 0.9, h: 1.55, d: 0.9, name: 'a2StartDome', act: 2 });
+
+    const water2 = water({ size: 40, deep: 0x160f36, shallow: 0x564191, opacity: 0.94 });
+    water2.position.y = -3.4;
+    water2.userData.noFrame = true;
+    act2.group.add(water2);
+
+    b.decor(armillaryRing({ radius: 1.85, color: 0xffd54f, accent: 0xc0a6ff }),
+      { x: -2, y: 6.2, z: -9, w: 3.8, h: 3.8, d: 3.8, name: 'a2Armillary', soft: true, noFrame: true, act: 2 });
+    b.decor(floatingObelisk({ height: 1.5, pal: ink, gemColor: 0xc0a6ff }),
+      { x: -5.5, y: 4.2, z: -5.5, w: 0.8, h: 1.8, d: 0.8, name: 'a2Obelisk', soft: true, noFrame: true, act: 2 });
+
+    /* ============================================================ RUNTIME */
+    let transitioned = false;
+
+    const raiseSanctuary = () => {
+      if (bridgeTriggered || raising) return;
+      bridgeTriggered = true;
+      raising = true;
+      sound.playSwitch();
+      if (ctx) {
+        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(-4, 2.06, 2), 0xffd54f);
+        ctx.shiftAtmosphere({ skyTop: '#4b3585', skyBottom: '#9574d1', haze: '#6d50aa', hazeAmount: 0.22 });
+        ctx.reframe({ floorY: 1.0, landed: [risers] }, 950);
+      }
+      new TWEEN.Tween(plateProp.userData.pad.position).to({ y: 0.02 }, 180).start();
+      new TWEEN.Tween(risers.position)
+        .to({ y: 0 }, 950)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .onComplete(() => {
+          raising = false;
+          bridgeUp = true;
+          xGimbal.locked = false;
+          sound.playRotateSnap();
+          riseTerrain.syncNodes();
+          g.refresh();
+        })
+        .start();
+    };
+
+    const enterInnerOrrery = () => {
+      if (transitioned) return;
+      transitioned = true;
+      if (ctx) {
+        ctx.transitionAct({
+          fromAct: 1,
+          toAct: 2,
+          entryNodeId: 'a2_entry',
+          title: '内环星盘',
+          subtitle: 'Inner Rings',
+          skyTop: '#1b133d',
+          skyBottom: '#593e99',
+          haze: '#38256b',
+          hazeAmount: 0.22,
+          ambientFreq: 220.0,
+          ambientMode: 'celestial',
+          frameOpts: { floorY: 0.2 }
+        });
       }
     };
 
-    // -------------------------------------------------------------- decor
-    const altar = goalAltar({ gem: 0xc0a6ff, pal: ink, halo: 0xf4eeff });
-    b.decor(altar, { x: 1, y: 2, z: 0, w: 1, h: 1.7, d: 1, name: 'altar', soft: true });
+    const toggleA2Prism = () => {
+      a2PortalMode = a2PortalMode === 0 ? 1 : 0;
+      a2PrismProp.userData.setState(a2PortalMode === 1);
+      a2RelayProp.userData.setMode(a2PortalMode);
+      const col = a2PortalMode === 0 ? 0xffd54f : 0xc0a6ff;
+      a2DoorA.userData.setColor(col);
+      a2DoorB1.userData.setActive(a2PortalMode === 0);
+      a2DoorB2.userData.setActive(a2PortalMode === 1);
+      sound.playPrismShift();
+      g.refresh();
+      if (ctx && ctx.spawnPulse) {
+        ctx.spawnPulse(new THREE.Vector3(-1, 1.08, 1), col);
+        ctx.spawnPulse(a2PortalMode === 0 ? new THREE.Vector3(-4, 2.08, 2) : new THREE.Vector3(0, 2.08, -2), col);
+      }
+    };
 
-    b.decor(dome({ radius: 0.62, height: 1.3, bodyPal: ink, gold: 0xffe0a0 }),
-      { x: 3, y: 6, z: 4, w: 1.3, h: 1.85, d: 1.3, name: 'skyDome', noFrame: true });
-    b.decor(minaret({ height: 1.8, radius: 0.28, pal: violet, gold: 0xffd98a }),
-      { x: -2, y: 5, z: -2, w: 0.75, h: 2.4, d: 0.75, name: 'skySpire', noFrame: true });
-
-    b.decor(pillar({ height: 1.6, radius: 0.24, pal: bone }), { x: 5, y: 3, z: 1, w: 0.6, h: 1.6, d: 0.6, name: 'eastPillar' });
-    b.decor(pillar({ height: 1.6, radius: 0.24, pal: bone }), { x: 6, y: 3, z: 0, w: 0.6, h: 1.6, d: 0.6, name: 'eastPillar2' });
-    b.decor(pillar({ height: 1.6, radius: 0.24, pal: bone }), { x: 0, y: 2, z: 0, w: 0.6, h: 1.6, d: 0.6, name: 'westPillar' });
-    b.decor(pillar({ height: 1.6, radius: 0.24, pal: bone }), { x: 0, y: 2, z: 1, w: 0.6, h: 1.6, d: 0.6, name: 'westPillar2' });
-
-    b.decor(cypress({ height: 1.6, color: 0x6f5f9e }), { x: 7, y: 3, z: 0, w: 0.7, h: 1.6, d: 0.7, name: 'tree1', soft: true });
-    b.decor(cypress({ height: 1.3, color: 0x7f6fae }), { x: 6, y: 3, z: -1, w: 0.6, h: 1.3, d: 0.6, name: 'tree2', soft: true });
-    b.decor(cypress({ height: 1.5, color: 0x6f5f9e }), { x: -1, y: 2, z: 0, w: 0.7, h: 1.5, d: 0.7, name: 'tree3', soft: true });
-    b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }), { x: 1, y: 2, z: 1, w: 0.42, h: 0.95, d: 0.42, name: 'lamp1', soft: true });
-    b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }), { x: -2, y: 2, z: 1, w: 0.42, h: 0.95, d: 0.42, name: 'lamp3', soft: true });
-    b.decor(dome({ radius: 0.5, height: 1.1, bodyPal: violet, gold: 0xffe0a0 }),
-      { x: 8, y: 3, z: 0, w: 1.1, h: 1.6, d: 1.1, name: 'eastDome' });
-    b.decor(dome({ radius: 0.48, height: 1.05, bodyPal: ink, gold: 0xffe0a0 }),
-      { x: -2, y: 2, z: 0, w: 1.05, h: 1.55, d: 1.05, name: 'westDome' });
-
-    const waterMesh = water({ size: 40, deep: 0x3b2f70, shallow: 0xa294d8, opacity: 0.92 });
-    waterMesh.position.y = -3.4;
-    waterMesh.userData.noFrame = true;
-    b.group.add(waterMesh);
+    const toggleA2Clutch = () => {
+      orrCoupled = !orrCoupled;
+      a2ClutchProp.userData.setState(!orrCoupled);
+      ringOA.userData.setCoupled(orrCoupled);
+      ringOB.userData.setCoupled(orrCoupled);
+      sound.playToggle(!orrCoupled);
+      if (!crownUnlocked) {
+        crownUnlocked = true;
+        crownGimbal.locked = false;
+      }
+      if (ctx && ctx.spawnPulse) {
+        ctx.spawnPulse(new THREE.Vector3(-4, 2.06, 1), orrCoupled ? 0xffd54f : 0x52e0d4);
+      }
+    };
 
     return {
+      initialAct: 1,
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: 1.0 },
       onEnterNode(id) {
-        if (id === 'grav' && !flipped && !mono.isBusy) {
-          sound.playSwitch();
-          mono.step(1);
+        if ((id === 'grav_a' || id === 'grav_b') && !mono.isBusy) {
+          const p = b.graph.pos(id);
+          if (p && p.y > 2.6) {
+            sound.playSwitch();
+            mono.step(1);
+          }
+        } else if ((id === 'xg_a' || id === 'xg_b') && !xGimbal.isBusy && !xGimbal.locked) {
+          const p = b.graph.pos(id);
+          if (p && p.y < 2.2) {
+            sound.playSwitch();
+            xGimbal.step(1);
+          }
+        } else if (id === 'plate') {
+          raiseSanctuary();
+        } else if (id === 'act_portal') {
+          enterInnerOrrery();
+        } else if (id === 'a2_prism') {
+          toggleA2Prism();
+        } else if (id === 'a2_clutch') {
+          toggleA2Clutch();
+        } else if ((id === 'cg_w' || id === 'cg_e') && !crownGimbal.isBusy && !crownGimbal.locked) {
+          const p = b.graph.pos(id);
+          if (p && p.y < 2.2) {
+            sound.playSwitch();
+            crownGimbal.step(1);
+          }
         }
       }
     };

@@ -16,9 +16,9 @@ echo "--------------------------------------------------------"
 
 # 优先调用 python3 启动心跳监听服务器
 if command -v python3 >/dev/null 2>&1; then
-    exec python3 server.py "$@"
+    exec python3 -B server.py "$@"
 elif command -v python >/dev/null 2>&1; then
-    exec python server.py "$@"
+    exec python -B server.py "$@"
 elif command -v node >/dev/null 2>&1; then
     echo "未找到 python3，尝试通过 npx 启动静态服务..."
     npx serve . -p 8080

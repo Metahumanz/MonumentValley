@@ -1,19 +1,8 @@
-// Grid terrain builder with a built-in interpenetration validator.
-//
-// Design rule that makes clipping impossible by construction:
-//   • A level's walkable architecture lives on an integer grid.
-//   • Each terrain owns a cell map keyed by (x, z); a column may hold several
-//     stacked cells, but a cell can never be authored twice.
-//   • Decorations declare an explicit world-space AABB and are validated
-//     against every cell and every other decoration.
-//
-// `validate()` reports any overlap, so authoring mistakes surface in the
-// console (and in the automated screenshot sweep) instead of on screen.
+// Grid terrain builder with a built-in interpenetration, support & clearance validator.
 
 import { makePalette } from './materials.js';
 import { WalkGraph } from './graph.js';
 
-let uid = 0;
 const EPS = 0.035;
 const PICK_MATERIAL = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -24,12 +13,29 @@ export class Builder {
     this.graph = new WalkGraph();
     this.palettes = {};
     this.terrains = [];
-    this.solids = [];      // { name, min, max, soft }
+    this.solids = [];      // { name, min, max, soft, isFlatDecal, isTrigger }
     this.mechanisms = [];
     this.tiles = [];       // objects that answer to a tap (walk targets)
-    this.pickers = [];     // { object, kind, ref }
-    this.animators = [];
+    this.pickers = [];     // { object, kind, ref, mechanism }
+    this.animators = [];   // (t) => void
+    this.waterMeshes = [];
+    this.portalDoors = []; // { object, x, y, z, parent, act, tileId }
+    this.acts = new Map(); // actId -> { id, group, hiddenY, terrains, mechanisms }
     this.env = { baseY: -6 };
+  }
+
+  createAct(actId, { visible = true, hiddenY = -12 } = {}) {
+    const group = new THREE.Group();
+    group.name = `Act_${actId}`;
+    group.userData.act = actId;
+    group.visible = visible;
+    group.userData.noFrame = !visible;
+    group.userData.pickDisabled = !visible;
+    group.position.set(0, 0, 0);
+    this.group.add(group);
+    const act = { id: actId, group, hiddenY, terrains: [], mechanisms: [] };
+    this.acts.set(actId, act);
+    return act;
   }
 
   pal(name, baseHex, opts) {
@@ -40,33 +46,272 @@ export class Builder {
   get(name) { return this.palettes[name]; }
 
   terrain(opts = {}) {
-    const t = new Terrain(this, opts);
+    const act = opts.act !== undefined
+      ? opts.act
+      : (opts.parent && opts.parent.userData && opts.parent.userData.act) || 0;
+    const resolvedOpts = { ...opts, act };
+    if (act && !resolvedOpts.parent && this.acts.has(act)) {
+      resolvedOpts.parent = this.acts.get(act).group;
+    }
+    const t = new Terrain(this, resolvedOpts);
     this.terrains.push(t);
+    if (act && this.acts.has(act)) {
+      this.acts.get(act).terrains.push(t);
+    }
     return t;
   }
 
   /** Register a decoration with its world-space bounding box. */
-  decor(object3D, { x = 0, y = 0, z = 0, w = 1, h = 1, d = 1, name = 'decor', soft = false, parent = null, noFrame = false } = {}) {
+  decor(object3D, { x = 0, y = 0, z = 0, w = 1, h = 1, d = 1, name = 'decor', soft = false, parent = null, noFrame = false, act = undefined, tileId = null } = {}) {
+    const resolvedAct = act !== undefined
+      ? act
+      : (parent && parent.userData && parent.userData.act) || 0;
+    const resolvedParent = parent || (resolvedAct && this.acts.has(resolvedAct) ? this.acts.get(resolvedAct).group : this.group);
     object3D.position.set(x, y, z);
     if (noFrame) object3D.userData.noFrame = true;
-    (parent || this.group).add(object3D);
+    if (resolvedAct) object3D.userData.act = resolvedAct;
+    resolvedParent.add(object3D);
+    if (object3D.userData && object3D.userData.isPortal) {
+      this.portalDoors.push({
+        object: object3D, x, y, z,
+        parent: resolvedParent,
+        act: resolvedAct,
+        tileId
+      });
+    }
+
+    // Auto-register ambient prop animations
+    if (object3D.userData) {
+      if (object3D.userData.artifact) {
+        const art = object3D.userData.artifact;
+        const baseY = art.position.y;
+        this.animators.push(t => {
+          art.rotation.y = t * 0.65;
+          art.position.y = baseY + Math.sin(t * 1.6) * 0.08;
+        });
+      }
+      if (object3D.userData.glow) {
+        const glow = object3D.userData.glow;
+        const baseY = object3D.userData.baseY || glow.position.y;
+        const phase = (x * 1.7 + z * 2.3);
+        this.animators.push(t => {
+          glow.rotation.y = t * 0.8 + phase;
+          glow.position.y = baseY + Math.sin(t * 2.2 + phase) * 0.025;
+        });
+      }
+      if (object3D.userData.cloth) {
+        const cloth = object3D.userData.cloth;
+        const phase = (x * 1.3 + z * 1.9);
+        this.animators.push(t => {
+          cloth.rotation.y = Math.sin(t * 1.8 + phase) * 0.14;
+        });
+      }
+      if (object3D.userData.portalRing) {
+        const ring = object3D.userData.portalRing;
+        this.animators.push(t => {
+          if (object3D.userData.portalActive === false) return;
+          ring.rotation.z = t * 0.7;
+          const s = 1 + Math.sin(t * 2.4) * 0.04;
+          ring.scale.set(s, s, 1);
+        });
+      }
+      if (object3D.userData.toggleCrystal) {
+        const crystal = object3D.userData.toggleCrystal;
+        const baseY = object3D.userData.baseY || crystal.position.y;
+        this.animators.push(t => {
+          crystal.rotation.y = t * 1.1;
+          crystal.position.y = baseY + Math.sin(t * 2.4) * 0.04;
+        });
+      }
+      if (object3D.userData.prismCore) {
+        const core = object3D.userData.prismCore;
+        this.animators.push(t => {
+          core.rotation.y = -t * 0.9;
+        });
+      }
+      if (object3D.userData.treeSway) {
+        const foliage = object3D.userData.treeSway;
+        const phase = (x * 1.1 + z * 1.7);
+        this.animators.push(t => {
+          foliage.rotation.z = Math.sin(t * 1.15 + phase) * 0.028;
+          foliage.rotation.x = Math.cos(t * 0.9 + phase) * 0.022;
+        });
+      }
+      if (object3D.userData.beamPulse) {
+        const beam = object3D.userData.beamPulse;
+        const baseOp = beam.material.opacity;
+        this.animators.push(t => {
+          beam.material.opacity = baseOp * (0.72 + 0.28 * Math.sin(t * 2.1));
+        });
+      }
+      if (object3D.userData.bob) {
+        const target = object3D.userData.bob;
+        const baseY = y;
+        const phase = x * 1.4 + z * 1.9;
+        this.animators.push(t => {
+          target.position.y = baseY + Math.sin(t * 1.5 + phase) * 0.045;
+          target.rotation.y = Math.sin(t * 0.6 + phase) * 0.25;
+        });
+      }
+      if (object3D.userData.armillary) {
+        const { r1, r2, r3, star } = object3D.userData.armillary;
+        this.animators.push(t => {
+          r1.rotation.y = t * 0.22;
+          r2.rotation.x = -0.6 + t * 0.31;
+          r3.rotation.z = 0.5 - t * 0.42;
+          star.rotation.y = -t * 0.7;
+        });
+      }
+      if (object3D.userData.waterfall) {
+        const { bands, ripple, height: wh } = object3D.userData.waterfall;
+        this.animators.push(t => {
+          for (const b of bands) {
+            const p = (t * 0.55 + b.phase) % 1;
+            b.mesh.position.y = -p * (wh - 0.3) - 0.15;
+            b.mesh.material.opacity = Math.sin(p * Math.PI) * 0.6;
+          }
+          const rs = 0.82 + 0.28 * ((t * 1.4) % 1);
+          ripple.scale.set(rs, rs, 1);
+          ripple.material.opacity = 0.65 * (1 - ((t * 1.4) % 1) * 0.7);
+        });
+      }
+      if (object3D.userData.spinWheel) {
+        const wheel = object3D.userData.spinWheel;
+        this.animators.push(t => {
+          wheel.rotation.z = -t * 0.55;
+        });
+      }
+      if (object3D.userData.levitate) {
+        const { body, halo } = object3D.userData.levitate;
+        const baseY = y;
+        const phase = x * 0.9 + z * 1.3;
+        this.animators.push(t => {
+          body.position.y = baseY + Math.sin(t * 1.2 + phase) * 0.14;
+          halo.rotation.z = t * 0.6 + phase;
+        });
+      }
+    }
+
+    const parentOffset = (resolvedParent && resolvedParent !== this.group && !(resolvedParent.userData && resolvedParent.userData.act))
+      ? resolvedParent.position
+      : new THREE.Vector3();
+    const wx = x + parentOffset.x;
+    const wy = y + parentOffset.y;
+    const wz = z + parentOffset.z;
+
+    const isTrigger = !!(object3D.userData && (object3D.userData.isGoal || object3D.userData.isButton || object3D.userData.isPortal));
+    const isFlatDecal = h <= 0.05;
+
+    // For masonry arches, register the two side jambs + upper crown so the
+    // open doorway in the middle is accurately represented.
+    if (object3D.userData && object3D.userData.archSize) {
+      const as = object3D.userData.archSize;
+      const rotY = Math.abs(object3D.rotation.y || 0);
+      const alongZ = Math.abs(rotY - Math.PI / 2) < 0.2;
+      const legOffset = (as.R + as.ri) / 2;
+      const legThick = as.R - as.ri;
+      const spring = as.spring;
+      if (!alongZ) {
+        // Legs at x ± legOffset, crown from y + spring to y + height
+        this.solids.push({
+          name: `${name}:legL`,
+          min: new THREE.Vector3(wx - legOffset - legThick / 2, wy, wz - d / 2),
+          max: new THREE.Vector3(wx - legOffset + legThick / 2, wy + spring, wz + d / 2),
+          soft, isArchPart: true, act: resolvedAct
+        });
+        this.solids.push({
+          name: `${name}:legR`,
+          min: new THREE.Vector3(wx + legOffset - legThick / 2, wy, wz - d / 2),
+          max: new THREE.Vector3(wx + legOffset + legThick / 2, wy + spring, wz + d / 2),
+          soft, isArchPart: true, act: resolvedAct
+        });
+        this.solids.push({
+          name: `${name}:crown`,
+          min: new THREE.Vector3(wx - w / 2, wy + spring, wz - d / 2),
+          max: new THREE.Vector3(wx + w / 2, wy + h, wz + d / 2),
+          soft, isArchPart: true, isArchCrown: true, act: resolvedAct
+        });
+      } else {
+        this.solids.push({
+          name: `${name}:legL`,
+          min: new THREE.Vector3(wx - w / 2, wy, wz - legOffset - legThick / 2),
+          max: new THREE.Vector3(wx + w / 2, wy + spring, wz - legOffset + legThick / 2),
+          soft, isArchPart: true, act: resolvedAct
+        });
+        this.solids.push({
+          name: `${name}:legR`,
+          min: new THREE.Vector3(wx - w / 2, wy, wz + legOffset - legThick / 2),
+          max: new THREE.Vector3(wx + w / 2, wy + spring, wz + legOffset + legThick / 2),
+          soft, isArchPart: true, act: resolvedAct
+        });
+        this.solids.push({
+          name: `${name}:crown`,
+          min: new THREE.Vector3(wx - w / 2, wy + spring, wz - d / 2),
+          max: new THREE.Vector3(wx + w / 2, wy + h, wz + d / 2),
+          soft, isArchPart: true, isArchCrown: true, act: resolvedAct
+        });
+      }
+      return object3D;
+    }
+
     this.solids.push({
       name,
-      min: new THREE.Vector3(x - w / 2, y, z - d / 2),
-      max: new THREE.Vector3(x + w / 2, y + h, z + d / 2),
-      soft
+      min: new THREE.Vector3(wx - w / 2, wy, wz - d / 2),
+      max: new THREE.Vector3(wx + w / 2, wy + h, wz + d / 2),
+      soft,
+      isTrigger,
+      isFlatDecal,
+      act: resolvedAct
     });
     return object3D;
   }
 
   /** Register an arbitrary pre-positioned object for validation only. */
-  reserve(name, min, max, soft = false) {
-    this.solids.push({ name, min: min.clone(), max: max.clone(), soft });
+  reserve(name, min, max, soft = false, act = 0) {
+    this.solids.push({ name, min: min.clone(), max: max.clone(), soft, act });
   }
 
-  /** A tappable walk target (the invisible click volume of a tile). */
-  picker(object, kind, ref) {
-    this.pickers.push({ object, kind, ref });
+  /** A tappable walk target or mechanism handle. */
+  picker(object, kind, ref, mechanism = null, act = 0) {
+    this.pickers.push({ object, kind, ref, mechanism, act });
+  }
+
+  /** Bind every registered portalDoor mesh to its underlying walkable threshold node. */
+  bindPortalPickers() {
+    for (const entry of this.portalDoors) {
+      let tileId = entry.tileId;
+      if (!tileId) {
+        const off = new THREE.Vector3();
+        let cur = entry.parent;
+        while (cur && cur !== this.group) {
+          off.add(cur.position);
+          cur = cur.parent;
+        }
+        const doorPos = new THREE.Vector3(entry.x + off.x, entry.y + off.y, entry.z + off.z);
+        let bestId = null, bestDist = 0.55;
+        for (const [id, node] of this.graph.nodes) {
+          if ((node.act || 0) !== (entry.act || 0)) continue;
+          const d = node.position.distanceTo(doorPos);
+          if (d < bestDist) {
+            bestDist = d;
+            bestId = id;
+          }
+        }
+        tileId = bestId;
+      }
+      if (tileId) {
+        entry.tileId = tileId;
+        entry.back = entry.object.userData.back || 'z-';
+        entry.intoArch = entry.object.userData.intoArch ? entry.object.userData.intoArch.clone() : new THREE.Vector3(0, 0, -0.44);
+        entry.object.userData.tileId = tileId;
+        entry.object.userData.isPortalDoor = true;
+        this.graph.setPortalMeta(tileId, {
+          intoArch: entry.intoArch,
+          door: entry.object
+        });
+        this.pickers.push({ object: entry.object, kind: 'portal', ref: entry.object, act: entry.act });
+      }
+    }
   }
 
   validate() {
@@ -75,7 +320,11 @@ export class Builder {
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i], b = list[j];
-        if (a.soft || b.soft) continue;
+        if (a.act && b.act && a.act !== b.act) continue;
+        if (a.isFlatDecal || b.isFlatDecal) continue;
+        // Skip sibling parts of the same arch
+        if (a.isArchPart && b.isArchPart && a.name.split(':')[0] === b.name.split(':')[0]) continue;
+        if (a.soft && b.soft && (a.isTrigger || b.isTrigger)) continue;
         const ox = Math.min(a.max.x, b.max.x) - Math.max(a.min.x, b.min.x);
         const oy = Math.min(a.max.y, b.max.y) - Math.max(a.min.y, b.min.y);
         const oz = Math.min(a.max.z, b.max.z) - Math.max(a.min.z, b.min.z);
@@ -89,27 +338,19 @@ export class Builder {
 }
 
 export class Terrain {
-  /**
-   * @param {Builder} builder
-   * @param {object} opts
-   *   palette    – palette name
-   *   baseY      – Y of the rock base (grounding fill)
-   *   grounded   – extend the lowest cell down to baseY (default true)
-   *   name       – debug name
-   *   parent     – optional Object3D to attach to (defaults to builder root)
-   */
   constructor(builder, opts = {}) {
     this.b = builder;
     this.name = opts.name || 'terrain';
+    this.act = opts.act || 0;
     this.group = new THREE.Group();
     this.group.name = this.name;
-    (opts.parent || builder.group).add(this.group);
+    this.parentGroup = opts.parent || builder.group;
+    this.parentGroup.add(this.group);
     this.palette = builder.get(opts.palette) || builder.get('stone');
     this.baseY = opts.baseY !== undefined ? opts.baseY : -6;
     this.grounded = opts.grounded !== false;
     this.cells = new Map();   // `${x}|${z}` -> Map(y -> cell)
     this.extra = [];          // chiselled stair meshes { x, y, z, dir, steps, palette }
-    this.cellSolids = [];     // for validation, filled during build()
   }
 
   _col(x, z) {
@@ -119,8 +360,42 @@ export class Terrain {
     return c;
   }
 
+  _parentOffset() {
+    const off = new THREE.Vector3();
+    let cur = this.parentGroup;
+    while (cur && cur !== this.b.group) {
+      off.add(cur.position);
+      cur = cur.parent;
+    }
+    return off;
+  }
+
+  _localActOffset() {
+    const off = new THREE.Vector3();
+    let cur = this.parentGroup;
+    while (cur && cur !== this.b.group && !(cur.userData && cur.userData.act)) {
+      off.add(cur.position);
+      cur = cur.parent;
+    }
+    return off;
+  }
+
+  /** Synchronize walkable node positions after the parent group moves. */
+  syncNodes(overrideOffset = null) {
+    const off = overrideOffset || this._parentOffset();
+    for (const col of this.cells.values()) {
+      for (const cell of col.values()) {
+        if (cell.walkable) {
+          this.b.graph.moveNode(cell.id, new THREE.Vector3(cell.x + off.x, cell.nodeY + off.y, cell.z + off.z));
+        }
+      }
+    }
+    this.b.graph.refresh();
+  }
+
   /** Declare one solid cell whose top surface sits at (x, y, z). */
   cell(x, y, z, opts = {}) {
+    const off = this._parentOffset();
     const col = this._col(x, z);
     if (col.has(y)) {
       const existing = col.get(y);
@@ -132,17 +407,27 @@ export class Terrain {
         existing.id = opts.id;
       }
       if (opts.palette) existing.palette = this.b.get(opts.palette) || existing.palette;
-      if (opts.walkable !== false) {
-        existing.walkable = true;
-        if (!wasWalkable || renamed || opts.nodeY !== undefined) {
-          this.b.graph.addNode(existing.id, new THREE.Vector3(x, opts.nodeY !== undefined ? opts.nodeY : y, z));
+      if (opts.nodeY !== undefined) existing.nodeY = opts.nodeY;
+      if (opts.stairDir !== undefined) existing.stairDir = opts.stairDir;
+      existing.walkable = opts.walkable !== false;
+      if (existing.walkable) {
+        if (!wasWalkable || renamed || opts.nodeY !== undefined || opts.stairDir !== undefined) {
+          this.b.graph.addNode(
+            existing.id,
+            new THREE.Vector3(x + off.x, existing.nodeY + off.y, z + off.z),
+            { stairDir: existing.stairDir, act: this.act }
+          );
         }
+      } else if (wasWalkable && opts.walkable === false) {
+        this.b.graph.nodes.delete(existing.id);
       }
       return existing.id;
     }
     const id = opts.id || `c_${x}_${y}_${z}`;
+    const nodeY = opts.nodeY !== undefined ? opts.nodeY : y;
     const cell = {
-      x, y, z, id,
+      x, y, z, id, nodeY,
+      stairDir: opts.stairDir || null,
       full: opts.full !== false,
       walkable: opts.walkable !== false,
       palette: opts.palette ? (this.b.get(opts.palette) || this.palette) : this.palette,
@@ -150,7 +435,11 @@ export class Terrain {
     };
     col.set(y, cell);
     if (cell.walkable) {
-      this.b.graph.addNode(id, new THREE.Vector3(x, opts.nodeY !== undefined ? opts.nodeY : y, z));
+      this.b.graph.addNode(
+        id,
+        new THREE.Vector3(x + off.x, nodeY + off.y, z + off.z),
+        { stairDir: cell.stairDir, act: this.act }
+      );
     }
     return id;
   }
@@ -174,7 +463,8 @@ export class Terrain {
     for (let i = 0; i < n; i++) {
       const cx = x + dx * i, cz = z + dz * i, cy = y - i;
       const preexisting = this._col(cx, cz).has(cy);
-      const id = this.cell(cx, cy, cz, { ...opts, full: false, nodeY: cy - 0.5 });
+      const cellId = opts.id && n === 1 ? opts.id : (opts.id ? `${opts.id}_${i}` : undefined);
+      const id = this.cell(cx, cy, cz, { ...opts, id: cellId, full: false, nodeY: cy - 0.5, stairDir: dir });
       if (!preexisting) {
         this.extra.push({
           x: cx, y: cy, z: cz, dir,
@@ -184,6 +474,7 @@ export class Terrain {
       }
       ids.push(id);
     }
+    this.b.graph.chain(ids);
     return ids;
   }
 
@@ -193,6 +484,8 @@ export class Terrain {
   }
 
   build() {
+    const parentOffset = this._localActOffset();
+
     for (const [key, col] of this.cells) {
       const [xs, zs] = key.split('|');
       const x = parseFloat(xs), z = parseFloat(zs);
@@ -216,34 +509,81 @@ export class Terrain {
       for (const run of runs) {
         const h = run.top - run.bottom;
         if (h <= 1e-6) continue;
-        // The tiny lateral expansion hides MSAA hairline seams between
-        // neighbouring columns (coincident coplanar top faces cancel out).
         const g = new THREE.BoxGeometry(1.004, h, 1.004);
         g.translate(x, run.bottom + h / 2, z);
         const mesh = new THREE.Mesh(g, run.palette.material);
         mesh.name = `col_${x}_${run.bottom}_${z}`;
         this.group.add(mesh);
-        this.b.reserve(`${this.name}:${mesh.name}`, 
-          new THREE.Vector3(x - 0.5, run.bottom, z - 0.5),
-          new THREE.Vector3(x + 0.5, run.top, z + 0.5));
+        this.b.reserve(
+          `${this.name}:${mesh.name}`,
+          new THREE.Vector3(x - 0.5, run.bottom, z - 0.5).add(parentOffset),
+          new THREE.Vector3(x + 0.5, run.top, z + 0.5).add(parentOffset),
+          false,
+          this.act
+        );
+
+        // Non-colliding carved stone cornice & blind arch slit windows on tall shafts
+        if (h >= 3.0) {
+          const hasEast = this.cells.has(`${x + 1}|${z}`);
+          const hasSouth = this.cells.has(`${x}|${z + 1}`);
+          if (!hasEast || !hasSouth) {
+            const cornice = new THREE.Mesh(
+              new THREE.BoxGeometry(1.035, 0.075, 1.035),
+              run.palette.material
+            );
+            cornice.position.set(x, run.top - 0.14, z);
+            this.group.add(cornice);
+
+            const slitMat = new THREE.MeshBasicMaterial({
+              color: run.palette.core.clone().multiplyScalar(0.72)
+            });
+            const winY = run.top - 1.15;
+            if (!hasSouth && winY > run.bottom + 0.6) {
+              const slitZ = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 0.02), slitMat);
+              slitZ.position.set(x, winY, z + 0.503);
+              this.group.add(slitZ);
+              const archTopZ = new THREE.Mesh(
+                new THREE.CircleGeometry(0.09, 12, 0, Math.PI),
+                slitMat
+              );
+              archTopZ.position.set(x, winY + 0.22, z + 0.514);
+              this.group.add(archTopZ);
+            }
+            if (!hasEast && winY > run.bottom + 0.6) {
+              const slitX = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.44, 0.18), slitMat);
+              slitX.position.set(x + 0.503, winY, z);
+              this.group.add(slitX);
+              const archTopX = new THREE.Mesh(
+                new THREE.CircleGeometry(0.09, 12, 0, Math.PI),
+                slitMat
+              );
+              archTopX.rotation.y = Math.PI / 2;
+              archTopX.position.set(x + 0.514, winY + 0.22, z);
+              this.group.add(archTopX);
+            }
+          }
+        }
       }
 
-      // Invisible pick volume so the player can tap any visible surface.
+      // Invisible pick volume ONLY on walkable surfaces so non-walkable walls never block clicks.
       for (const y of ys) {
         const cell = col.get(y);
+        if (!cell.walkable) continue;
+        const pickH = cell.full ? 0.22 : 0.56;
+        const pickY = cell.full ? (y - pickH / 2) : (y - 0.5);
         const hit = new THREE.Mesh(
-          new THREE.BoxGeometry(1, 1, 1),
+          new THREE.BoxGeometry(0.96, pickH, 0.96),
           PICK_MATERIAL
         );
-        hit.position.set(x, y - 0.5, z);
+        hit.position.set(x, pickY, z);
         hit.visible = false;
         hit.userData = {
           tileId: cell.id,
-          walkable: cell.walkable,
+          walkable: true,
           terrain: this
         };
         this.group.add(hit);
-        this.b.pickers.push({ object: hit, kind: 'tile', ref: hit });
+        this.b.pickers.push({ object: hit, kind: 'tile', ref: hit, act: this.act });
       }
     }
 
@@ -251,9 +591,13 @@ export class Terrain {
       const mesh = buildStairMesh(s.dir, s.steps, s.palette);
       mesh.position.set(s.x, s.y - 1, s.z);
       this.group.add(mesh);
-      this.b.reserve(`${this.name}:stair_${s.x}_${s.y}_${s.z}`,
-        new THREE.Vector3(s.x - 0.5, s.y - 1, s.z - 0.5),
-        new THREE.Vector3(s.x + 0.5, s.y, s.z + 0.5));
+      this.b.reserve(
+        `${this.name}:stair_${s.x}_${s.y}_${s.z}`,
+        new THREE.Vector3(s.x - 0.5, s.y - 1, s.z - 0.5).add(parentOffset),
+        new THREE.Vector3(s.x + 0.5, s.y, s.z + 0.5).add(parentOffset),
+        false,
+        this.act
+      );
     }
   }
 }
@@ -274,16 +618,13 @@ export function buildStairMesh(dir, steps, palette, group = null) {
   const stepD = 1 / steps;
 
   for (let i = 0; i < steps; i++) {
-    // Tread i occupies depth slice [i*stepD, (i+1)*stepD] measured from the
-    // entry edge, and rises to the top surface minus i treads.
     const top = 1 - i * stepH;
     const geom = new THREE.BoxGeometry(
       dx !== 0 ? stepD : 1,
       top,
       dz !== 0 ? stepD : 1
     );
-    // entry edge is the face opposite to the travel direction
-    const along = (i + 0.5) * stepD - 0.5; // -0.5 .. +0.5 in local travel space
+    const along = (i + 0.5) * stepD - 0.5;
     const px = dx !== 0 ? dx * along : 0;
     const pz = dz !== 0 ? dz * along : 0;
     geom.translate(px, top / 2, pz);
@@ -292,23 +633,21 @@ export function buildStairMesh(dir, steps, palette, group = null) {
   return g;
 }
 
-/** Convenience: build a hollow arch ring (used by several prop helpers). */
+/** Convenience: build a hollow arch ring without bottom hole artifacts. */
 export function archProfile(width, height, depth, palette) {
   const r = width / 2;
+  const ir = Math.max(0.08, r - 0.28);
+  const spring = height - r;
   const shape = new THREE.Shape();
   shape.moveTo(-r, 0);
-  shape.lineTo(-r, height - r);
-  shape.absarc(0, height - r, r, Math.PI, 0, true);
+  shape.lineTo(-r, spring);
+  shape.absarc(0, spring, r, Math.PI, 0, true);
   shape.lineTo(r, 0);
-  shape.lineTo(r - 0.0001, 0);
-  const hole = new THREE.Path();
-  const ir = r - 0.28;
-  hole.moveTo(-ir, 0.05);
-  hole.lineTo(-ir, height - r);
-  hole.absarc(0, height - r, ir, Math.PI, 0, true);
-  hole.lineTo(ir, 0.05);
-  hole.lineTo(ir - 0.0001, 0.05);
-  shape.holes.push(hole);
+  shape.lineTo(ir, 0);
+  shape.lineTo(ir, spring);
+  shape.absarc(0, spring, ir, 0, Math.PI, false);
+  shape.lineTo(-ir, 0);
+  shape.closePath();
 
   const geom = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 16 });
   geom.translate(0, 0, -depth / 2);

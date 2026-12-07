@@ -1,6 +1,5 @@
-// Characters: Ida, the Totem companion and the Crow people.
-// All three are built from flat-shaded primitives so they sit in the same
-// visual language as the architecture.
+// Characters: Ida, the Totem companion, and the Crow people.
+// Built from flat-shaded primitives matching the architectural language.
 
 import { sound } from './audio.js';
 import { makePalette, facet } from './core/materials.js';
@@ -8,12 +7,13 @@ import { contactShadow } from './core/props.js';
 
 const gownPal = makePalette(0xf7f7fb, {
   top: 0xffffff, lit: 0xeef0f6, shade: 0xd6d9e4, core: 0xbcc0cf,
-  aoBase: -3, aoHeight: 4, aoStrength: 0.06
+  aoBase: -3, aoHeight: 4, aoStrength: 0.05, plain: true
 });
 const hatPal = makePalette(0xfdfdff, {
   top: 0xffffff, lit: 0xf1f2f8, shade: 0xdcdfe9, core: 0xc4c8d6,
-  aoBase: -3, aoHeight: 4, aoStrength: 0.05
+  aoBase: -3, aoHeight: 4, aoStrength: 0.04, plain: true
 });
+const hemPal = makePalette(0xffe0a0, { plain: true, aoStrength: 0.04 });
 
 /* ------------------------------------------------------------------- Ida */
 
@@ -25,24 +25,45 @@ export class Ida {
     this.group.name = 'Ida';
     this.group.scale.setScalar(IDA_SCALE);
     this.isMoving = false;
+    this._activeTweens = [];
+    this._pendingRequest = null;
 
     const dark = new THREE.MeshBasicMaterial({ color: 0x322a24 });
     const gownMat = gownPal.material;
     const hatMat = hatPal.material;
 
-    // Flared gown
-    const skirt = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.105, 0.215, 0.42, 16)), gownMat);
-    skirt.position.y = 0.21;
+    // Flared conical gown + subtle golden hem band
+    const skirt = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.105, 0.218, 0.42, 22)), gownMat);
+    skirt.position.y = 0.22;
     this.group.add(skirt);
 
-    // Bodice
-    const bodice = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.088, 0.106, 0.17, 14)), gownMat);
+    const hem = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.212, 0.222, 0.032, 22)), hemPal.material);
+    hem.position.y = 0.025;
+    this.group.add(hem);
+
+    // Subtle white leggings under hem
+    const legL = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.024, 0.02, 0.09, 8)), gownMat);
+    legL.position.set(-0.045, 0.045, 0);
+    const legR = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.024, 0.02, 0.09, 8)), gownMat);
+    legR.position.set(0.045, 0.045, 0);
+    this.group.add(legL, legR);
+    this.legL = legL;
+    this.legR = legR;
+
+    // Bodice & capelet collar
+    const bodice = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.088, 0.108, 0.17, 16)), gownMat);
     bodice.position.y = 0.5;
     this.group.add(bodice);
 
-    // Cowl / shoulders
+    const capelet = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.098, 0.145, 0.085, 18)), hatMat);
+    capelet.position.y = 0.56;
+    this.group.add(capelet);
+
+    // Shoulders
     const shoulders = new THREE.Mesh(
-      facet(new THREE.SphereGeometry(0.105, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62)), gownMat);
+      facet(new THREE.SphereGeometry(0.105, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.62)),
+      gownMat
+    );
     shoulders.position.y = 0.575;
     this.group.add(shoulders);
 
@@ -50,13 +71,13 @@ export class Ida {
     neck.position.y = 0.635;
     this.group.add(neck);
 
-    // Head (dark, so it reads against the white gown and pale skies)
+    // Head
     const head = new THREE.Mesh(facet(new THREE.SphereGeometry(0.082, 14, 12)), dark);
     head.position.y = 0.7;
     this.group.add(head);
     this.head = head;
 
-    // Tall conical hat, resting on top of the head
+    // Tall conical hat
     const hatRig = new THREE.Group();
     hatRig.position.y = 0.75;
     hatRig.rotation.x = -0.06;
@@ -71,81 +92,239 @@ export class Ida {
     hat.position.y = 0.2;
     hatRig.add(hat);
 
-    const shadow = contactShadow(0.29, 0.18);
-    shadow.position.y = 0.012;
+    const shadow = contactShadow(0.28, 0.18);
+    shadow.position.y = 0.014;
     this.group.add(shadow);
     this.shadow = shadow;
 
     this.gown = skirt;
     this.body = this.group;
     this.currentTileId = null;
-    this._idle = Math.random() * Math.PI * 2;
+  }
+
+  stopImmediate() {
+    for (const tw of this._activeTweens) {
+      try { tw.stop(); } catch (_) {}
+    }
+    this._activeTweens = [];
+    this._pendingRequest = null;
+    this.isMoving = false;
+    this.group.scale.setScalar(IDA_SCALE);
+    this.gown.scale.set(1, 1, 1);
+    if (this.legL && this.legR) {
+      this.legL.position.z = 0;
+      this.legR.position.z = 0;
+    }
+    this.hatRig.position.y = 0.75;
+    this.hatRig.rotation.set(-0.06, 0, 0);
+    this.shadow.scale.set(1, 1, 1);
+    this.shadow.material.opacity = 0.18;
   }
 
   setPosition(x, y, z) {
+    this.stopImmediate();
     this.group.position.set(x, y, z);
   }
 
-  /** Follow a list of { id, position } steps produced by the walk graph. */
-  walkPath(steps, onEnter, onDone) {
-    if (this.isMoving) return false;
-    if (!steps || steps.length < 2) { if (onDone) onDone(); return false; }
+  /**
+   * Follow a list of { id, position } steps produced by the walk graph.
+   * Handles:
+   *  • Isometric optical-illusion seams (zero screen jump, foreground depth sorting)
+   *  • Stair tread clearance (smooth arc over stair edges)
+   *  • Mid-walk redirection if the player taps a new destination while walking
+   *  • Dynamic link validation before each step
+   */
+  walkPath(steps, onEnter, onDone, graph = null) {
+    if (!steps || steps.length < 2) {
+      if (onDone) onDone();
+      return false;
+    }
+
+    if (this.isMoving) {
+      this._pendingRequest = { steps, onEnter, onDone, graph };
+      return true;
+    }
 
     this.isMoving = true;
     let i = 0;
 
+    const finish = (completedAll) => {
+      this.isMoving = false;
+      this._activeTweens = [];
+      this.gown.scale.set(1, 1, 1);
+      this.group.rotation.z = 0;
+      this.shadow.scale.set(1, 1, 1);
+      this.shadow.material.opacity = 0.18;
+      if (completedAll && onDone) onDone();
+    };
+
     const advance = () => {
-      if (i >= steps.length - 1) {
+      // If player tapped a new destination while walking, switch paths smoothly at this node
+      if (this._pendingRequest) {
+        const req = this._pendingRequest;
+        this._pendingRequest = null;
         this.isMoving = false;
-        this.gown.scale.set(1, 1, 1);
-        this.group.rotation.z = 0;
-        this.shadow.material.opacity = 0.18;
-        if (onDone) onDone();
+        if (req.graph) {
+          const freshPath = req.graph.findPath(this.currentTileId, req.steps[req.steps.length - 1].id);
+          if (freshPath && freshPath.length >= 2) {
+            const freshSteps = freshPath.map(id => ({ id, position: req.graph.pos(id).clone() }));
+            this.walkPath(freshSteps, req.onEnter, req.onDone, req.graph);
+            return;
+          }
+        }
+      }
+
+      if (i >= steps.length - 1) {
+        finish(true);
         return;
       }
-      const from = steps[i].position;
-      const to = steps[i + 1].position;
 
-      const dx = to.x - from.x, dz = to.z - from.z;
-      if (Math.abs(dx) > 1e-4 || Math.abs(dz) > 1e-4) {
-        const target = Math.atan2(dx, dz);
-        new TWEEN.Tween(this.group.rotation)
-          .to({ y: target }, 150)
-          .easing(TWEEN.Easing.Quadratic.Out)
-          .start();
+      const curStep = steps[i];
+      const nextStep = steps[i + 1];
+
+      // Verify connection still holds in case a mechanism moved mid-walk
+      if (graph && !graph.isLinked(curStep.id, nextStep.id)) {
+        finish(false);
+        return;
       }
 
-      const dist = Math.hypot(dx, dz) + Math.abs(to.y - from.y) * 0.6;
-      const dur = THREE.MathUtils.clamp(dist * 300, 260, 620);
+      const from = (graph && graph.pos(curStep.id)) ? graph.pos(curStep.id).clone() : curStep.position.clone();
+      const to = (graph && graph.pos(nextStep.id)) ? graph.pos(nextStep.id).clone() : nextStep.position.clone();
+
+      // Handle Portal Doorway transition (physically walk INTO doorway A -> emerge OUT OF doorway B)
+      if (graph && graph.isPortal && graph.isPortal(curStep.id, nextStep.id)) {
+        sound.playPortal();
+        const metaA = graph.getPortalMeta ? graph.getPortalMeta(curStep.id) : null;
+        const metaB = graph.getPortalMeta ? graph.getPortalMeta(nextStep.id) : null;
+        const intoA = metaA && metaA.intoArch ? metaA.intoArch.clone() : new THREE.Vector3(0, 0, -0.44);
+        const intoB = metaB && metaB.intoArch ? metaB.intoArch.clone() : new THREE.Vector3(0, 0, -0.44);
+        const enterPt = from.clone().addScaledVector(intoA, 0.92);
+        const emergeStart = to.clone().addScaledVector(intoB, 0.92);
+
+        this.group.rotation.y = Math.atan2(intoA.x, intoA.z);
+        const inObj = { t: 0 };
+        const tIn = new TWEEN.Tween(inObj)
+          .to({ t: 1 }, 210)
+          .easing(TWEEN.Easing.Quadratic.In)
+          .onUpdate(() => {
+            this.group.position.lerpVectors(from, enterPt, inObj.t);
+            this.group.scale.setScalar(THREE.MathUtils.lerp(IDA_SCALE, 0.14, inObj.t));
+          })
+          .onComplete(() => {
+            this.group.position.copy(emergeStart);
+            this.group.rotation.y = Math.atan2(-intoB.x, -intoB.z);
+            const outObj = { t: 0 };
+            const tOut = new TWEEN.Tween(outObj)
+              .to({ t: 1 }, 260)
+              .easing(TWEEN.Easing.Cubic.Out)
+              .onUpdate(() => {
+                this.group.position.lerpVectors(emergeStart, to, outObj.t);
+                this.group.position.y += Math.sin(outObj.t * Math.PI) * 0.04;
+                this.group.scale.setScalar(THREE.MathUtils.lerp(0.14, IDA_SCALE, outObj.t));
+              })
+              .onComplete(() => {
+                this.group.position.copy(to);
+                this.group.scale.setScalar(IDA_SCALE);
+                i++;
+                this.currentTileId = steps[i].id;
+                if (onEnter) onEnter(steps[i]);
+                advance();
+              })
+              .start();
+            this._activeTweens = [tOut];
+          })
+          .start();
+        this._activeTweens = [tIn];
+        return;
+      }
+
+      const rawDx = to.x - from.x;
+      const rawDy = to.y - from.y;
+      const rawDz = to.z - from.z;
+
+      // Detect isometric optical-illusion seam: offset along CAM_DIR = (1, 1, 1)
+      // Projects to (0, 0) in orthographic screen space.
+      const k = rawDy;
+      const isIllusion = Math.abs(k) >= 0.9 && Math.abs(Math.abs(rawDx - k) + Math.abs(rawDz - k) - 1) < 0.18;
+
+      const visDx = isIllusion ? rawDx - k : rawDx;
+      const visDy = isIllusion ? rawDy - k : rawDy;
+      const visDz = isIllusion ? rawDz - k : rawDz;
+
+      // Walk in the foreground depth plane across an illusion seam so Ida is
+      // never occluded by the foreground cliff face in the Z-buffer.
+      const startPos = from.clone();
+      const endPos = to.clone();
+      if (isIllusion) {
+        if (k > 0) {
+          startPos.addScalar(k);
+        } else {
+          endPos.subScalar(k);
+        }
+      }
+      this.group.position.copy(startPos);
+
+      // Facing direction follows the visual step direction
+      if (Math.abs(visDx) > 1e-4 || Math.abs(visDz) > 1e-4) {
+        let targetAngle = Math.atan2(visDx, visDz);
+        let curAngle = this.group.rotation.y;
+        while (targetAngle - curAngle > Math.PI) targetAngle -= Math.PI * 2;
+        while (targetAngle - curAngle < -Math.PI) targetAngle += Math.PI * 2;
+        const rotTw = new TWEEN.Tween(this.group.rotation)
+          .to({ y: targetAngle }, 130)
+          .easing(TWEEN.Easing.Quadratic.Out)
+          .start();
+        this._activeTweens.push(rotTw);
+      }
+
+      const stepDist = Math.hypot(visDx, visDz) + Math.abs(visDy) * 0.35;
+      const dur = THREE.MathUtils.clamp(stepDist * 265, 220, 380);
       sound.playStep();
 
-      // Gown squash-and-stretch plus a small lean into the step.
+      // Subtle stair-clearance arc so Ida's skirt glides cleanly over stair treads
+      const stairArc = Math.abs(visDy) > 0.1 ? Math.abs(visDy) * 0.24 : 0.035;
+
       this.gown.scale.set(1, 1, 1);
-      new TWEEN.Tween(this.gown.scale)
-        .to({ y: 0.93, x: 1.06, z: 1.06 }, dur * 0.45)
+      const gownTw = new TWEEN.Tween(this.gown.scale)
+        .to({ y: 0.94, x: 1.05, z: 1.05 }, dur * 0.45)
         .yoyo(true).repeat(1)
         .easing(TWEEN.Easing.Quadratic.InOut)
         .start();
-      new TWEEN.Tween(this.hatRig.rotation)
-        .to({ x: -0.05 - 0.11 }, dur * 0.45)
+      const hatTw = new TWEEN.Tween(this.hatRig.rotation)
+        .to({ x: -0.14 }, dur * 0.45)
         .yoyo(true).repeat(1)
         .easing(TWEEN.Easing.Quadratic.InOut)
         .start();
-      new TWEEN.Tween(this.shadow.scale)
-        .to({ x: 0.82, z: 0.82 }, dur * 0.45)
+      const shTw = new TWEEN.Tween(this.shadow.scale)
+        .to({ x: 0.85, z: 0.85 }, dur * 0.45)
         .yoyo(true).repeat(1)
         .start();
 
-      new TWEEN.Tween(this.group.position)
-        .to({ x: to.x, y: to.y, z: to.z }, dur)
+      const prog = { t: 0 };
+      const moveTw = new TWEEN.Tween(prog)
+        .to({ t: 1 }, dur)
         .easing(TWEEN.Easing.Linear.None)
+        .onUpdate(() => {
+          const t = prog.t;
+          this.group.position.x = THREE.MathUtils.lerp(startPos.x, endPos.x, t);
+          this.group.position.z = THREE.MathUtils.lerp(startPos.z, endPos.z, t);
+          this.group.position.y = THREE.MathUtils.lerp(startPos.y, endPos.y, t) + Math.sin(t * Math.PI) * stairArc;
+          if (this.legL && this.legR) {
+            const stride = Math.sin(t * Math.PI * 2) * 0.055;
+            this.legL.position.z = stride;
+            this.legR.position.z = -stride;
+          }
+        })
         .onComplete(() => {
+          this.group.position.copy(to);
           i++;
           this.currentTileId = steps[i].id;
           if (onEnter) onEnter(steps[i]);
           advance();
         })
         .start();
+
+      this._activeTweens = [gownTw, hatTw, shTw, moveTw];
     };
 
     advance();
@@ -153,31 +332,35 @@ export class Ida {
   }
 
   celebrate() {
-    this.isMoving = false;
+    this.stopImmediate();
     sound.playWin();
-    new TWEEN.Tween(this.group.rotation)
-      .to({ y: this.group.rotation.y + Math.PI * 0.5 }, 700)
-      .easing(TWEEN.Easing.Quadratic.Out)
-      .start();
-    new TWEEN.Tween(this.hatRig.position)
+    const t1 = new TWEEN.Tween(this.hatRig.position)
       .to({ y: 0.95 }, 700)
       .easing(TWEEN.Easing.Back.Out)
       .start();
-    new TWEEN.Tween(this.group.position)
-      .to({ y: this.group.position.y + 0.75 }, 1700)
+    const t2 = new TWEEN.Tween(this.group.position)
+      .to({ y: this.group.position.y + 0.65 }, 1500)
       .easing(TWEEN.Easing.Quadratic.InOut)
       .start();
-    new TWEEN.Tween(this.group.rotation)
-      .to({ y: this.group.rotation.y + Math.PI * 2.5 }, 2200)
+    const t3 = new TWEEN.Tween(this.group.rotation)
+      .to({ y: this.group.rotation.y + Math.PI * 2.5 }, 1800)
       .easing(TWEEN.Easing.Quadratic.InOut)
       .start();
+    this._activeTweens = [t1, t2, t3];
   }
 }
 
 /* ----------------------------------------------------------------- Totem */
 
+/**
+ * The Totem — Ida's four-cube chunky golden monolith friend.
+ * Four solid near-cubic blocks stacked with dark recessed seam collars
+ * (4 * 0.72 + 3 * 0.04 = 3.00 total height). When `opts.rideable = true`,
+ * the blocks span y = -3.00 .. 0.00 so its head sits flush at y = 0 and its
+ * weighted base sits squarely on the channel floor & pressure plates.
+ */
 export class Totem {
-  constructor(id = 'totem') {
+  constructor(id = 'totem', opts = {}) {
     this.id = id;
     this.group = new THREE.Group();
     this.group.name = 'Totem';
@@ -185,60 +368,119 @@ export class Totem {
     this.userData = this.group.userData;
 
     const bodyPal = makePalette(0xf5b041, {
-      top: 0xffd970, lit: 0xf5b041, shade: 0xd18d24, core: 0xa96c14,
-      aoStrength: 0.1
+      top: 0xffe082, lit: 0xf5b041, shade: 0xd18d24, core: 0xa96c14,
+      aoStrength: 0.08, plain: true
     });
-    const woodMat = new THREE.MeshBasicMaterial({ color: 0x7a5230 });
+    const glyphMat = new THREE.MeshBasicMaterial({ color: 0xffe29a });
+    const seamMat = new THREE.MeshBasicMaterial({ color: 0x6b4526 });
+    const plinthMat = new THREE.MeshBasicMaterial({ color: 0x80542c });
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0xfffdf5 });
     const pupilMat = new THREE.MeshBasicMaterial({ color: 0x241a12 });
 
+    const blockH = 0.72, gap = 0.04;
+    const totalH = 4 * blockH + 3 * gap; // 3.00
+    const yOffset = opts.rideable ? -totalH : 0;
+
     this.blocks = [];
-    const blockH = 0.68, gap = 0.05;
-    for (let i = 0; i < 3; i++) {
-      const y = 0.36 + i * (blockH + gap);
-      const block = new THREE.Mesh(facet(new THREE.BoxGeometry(0.78, blockH, 0.78)), bodyPal.material);
+    for (let i = 0; i < 4; i++) {
+      const y = yOffset + blockH / 2 + i * (blockH + gap);
+      const block = new THREE.Mesh(facet(new THREE.BoxGeometry(0.84, blockH, 0.84)), bodyPal.material);
       block.position.y = y;
       this.group.add(block);
       this.blocks.push(block);
 
-      const collar = new THREE.Mesh(facet(new THREE.BoxGeometry(0.86, 0.08, 0.86)), woodMat);
-      collar.position.y = y - blockH / 2 - gap / 2;
-      this.group.add(collar);
+      if (i < 3) {
+        const seamY = yOffset + (i + 1) * blockH + (i + 0.5) * gap;
+        const collar = new THREE.Mesh(facet(new THREE.BoxGeometry(0.74, gap, 0.74)), seamMat);
+        collar.position.y = seamY;
+        this.group.add(collar);
+      }
+
+      // Middle cubes get subtle carved vertical-axis diamond reliefs (not flat horizontal slices)
+      if (i === 1 || i === 2) {
+        const diaZ = new THREE.Mesh(facet(new THREE.BoxGeometry(0.18, 0.18, 0.024)), glyphMat);
+        diaZ.position.set(0, 0, 0.422);
+        diaZ.rotation.z = Math.PI / 4;
+        block.add(diaZ);
+
+        const diaX = new THREE.Mesh(facet(new THREE.BoxGeometry(0.024, 0.18, 0.18)), glyphMat);
+        diaX.position.set(0.422, 0, 0);
+        diaX.rotation.x = Math.PI / 4;
+        block.add(diaX);
+      }
     }
 
-    const top = this.blocks[2];
-    this.eyes = [];
-    [-0.19, 0.19].forEach(x => {
-      const eye = new THREE.Mesh(facet(new THREE.BoxGeometry(0.15, 0.16, 0.06)), eyeMat);
-      eye.position.set(x, 0.02, 0.4);
-      top.add(eye);
-      const pupil = new THREE.Mesh(facet(new THREE.BoxGeometry(0.07, 0.07, 0.05)), pupilMat);
-      pupil.position.set(0, 0, 0.03);
-      eye.add(pupil);
-      this.eyes.push(eye);
-    });
+    // Crisp recessed dark-bronze plinth rim at bottom base so Totem looks grounded
+    const plinth = new THREE.Mesh(facet(new THREE.BoxGeometry(0.86, 0.06, 0.86)), plinthMat);
+    plinth.position.y = yOffset + 0.03;
+    this.group.add(plinth);
 
-    const shadow = contactShadow(0.5, 0.2);
-    shadow.position.y = 0.01;
+    const top = this.blocks[3];
+    // Flush golden sun-ring inlay on the top face
+    const crownRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.20, 0.28, 20).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffdf80, side: THREE.DoubleSide })
+    );
+    crownRing.position.y = blockH / 2 + 0.004;
+    top.add(crownRing);
+
+    this.eyes = [];
+    // Iconic framed square cyclops eye on both visible isometric faces (+Z and +X)
+    const frameZ = new THREE.Mesh(facet(new THREE.BoxGeometry(0.31, 0.31, 0.02)), seamMat);
+    frameZ.position.set(0, 0.02, 0.422);
+    const eyeZ = new THREE.Mesh(facet(new THREE.BoxGeometry(0.26, 0.26, 0.026)), eyeMat);
+    eyeZ.position.set(0, 0, 0.008);
+    const pupilZ = new THREE.Mesh(facet(new THREE.BoxGeometry(0.12, 0.12, 0.024)), pupilMat);
+    pupilZ.position.set(0, 0, 0.012);
+    eyeZ.add(pupilZ);
+    frameZ.add(eyeZ);
+    top.add(frameZ);
+
+    const frameX = new THREE.Mesh(facet(new THREE.BoxGeometry(0.02, 0.31, 0.31)), seamMat);
+    frameX.position.set(0.422, 0.02, 0);
+    const eyeX = new THREE.Mesh(facet(new THREE.BoxGeometry(0.026, 0.26, 0.26)), eyeMat);
+    eyeX.position.set(0.008, 0, 0);
+    const pupilX = new THREE.Mesh(facet(new THREE.BoxGeometry(0.024, 0.12, 0.12)), pupilMat);
+    pupilX.position.set(0.012, 0, 0);
+    eyeX.add(pupilX);
+    frameX.add(eyeX);
+    top.add(frameX);
+
+    this.eyes.push(eyeZ, eyeX);
+
+    const shadow = contactShadow(0.50, 0.22);
+    shadow.position.y = yOffset + 0.008;
     this.group.add(shadow);
 
-    this.topHeight = 0.36 + 2 * (blockH + gap) + blockH / 2;
-    this.passenger = null;
-    this.blinkTimer = setInterval(() => this.blink(), 3200 + Math.random() * 2600);
+    this.topHeight = yOffset + totalH;
+    this.blinkTimer = setInterval(() => this.blink(), 3400 + Math.random() * 2400);
+    if (this.blinkTimer && this.blinkTimer.unref) this.blinkTimer.unref();
   }
 
   blink() {
-    this.eyes.forEach((eye, i) => {
-      setTimeout(() => {
-        new TWEEN.Tween(eye.scale).to({ y: 0.08 }, 110).yoyo(true).repeat(1).start();
-      }, i * 60);
+    this.eyes.forEach(eye => {
+      new TWEEN.Tween(eye.scale).to({ y: 0.08 }, 110).yoyo(true).repeat(1).start();
     });
+  }
+
+  settleBounce() {
+    this.blink();
+    new TWEEN.Tween(this.group.scale)
+      .to({ x: 1.05, y: 0.94, z: 1.05 }, 120)
+      .easing(TWEEN.Easing.Quadratic.Out)
+      .onComplete(() => {
+        new TWEEN.Tween(this.group.scale)
+          .to({ x: 1, y: 1, z: 1 }, 160)
+          .easing(TWEEN.Easing.Back.Out)
+          .start();
+      })
+      .start();
   }
 
   moveTo(x, y, z, duration = 620, onComplete) {
     sound.playTotemMove();
     new TWEEN.Tween(this.group.scale)
-      .to({ y: 1.08, x: 0.95, z: 0.95 }, duration * 0.35)
+      .to({ y: 1.06, x: 0.96, z: 0.96 }, duration * 0.35)
       .yoyo(true).repeat(1)
       .easing(TWEEN.Easing.Quadratic.Out)
       .start();
@@ -250,60 +492,89 @@ export class Totem {
       .start();
   }
 
-  destroy() { if (this.blinkTimer) clearInterval(this.blinkTimer); }
+  destroy() {
+    if (this.blinkTimer) {
+      clearInterval(this.blinkTimer);
+      this.blinkTimer = null;
+    }
+  }
 }
 
 /* ------------------------------------------------------------------ Crow */
 
 export class Crow {
-  constructor(route = []) {
+  constructor(route = [], onStep = null) {
     this.group = new THREE.Group();
     this.group.name = 'Crow';
     this.route = route;
+    this.onStep = onStep;
     this.index = 0;
     this.forward = true;
     this.isMoving = false;
+    this._tween = null;
 
     const cloak = makePalette(0x37474f, {
-      top: 0x4d6470, lit: 0x37474f, shade: 0x27343b, core: 0x1b262b, aoStrength: 0.05
+      top: 0x4d6470, lit: 0x37474f, shade: 0x27343b, core: 0x1b262b, aoStrength: 0.05, plain: true
     });
+    const beakPal = makePalette(0xffb300, { plain: true, aoStrength: 0.04 });
 
-    const body = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.1, 0.22, 0.52, 10)), cloak.material);
-    body.position.y = 0.26;
+    const body = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.1, 0.21, 0.5, 12)), cloak.material);
+    body.position.y = 0.25;
     this.group.add(body);
+    this.bodyMesh = body;
 
-    const shoulders = new THREE.Mesh(facet(new THREE.SphereGeometry(0.13, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.65)), cloak.material);
-    shoulders.position.y = 0.54;
+    // Folded flanking wings
+    for (const side of [-1, 1]) {
+      const wing = new THREE.Mesh(facet(new THREE.ConeGeometry(0.095, 0.36, 5)), cloak.material);
+      wing.position.set(side * 0.14, 0.3, -0.02);
+      wing.rotation.z = side * 0.22;
+      wing.rotation.x = Math.PI - 0.15;
+      this.group.add(wing);
+    }
+
+    const shoulders = new THREE.Mesh(
+      facet(new THREE.SphereGeometry(0.125, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.65)),
+      cloak.material
+    );
+    shoulders.position.y = 0.52;
     this.group.add(shoulders);
 
-    const head = new THREE.Mesh(facet(new THREE.SphereGeometry(0.09, 10, 10)), cloak.material);
-    head.position.y = 0.63;
+    const head = new THREE.Mesh(facet(new THREE.SphereGeometry(0.088, 12, 10)), cloak.material);
+    head.position.y = 0.61;
     this.group.add(head);
 
     const beak = new THREE.Mesh(
-      facet(new THREE.ConeGeometry(0.05, 0.19, 6)),
-      new THREE.MeshBasicMaterial({ color: 0xffb300 })
+      facet(new THREE.ConeGeometry(0.048, 0.19, 6)),
+      beakPal.material
     );
     beak.rotation.x = Math.PI / 2;
-    beak.position.set(0, -0.005, 0.13);
+    beak.position.set(0, -0.005, 0.12);
     head.add(beak);
     this.head = head;
 
-    const tail = new THREE.Mesh(facet(new THREE.ConeGeometry(0.11, 0.26, 6)), cloak.material);
+    const tail = new THREE.Mesh(facet(new THREE.ConeGeometry(0.1, 0.24, 6)), cloak.material);
     tail.rotation.x = -Math.PI / 2.5;
-    tail.position.set(0, 0.36, -0.2);
+    tail.position.set(0, 0.34, -0.19);
     this.group.add(tail);
 
-    const shadow = contactShadow(0.28, 0.18);
-    shadow.position.y = 0.01;
+    const shadow = contactShadow(0.26, 0.18);
+    shadow.position.y = 0.012;
     this.group.add(shadow);
 
-    if (route.length) this.group.position.copy(route[0]);
+    if (route.length) {
+      this.group.position.copy(route[0]);
+      if (route.length > 1) {
+        const dx = route[1].x - route[0].x, dz = route[1].z - route[0].z;
+        if (Math.abs(dx) > 0.01 || Math.abs(dz) > 0.01) {
+          this.group.rotation.y = Math.atan2(dx, dz);
+        }
+      }
+    }
   }
 
   squawk() {
     sound.playCrowSquawk();
-    new TWEEN.Tween(this.head.rotation).to({ x: -0.3 }, 130).yoyo(true).repeat(1).start();
+    new TWEEN.Tween(this.head.rotation).to({ x: -0.28 }, 130).yoyo(true).repeat(1).start();
   }
 
   stepPatrol() {
@@ -314,19 +585,34 @@ export class Crow {
 
     const a = this.route[this.index], b = this.route[next];
     const dx = b.x - a.x, dz = b.z - a.z;
-    if (Math.abs(dx) > 0.01 || Math.abs(dz) > 0.01) this.group.rotation.y = Math.atan2(dx, dz);
+    if (Math.abs(dx) > 0.01 || Math.abs(dz) > 0.01) {
+      this.group.rotation.y = Math.atan2(dx, dz);
+    }
 
     this.isMoving = true;
-    new TWEEN.Tween(this.group.position)
-      .to({ x: b.x, y: b.y, z: b.z }, 680)
+    const prog = { t: 0 };
+    this._tween = new TWEEN.Tween(prog)
+      .to({ t: 1 }, 620)
       .easing(TWEEN.Easing.Quadratic.InOut)
+      .onUpdate(() => {
+        const t = prog.t;
+        this.group.position.lerpVectors(a, b, t);
+        this.group.position.y += Math.sin(t * Math.PI) * 0.06;
+      })
       .onComplete(() => {
+        this.group.position.copy(b);
         this.index = next;
         this.isMoving = false;
-        if (Math.random() < 0.3) this.squawk();
+        if (this.onStep) this.onStep(this.index, b);
+        if (Math.random() < 0.25) this.squawk();
       })
       .start();
   }
 
-  destroy() {}
+  destroy() {
+    if (this._tween) {
+      try { this._tween.stop(); } catch (_) {}
+      this._tween = null;
+    }
+  }
 }

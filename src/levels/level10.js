@@ -1,32 +1,38 @@
-// Level 10 · 几何圣殿 — The Sacred Geometry
-//
-// The finale. A ceremonial way climbs a violet causeway: a pivot arm swings
-// the first span into place, a golden barge ferries Ida across the void, and
-// twin lifts raise her onto the high dais where the sacred core burns under
-// the great dome. Every piece is mirrored about the x = z diagonal, so the
-// monument reads as one perfectly symmetric figure in the isometric view.
+// Level 10 · 几何圣殿 — The Grand Observatory
+// Grand Three-Act Monument Valley Finale uniting every mechanism:
+//   • Act I (外庭错视 · Midnight Indigo): Coupled Outer Pivot + Temple Court
+//     Rotator, Void Barge, Portal Doorways, and North Seal clutch release.
+//   • Act II (秘殿天秤 · Astral Amethyst): Inverse Counterweight Elevators,
+//     Temple Crow herding onto a Hold-Plate to unfold the Hinged Sanctum Bridge
+//     and disengage the counterweight clutch.
+//   • Act III (穹顶星轨 · Golden Dawn): Z-Axis Gimbal Monolith, L-Track
+//     Golden Barge depressing the underwater Weight Plate to raise a Penrose
+//     Optical Bridge (-1·(1,1,1)), Crown Rotator, and Final Royal Lift!
 
 import {
-  dome, minaret, pillar, arch, lantern, banner,
-  pressurePlate, goalAltar, water, contactShadow
+  dome, minaret, pillar, lantern, banner,
+  pressurePlate, holdPlate, portalDoor, goalAltar, water, contactShadow, gearRing, couplingCollar,
+  lotusBeacon, counterweightChain, waterChannelTrack, armillaryRing, floatingObelisk
 } from '../core/props.js';
-import { Rotator, Elevator, Ferry } from '../mechanisms.js';
-import { Totem } from '../entities.js';
+import {
+  Rotator, Elevator, Ferry, HingedBridge, coupleRotators, coupleElevators
+} from '../mechanisms.js';
+import { Crow } from '../entities.js';
 import { sound } from '../audio.js';
 
 export const level10 = {
   id: 10,
-  title: '第十章 · 几何圣殿',
-  subtitle: 'The Sacred Geometry',
-  description: '转动枢轴接上桥面，唤来渡船越过虚空，再升起双台，把圣坛托上高台。',
+  title: '第十章 · 终殿',
+  subtitle: 'The Summit',
+  description: '走过最后三座高庭，所有机关归于寂静。',
   theme: {
     skyTop: '#2b2055', skyBottom: '#7a5fb8', accent: '#f0c14b',
     haze: '#493a7d', hazeAmount: 0.22
   },
   ambientFreq: 130.81,
+  ambientMode: 'celestial',
 
-  build(b) {
-    /* ---------------------------------------------------------- palettes */
+  build(b, ctx) {
     b.pal('indigo', 0x4b3f86, { top: 0x8c7fc4, lit: 0x4b3f86, shade: 0x352c63, core: 0x241d47 });
     b.pal('violet', 0x6f56b0, { top: 0xa893e2, lit: 0x6f56b0, shade: 0x513d87, core: 0x382a5f });
     b.pal('marble', 0xbcb1e2, { top: 0xece6ff, lit: 0xbcb1e2, shade: 0x8f83b8, core: 0x665c8d });
@@ -38,261 +44,685 @@ export const level10 = {
     const gold = b.get('gold'), obsidian = b.get('obsidian');
     const g = b.graph;
 
-    /* -------------------------------------------------------------- rock */
-    const rock = b.terrain({ name: 'rock', palette: 'indigo', baseY: -9 });
+    /* ============================================================== ACT I */
+    const act1 = b.createAct(1, { visible: true, hiddenY: -12 });
+    const rock = b.terrain({ name: 'rock', palette: 'indigo', baseY: -9, act: 1 });
 
-    // --- outer plaza (walk surface y = 0) -------------------------------
-    rock.slab(3, 3, 2, 2, 0, { walkable: false });
-    const start = rock.cell(4, 0, 4, { id: 'start' });
-    const q1 = rock.cell(3, 0, 3, { id: 'q1' });
-    const q2 = rock.cell(3, 0, 4, { id: 'q2' });
-    const q3 = rock.cell(4, 0, 3, { id: 'q3' });
+    // --- 1. Outer Plaza (y = 1)
+    const start = rock.cell(4, 1, 3, { id: 'start' });
+    const q1 = rock.cell(2, 1, 3, { id: 'q1' });
+    const q2 = rock.cell(3, 1, 3, { id: 'q2' });
+    const q3 = rock.cell(4, 1, 2, { id: 'q3' });
+    const q0 = rock.cell(4, 1, 1, { id: 'q0' });
+    rock.cell(5, 1, 1, { walkable: false });
+    rock.cell(5, 1, 0, { walkable: false });
+    rock.cell(2, 1, 4, { walkable: false });
+    rock.cell(2, 0, 1, { walkable: false }); // pivot pier
 
-    // --- the pivot pier -------------------------------------------------
-    rock.cell(2, -1, 2, { walkable: false });
+    // --- 2. North Astral Seal Pier (y = 0) — well clear of pivot's north tip
+    const northSeal = rock.cell(1, 0, -4, { id: 'north_seal', palette: 'marble' });
+    const portalB = rock.cell(1, 0, -5, { id: 'portal_b', palette: 'marble' });
 
-    // --- landing across the first span (walk surface y = 1) -------------
+    // --- 3. Temple Court Portal Balcony & Coupled Court Rotator (y = 2)
+    const portalA = rock.cell(-4, 2, -2, { id: 'portal_a' });
+    rock.cell(-5, 2, -2, { walkable: false });
+
+    // --- 4. Middle Landing (y = 1)
     const t1 = rock.cell(0, 1, 0, { id: 't1' });
-    const t2 = rock.cell(1, 1, 0, { id: 't2' });
+    const t2 = rock.cell(0, 1, -1, { id: 't2' });
     const plate = rock.cell(0, 1, 1, { id: 'plate' });
+    rock.cell(0, 1, -2, { walkable: false });
+    rock.cell(-1, 1, 1, { walkable: false });
 
-    // --- the temple court (walk surface y = 2) --------------------------
-    // A 3 x 3 ring mirrored about the diagonal: the centre carries the dais,
-    // the near corner is the barge dock, the two flanking cells are lifts.
-    const cA = rock.cell(-4, 2, -4, { id: 'cA' });
-    const cB = rock.cell(-3, 2, -4, { id: 'cB' });
-    const cC = rock.cell(-2, 2, -4, { id: 'cC' });
-    const cD = rock.cell(-4, 2, -3, { id: 'cD' });
-    const cG = rock.cell(-4, 2, -2, { id: 'cG' });
+    // --- 5. Temple Court (y = 2) -> court_arm (-3, 2, -5) -> rising act1_portal (-3, 2, -7)
+    const cA = rock.cell(-2, 2, -3, { id: 'cA' });
+    const cC = rock.cell(-3, 2, -3, { id: 'cC' });
+    const cD = rock.cell(-3, 2, -2, { id: 'cD' });
+    rock.cell(-3, 1, -5, { walkable: false }); // court_arm pier
 
-    // Dais tower at the sacred centre (its top, y = 4, is the goal)
-    rock.cell(-3, 2, -3, { walkable: false });
-    rock.cell(-3, 3, -3, { walkable: false });
-    const goal = rock.cell(-3, 4, -3, { id: 'goal', walkable: true });
+    const act1ExitGroup = new THREE.Group();
+    act1ExitGroup.position.y = -8;
+    act1.group.add(act1ExitGroup);
+    const act1ExitTerrain = b.terrain({ name: 'act1Exit', palette: 'indigo', baseY: -14, parent: act1ExitGroup, act: 1 });
+    const act1Portal = act1ExitTerrain.cell(-3, 2, -7, { id: 'act1_portal', palette: 'marble' });
+    act1ExitTerrain.cell(-4, 2, -7, { walkable: false });
+    act1ExitTerrain.cell(-3, 2, -8, { walkable: false });
 
-    // Flanking islets in the void: they occupy the (empty) corners of the
-    // auto-framing box, so the symmetric figure actually fills the frame.
-    const isle = b.terrain({ name: 'isle', palette: 'obsidian', baseY: -9 });
+    const isle = b.terrain({ name: 'isle', palette: 'obsidian', baseY: -9, act: 1 });
     isle.cell(4, 1, -4, { walkable: false });
     isle.cell(-4, 1, 4, { walkable: false });
-    isle.cell(3, -1, -3, { walkable: false });
-    isle.cell(-3, -1, 3, { walkable: false });
-    isle.cell(2, -2, -4, { walkable: false });
-    isle.cell(-4, -2, 2, { walkable: false });
+    isle.cell(3, 0, -3, { walkable: false });
+    isle.cell(-3, 0, 3, { walkable: false });
+    isle.cell(-4, -1, 2, { walkable: false });
     isle.cell(3, 0, -2, { walkable: false });
     isle.cell(-2, 0, 3, { walkable: false });
-    isle.cell(1, 0, -4, { walkable: false });
     isle.cell(-4, 0, 1, { walkable: false });
 
-    // Lift shafts (their floors catch the lowered platforms)
-    rock.cell(-2, 1, -3, { walkable: false });
-    rock.cell(-3, 1, -2, { walkable: false });
+    const voidSea1 = water({ size: 40, deep: 0x140f30, shallow: 0x453a86, opacity: 0.96 });
+    voidSea1.position.set(0, -1.5, 0);
+    voidSea1.userData.noFrame = true;
+    act1.group.add(voidSea1);
 
-    /* --------------------------------------------------------- void water */
-    const waterTime = { value: 0 };
-    const voidSea = water({ size: 40, deep: 0x140f30, shallow: 0x453a86, opacity: 0.96, timeUniform: waterTime });
-    voidSea.position.set(0, -1.5, 0);
-    voidSea.userData.noFrame = true;
-    b.group.add(voidSea);
-
-    /* --------------------------------------------------------- controls */
-    // The picker raycasts non-recursively, so the Group-backed girders can
-    // never be hit directly. Every mechanism tile therefore carries an
-    // invisible Mesh pad (a zero-opacity contact shadow) plus a control lamp.
-    const tileControl = (tile, nodeId, mech, fire) => {
-      // centre pad — tapping the platform itself walks Ida onto it
-      const walk = contactShadow(0.45, 0);
-      walk.position.set(0, 0.03, 0);
-      walk.userData.tileId = nodeId;
-      tile.add(walk);
-      b.picker(walk, 'both', walk);
-      // corner lamp — the control you actually grab
-      const lamp = lantern({ color: 0xfff0c0, post: 0.36 });
-      lamp.position.set(0.34, 0, 0.34);
-      tile.add(lamp);
-      const ctrl = contactShadow(0.34, 0);
-      ctrl.position.set(0.34, 0.03, 0.34);
-      tile.add(ctrl);
-      b.picker(ctrl, 'handle', { group: mech.group, step: fire });
-    };
-
-    /* --------------------------------------------------------- mechanisms */
-    // 1 — the pivot arm that spans the first gap
     const arm = new Rotator({
-      builder: b, id: 'pivot', position: new THREE.Vector3(2, 0, 2),
-      axis: 'y', steps: 4, initialStep: 1, dial: false
-    }).attach();
-    const armHub = arm.addTile(0, 0, 0, 'arm_hub', marble, { thickness: 1 });
-    const armTip = arm.addTile(-1, 0, -1, 'arm_tip', marble, { thickness: 1 });
-    [armHub, armTip].forEach(tile => {
-      [-0.4, 0.4].forEach(oz => {
-        const post = pillar({ height: 0.3, radius: 0.06, pal: gold, plinth: false });
-        post.position.set(0.42, 0.02, oz);
-        tile.add(post);
-      });
-    });
-    tileControl(armTip, 'arm_tip', arm, () => arm.step(1));
-    arm.update();
+      builder: b, id: 'pivot', position: new THREE.Vector3(2, 1, 1),
+      axis: 'y', steps: 4, initialStep: 1,
+      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dialColor: 0x513d87, trimColor: 0xf0c14b,
+      noRiderMove: true,
+      act: 1
+    }).attach(act1.group);
+    arm.addTile(-1, 0, 0, 'arm_w', marble, { thickness: 0.7 });
+    arm.addTile(0, 0, 0, 'arm_c', marble, { thickness: 0.7 });
+    arm.addTile(1, 0, 0, 'arm_e', marble, { thickness: 0.7 });
+    const ringPivot = gearRing({ radius: 0.62, teeth: 8, color: 0xf0c14b });
+    ringPivot.position.y = -0.46;
+    arm.group.add(ringPivot);
+    arm.updateNodes();
 
-    // 2 — the barge that crosses the void
+    const courtArm = new Rotator({
+      builder: b, id: 'court_arm', position: new THREE.Vector3(-3, 2, -5),
+      axis: 'y', steps: 4, initialStep: 1,
+      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dialColor: 0x513d87, trimColor: 0xf0c14b,
+      noRiderMove: true,
+      act: 1
+    }).attach(act1.group);
+    courtArm.addTile(-1, 0, 0, 'ca_w', gold, { thickness: 0.7 });
+    courtArm.addTile(0, 0, 0, 'ca_c', gold, { thickness: 0.7 });
+    courtArm.addTile(1, 0, 0, 'ca_e', gold, { thickness: 0.7 });
+    const ringCourt = gearRing({ radius: 0.62, teeth: 8, color: 0xf0c14b });
+    ringCourt.position.y = -0.46;
+    courtArm.group.add(ringCourt);
+    courtArm.updateNodes();
+
+    let a1Coupled = true;
+    let a1SealPressed = false;
+    let a1ExitUp = false;
+    coupleRotators(arm, courtArm, { ratio: -1, isEnabled: () => a1Coupled });
+
     const ferry = new Ferry({
       builder: b, id: 'barge',
-      position: new THREE.Vector3(-1, 1, -1),
-      stations: [new THREE.Vector3(-1, 1, -1), new THREE.Vector3(-2, 2, -2)]
-    }).attach();
-    const barge = ferry.addTile(0, 0, 0, 'barge', gold, { thickness: 1 });
-    tileControl(barge, 'barge', ferry, () => ferry.toggle());
+      position: new THREE.Vector3(-2, 2, -2),
+      stations: [
+        new THREE.Vector3(-1, 1, -1),
+        new THREE.Vector3(-2, 2, -2)
+      ],
+      initialIndex: 1,
+      act: 1
+    }).attach(act1.group);
+    const bargeTile = ferry.addTile(0, 0, 0, 'barge', gold, { thickness: 0.75 });
+    [-0.38, 0.38].forEach(ox => {
+      const post = pillar({ height: 0.24, radius: 0.055, pal: marble, plinth: false });
+      post.position.set(ox, 0.02, -0.38);
+      bargeTile.add(post);
+    });
     ferry.updateNodes();
 
-    // 3 — twin lifts that raise the pilgrim to the dais
-    const lift = (id, x, z) => {
-      const e = new Elevator({
-        builder: b, id, position: new THREE.Vector3(x, 2, z),
-        axis: 'y', positions: [2, 4], initialIndex: 0,
-        handlePalette: 'brass', handle: false
-      }).attach();
-      const tile = e.addTile(0, 0, 0, id, gold, { thickness: 1 });
-      tileControl(tile, id, e, () => e.step(1));
-      return e;
-    };
-    const liftA = lift('lift_a', -2, -3);
-    const liftB = lift('lift_b', -3, -2);
+    g.chain([q1, q2, start, q3, q0]);
+    g.chain(['arm_w', 'arm_c', 'arm_e']);
+    g.chain(['ca_w', 'ca_c', 'ca_e']);
+    g.chain([northSeal, portalB]);
+    g.portal(portalA, portalB);
+    g.chain([plate, t1, t2]);
+    g.chain([cD, portalA]);
+    g.chain([cA, cC]);
 
-    /* ------------------------------------------------------------- graph */
-    g.chain([q1, q2, start, q3]);
-    g.link(q1, q3); g.link(q2, q3);
+    g.rule([q0, 'arm_e'], () => arm.stepIndex === 0);
+    g.rule(['arm_w', plate], () => arm.stepIndex === 0);
+    g.rule([q0, 'arm_w'], () => arm.stepIndex === 2);
+    g.rule(['arm_e', plate], () => arm.stepIndex === 2);
+    g.rule([q1, 'arm_w'], () => arm.stepIndex === 1);
+    g.rule([q1, 'arm_e'], () => arm.stepIndex === 3);
 
-    // the pivot always carries its hub; its tip only lands when aligned
-    g.link(q1, 'arm_hub');
-    g.link('arm_hub', 'arm_tip');
-    g.rule(['arm_tip', t1, t2, plate], () => arm.stepIndex === 0);
+    g.rule([t2, 'barge'], () => ferry.index === 0);
+    g.rule(['barge', cA], () => ferry.index === 1);
+    g.rule(['barge', cD], () => ferry.index === 1);
 
-    // board the barge from the landing
-    g.rule([t1, 'barge'], () => ferry.index === 0);
-    g.rule([plate, 'barge'], () => ferry.index === 0);
+    g.rule([cC, 'ca_w'], () => courtArm.stepIndex === 1);
+    g.rule(['ca_e', act1Portal], () => courtArm.stepIndex === 1 && a1SealPressed && a1ExitUp);
+    g.rule([cC, 'ca_e'], () => courtArm.stepIndex === 3);
+    g.rule(['ca_w', act1Portal], () => courtArm.stepIndex === 3 && a1SealPressed && a1ExitUp);
 
-    // the court ring
-    g.link(cA, cB); g.link(cA, cD); g.link(cB, cC); g.link(cD, cG);
+    // Act I decor
+    b.decor(portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' }),
+      { x: 1, y: 0, z: -5, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB', soft: true, act: 1 });
+    b.decor(portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' }),
+      { x: -4, y: 2, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorA', soft: true, act: 1 });
+    const act1DoorProp = portalDoor({ color: 0xffe08a, pal: marble, back: 'z-', initialOpen: false });
+    b.decor(act1DoorProp,
+      { x: -3, y: 2, z: -7, w: 0.8, h: 0.95, d: 0.8, name: 'act1Door', parent: act1ExitGroup, soft: true, act: 1 });
 
-    // step off the barge onto a lift, or into the court
-    g.rule(['barge', cC], () => ferry.index === 1);
-    g.rule(['barge', cG], () => ferry.index === 1);
-    g.rule([cC, 'lift_a'], () => liftA.index === 0);
-    g.rule([cG, 'lift_b'], () => liftB.index === 0);
-    g.rule(['barge', 'lift_a'], () => ferry.index === 1 && liftA.index === 0);
-    g.rule(['barge', 'lift_b'], () => ferry.index === 1 && liftB.index === 0);
+    const northSealProp = pressurePlate({ color: 0xf0c14b, pal: marble });
+    b.decor(northSealProp, { x: 1, y: 0, z: -4, w: 0.88, h: 0.2, d: 0.88, name: 'northSealProp', soft: true, act: 1 });
 
-    // raised lifts open the dais
-    g.rule(['lift_a', goal], () => liftA.index === 1);
-    g.rule(['lift_b', goal], () => liftB.index === 1);
-
-    /* -------------------------------------------------------------- decor */
-    // Arches straddling the ceremonial way (turned 45° to face the diagonal)
-    const wayArch = (x, y, z, name) => {
-      const a = arch({ span: 1.86, spring: 0.78, thick: 0.32, depth: 0.42, pal: marble });
-      a.rotation.y = Math.PI / 4;
-      b.decor(a, { x, y, z, w: 1.75, h: 1.97, d: 1.75, name, soft: true });
-    };
-    wayArch(3.5, 0, 3.5, 'archPlaza');
-    wayArch(0.5, 1, 0.5, 'archLanding');
-
-    // Far towers rising out of the void, framing the whole figure
     [['farTowerA', 4, -4], ['farTowerB', -4, 4]].forEach(([name, x, z]) => {
-      b.decor(minaret({ height: 2.5, radius: 0.26, pal: violet, gold: 0xffe08a }),
-        { x, y: 1, z, w: 0.7, h: 3.1, d: 0.7, name });
-    });
-    [['farIsleA', 3, -3], ['farIsleB', -3, 3]].forEach(([name, x, z]) => {
-      b.decor(pillar({ height: 0.6, radius: 0.13, pal: marble, plinth: false }),
-        { x, y: -1, z, w: 0.34, h: 0.6, d: 0.34, name: name + 'P', soft: true });
+      b.decor(minaret({ height: 2.5, radius: 0.24, pal: violet, gold: 0xffe08a }),
+        { x, y: 1, z, w: 0.65, h: 3.1, d: 0.65, name, act: 1 });
     });
     b.decor(dome({ radius: 0.34, height: 0.7, bodyPal: marble, gold: 0xffe08a }),
-      { x: 3, y: 0, z: -3, w: 0.72, h: 0.95, d: 0.72, name: 'farDomeA' });
+      { x: 3, y: 0, z: -3, w: 0.72, h: 0.95, d: 0.72, name: 'farDomeA', act: 1 });
     b.decor(dome({ radius: 0.34, height: 0.7, bodyPal: marble, gold: 0xffe08a }),
-      { x: -3, y: 0, z: 3, w: 0.72, h: 0.95, d: 0.72, name: 'farDomeB' });
-    b.decor(dome({ radius: 0.3, height: 0.62, bodyPal: violet, gold: 0xffe08a }),
-      { x: 2, y: -1, z: -4, w: 0.64, h: 0.85, d: 0.64, name: 'farDomeC' });
-    b.decor(dome({ radius: 0.3, height: 0.62, bodyPal: violet, gold: 0xffe08a }),
-      { x: -4, y: -1, z: 2, w: 0.64, h: 0.85, d: 0.64, name: 'farDomeD' });
+      { x: -3, y: 0, z: 3, w: 0.72, h: 0.95, d: 0.72, name: 'farDomeB', act: 1 });
     b.decor(dome({ radius: 0.42, height: 0.9, bodyPal: marble, gold: 0xffe08a }),
-      { x: 3, y: 0, z: -2, w: 0.9, h: 1.2, d: 0.9, name: 'farDomeE' });
+      { x: 3, y: 0, z: -2, w: 0.88, h: 1.2, d: 0.88, name: 'farDomeE', act: 1 });
     b.decor(dome({ radius: 0.42, height: 0.9, bodyPal: marble, gold: 0xffe08a }),
-      { x: -2, y: 0, z: 3, w: 0.9, h: 1.2, d: 0.9, name: 'farDomeF' });
-    b.decor(minaret({ height: 1.7, radius: 0.2, pal: obsidian, gold: 0xffe08a }),
-      { x: 1, y: 0, z: -4, w: 0.54, h: 2.1, d: 0.54, name: 'farSpireA' });
-    b.decor(minaret({ height: 1.7, radius: 0.2, pal: obsidian, gold: 0xffe08a }),
-      { x: -4, y: 0, z: 1, w: 0.54, h: 2.1, d: 0.54, name: 'farSpireB' });
-
-    // Plaza dressing (mirrored in pairs)
+      { x: -2, y: 0, z: 3, w: 0.88, h: 1.2, d: 0.88, name: 'farDomeF', act: 1 });
+    b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: violet, gold: 0xffe08a }),
+      { x: 5, y: 1, z: 0, w: 0.92, h: 1.65, d: 0.92, name: 'plazaDome', act: 1 });
     b.decor(lantern({ color: 0xffe08a, post: 0.5 }),
-      { x: 4.35, y: 0, z: 3.35, w: 0.4, h: 1.0, d: 0.4, name: 'plazaLamp', soft: true });
+      { x: 5, y: 1, z: 1, w: 0.4, h: 1.0, d: 0.4, name: 'spireLamp', act: 1 });
     b.decor(banner({ height: 1.5, color: 0xf0c14b, pal: violet }),
-      { x: 3.45, y: 0, z: 3.15, w: 0.5, h: 1.5, d: 0.2, name: 'plazaBannerA', soft: true });
-    b.decor(banner({ height: 1.5, color: 0xf0c14b, pal: violet }),
-      { x: 3.15, y: 0, z: 3.45, w: 0.5, h: 1.5, d: 0.2, name: 'plazaBannerB', soft: true });
-    b.decor(minaret({ height: 1.55, radius: 0.2, pal: gold, gold: 0xfff0c0 }),
-      { x: 2, y: -1, z: 2, w: 0.58, h: 2.0, d: 0.58, name: 'pierSpire' });
-
-    // Landing dressing
+      { x: 2, y: 1, z: 4, w: 0.4, h: 1.5, d: 0.4, name: 'plazaBanner', act: 1 });
     b.decor(lantern({ color: 0xffe08a, post: 0.45 }),
-      { x: -0.3, y: 1, z: -0.25, w: 0.4, h: 0.9, d: 0.4, name: 'landLamp', soft: true });
+      { x: 0, y: 1, z: -2, w: 0.4, h: 0.9, d: 0.4, name: 'landLamp', act: 1 });
     b.decor(banner({ height: 1.4, color: 0xd06a9a, pal: violet }),
-      { x: 0.3, y: 1, z: 0.3, w: 0.5, h: 1.4, d: 0.2, name: 'landBanner', soft: true });
+      { x: -1, y: 1, z: 1, w: 0.4, h: 1.4, d: 0.4, name: 'landBanner', act: 1 });
     const plateProp = pressurePlate({ color: 0xffd76b, pal: marble });
-    b.decor(plateProp, { x: 0, y: 1, z: 1, w: 0.95, h: 0.4, d: 0.95, name: 'plateProp', soft: true });
+    b.decor(plateProp, { x: 0, y: 1, z: 1, w: 0.88, h: 0.2, d: 0.88, name: 'plateProp', soft: true, act: 1 });
+    b.decor(dome({ radius: 0.46, height: 1.25, bodyPal: violet, gold: 0xffe0a0 }),
+      { x: -3, y: 2, z: -8, w: 0.92, h: 1.75, d: 0.92, name: 'a1EndDome', parent: act1ExitGroup, act: 1 });
 
-    // Colonnade around the court rim (two mirrored pairs)
-    [[-4.42, -3.4], [-3.4, -4.42], [-4.42, -1.6], [-1.6, -4.42]].forEach(([x, z], i) => {
-      b.decor(pillar({ height: 1.5, radius: 0.11, pal: marble, plinth: false }),
-        { x, y: 2, z, w: 0.3, h: 1.5, d: 0.3, name: 'col' + i, soft: true });
+    [[-6, 4, 0xf0c14b], [6, 3, 0xc9a6ff]].forEach(([lx, lz, col], i) => {
+      b.decor(lotusBeacon({ color: col, petalColor: 0x7b63b8, scale: 0.92 }),
+        { x: lx, y: -1.48, z: lz, w: 0.7, h: 0.35, d: 0.7, name: `l10Lotus_${i}`, soft: true, noFrame: true, act: 1 });
     });
-    // Flanking obelisks on the far bank of the void
-    b.decor(minaret({ height: 1.9, radius: 0.22, pal: obsidian, gold: 0xffe08a }),
-      { x: -4.3, y: 2, z: -2.3, w: 0.6, h: 2.4, d: 0.6, name: 'obeliskA' });
-    b.decor(minaret({ height: 1.9, radius: 0.22, pal: obsidian, gold: 0xffe08a }),
-      { x: -2.3, y: 2, z: -4.3, w: 0.6, h: 2.4, d: 0.6, name: 'obeliskB' });
 
-    // The dais canopy: four slender columns and the great dome
-    [[-0.36, -0.36], [0.36, -0.36], [-0.36, 0.36], [0.36, 0.36]].forEach(([ox, oz], i) => {
-      b.decor(pillar({ height: 2.6, radius: 0.075, pal: gold, plinth: false }),
-        { x: -3 + ox, y: 4, z: -3 + oz, w: 0.22, h: 2.6, d: 0.22, name: 'canopy' + i });
+    b.decor(floatingObelisk({ height: 1.6, pal: violet, gemColor: 0xf0c14b }),
+      { x: -5.8, y: 3.4, z: -5.0, w: 0.8, h: 1.8, d: 0.8, name: 'a1ObeliskW', soft: true, noFrame: true, act: 1 });
+    b.decor(floatingObelisk({ height: 1.6, pal: violet, gemColor: 0xc9a6ff }),
+      { x: 5.6, y: 2.8, z: -5.5, w: 0.8, h: 1.8, d: 0.8, name: 'a1ObeliskE', soft: true, noFrame: true, act: 1 });
+
+    /* ============================================================== ACT II */
+    const act2 = b.createAct(2, { visible: false, hiddenY: -12 });
+    const bal = b.terrain({ name: 'bal', palette: 'indigo', baseY: -9, act: 2 });
+
+    // Lower plaza (y = 0)
+    const a2Start = bal.cell(0, 0, 2, { id: 'a2_start' });
+    const a2S1 = bal.cell(1, 0, 2, { id: 'a2_s1' });
+    const a2W1 = bal.cell(0, 0, 1, { id: 'a2_w1' });
+    const a2W2 = bal.cell(0, 0, 0, { id: 'a2_w2' });
+    const a2W3 = bal.cell(-1, 0, 0, { id: 'a2_w3' });
+    const a2W4 = bal.cell(-2, 0, 0, { id: 'a2_w4' });
+    bal.cell(-1, 0, 2, { walkable: false });
+    bal.cell(-2, -1, -2, { walkable: false }); // bal_b shaft base
+
+    // Upper East Gallery (y = 2)
+    const a2E1 = bal.cell(2, 2, 1, { id: 'a2_e1', palette: 'marble' });
+    const a2Unlock = bal.cell(3, 2, 1, { id: 'a2_unlock', palette: 'gold' });
+    const a2Hold = bal.cell(2, 2, 0, { id: 'a2_hold', palette: 'marble' });
+    bal.cell(2, 1, -2, { walkable: false }); // crow_arm pier
+    bal.cell(2, 2, -4, { walkable: false }); // crow perch
+
+    // Upper West Exit (y = 2) -> act2_portal
+    const a2Top = bal.cell(-2, 2, -3, { id: 'a2_top', palette: 'marble' });
+    const act2Portal = bal.cell(-2, 2, -4, { id: 'act2_portal', palette: 'marble' });
+    bal.cell(-3, 2, -4, { walkable: false });
+    bal.cell(-2, 2, -5, { walkable: false });
+
+    // Counterweight Elevators (bal_a & bal_b)
+    const balA = new Elevator({
+      builder: b, id: 'bal_a', position: new THREE.Vector3(2, 0, 2),
+      axis: 'y', positions: [0, 2], initialIndex: 0,
+      handlePalette: 'gold', handleOffset: { x: 0, y: 0, z: 0.54 }, handleColor: 0xf0c14b,
+      act: 2
+    }).attach(act2.group);
+    balA.addTile(0, 0, 0, 'bal_a_top', gold, { thickness: 0.65 });
+    const collarBalA = couplingCollar({ radius: 0.54, color: 0xf0c14b });
+    collarBalA.position.y = -0.34;
+    balA.group.add(collarBalA);
+
+    const balB = new Elevator({
+      builder: b, id: 'bal_b', position: new THREE.Vector3(-2, 2, -2),
+      axis: 'y', positions: [0, 2], initialIndex: 1,
+      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xf0c14b,
+      act: 2
+    }).attach(act2.group);
+    balB.addTile(0, 0, 0, 'bal_b_top', gold, { thickness: 0.65 });
+    const collarBalB = couplingCollar({ radius: 0.54, color: 0xf0c14b });
+    collarBalB.position.y = -0.34;
+    balB.group.add(collarBalB);
+
+    const balChainAProp = counterweightChain({ height: 3.4, color: 0xf0c14b });
+    b.decor(balChainAProp,
+      { x: 2.38, y: 0, z: 2.62, w: 0.16, h: 3.4, d: 0.16, name: 'balChainA', soft: true, noFrame: true, act: 2 });
+    const balChainBProp = counterweightChain({ height: 3.4, color: 0xf0c14b });
+    b.decor(balChainBProp,
+      { x: -2.62, y: 0, z: -2.38, w: 0.16, h: 3.4, d: 0.16, name: 'balChainB', soft: true, noFrame: true, act: 2 });
+
+    const syncBalPlumbs = () => {
+      balChainAProp.userData.plumb.position.y = THREE.MathUtils.clamp(3.05 - balA.group.position.y * 1.15, 0.38, 3.05);
+      balChainBProp.userData.plumb.position.y = THREE.MathUtils.clamp(3.05 - balB.group.position.y * 1.15, 0.38, 3.05);
+    };
+    balA.onChange = syncBalPlumbs;
+    balB.onChange = syncBalPlumbs;
+    syncBalPlumbs();
+
+    let balCoupled = true;
+    coupleElevators(balA, balB, { inverse: true, isEnabled: () => balCoupled });
+
+    // Crow Turntable at (2, 2, -2)
+    const crowArm = new Rotator({
+      builder: b, id: 'crow_arm', position: new THREE.Vector3(2, 2, -2),
+      axis: 'y', steps: 4, initialStep: 0,
+      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dialColor: 0x513d87, trimColor: 0xf0c14b,
+      noRiderMove: true,
+      act: 2
+    }).attach(act2.group);
+    crowArm.addTile(-1, 0, 0, 'cwa_w', marble);
+    crowArm.addTile(0, 0, 0, 'cwa_c', marble);
+    crowArm.addTile(1, 0, 0, 'cwa_e', marble);
+    crowArm.locked = true;
+    crowArm.updateNodes();
+
+    // Hinged Sanctum Drawbridge at (-2, 0, -1)
+    const a2Bridge = new HingedBridge({
+      builder: b, id: 'a2_bridge', position: new THREE.Vector3(-2, 0, -1),
+      axis: 'x', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false,
+      act: 2
+    }).attach(act2.group);
+    a2Bridge.addTile(0, 0, 0, 'a2_db', gold, { thickness: 0.55 });
+
+    let a2CrowOnPlate = false;
+    g.chain([a2Start, a2S1]);
+    g.chain([a2Start, a2W1, a2W2, a2W3, a2W4]);
+    g.chain([a2E1, a2Unlock]);
+    g.chain([a2E1, a2Hold]);
+    g.chain(['cwa_w', 'cwa_c', 'cwa_e']);
+    g.chain([a2Top, act2Portal]);
+
+    g.rule([a2S1, 'bal_a_top'], () => balA.index === 0);
+    g.rule(['bal_a_top', a2E1], () => balA.index === 1);
+    g.rule([a2W4, 'a2_db', 'bal_b_top'], () => a2CrowOnPlate && a2Bridge.isOpen && balB.index === 0);
+    g.rule(['bal_b_top', a2Top], () => balB.index === 1 && a2CrowOnPlate);
+
+    // Act II decor & Temple Crow
+    const a2UnlockProp = pressurePlate({ color: 0xf0c14b, pal: marble });
+    b.decor(a2UnlockProp, { x: 3, y: 2, z: 1, w: 0.88, h: 0.2, d: 0.88, name: 'a2UnlockProp', soft: true, act: 2 });
+
+    const a2HoldProp = holdPlate({ color: 0xf0c14b, pal: gold });
+    b.decor(a2HoldProp, { x: 2, y: 2, z: 0, w: 0.88, h: 0.2, d: 0.88, name: 'a2HoldProp', soft: true, act: 2 });
+
+    b.decor(portalDoor({ color: 0xffe08a, pal: marble, back: 'x-' }),
+      { x: 0, y: 0, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a2EntryDoor', soft: true, act: 2 });
+    b.decor(portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' }),
+      { x: -2, y: 2, z: -4, w: 0.8, h: 0.95, d: 0.8, name: 'act2Door', soft: true, act: 2 });
+    b.decor(dome({ radius: 0.46, height: 1.2, bodyPal: violet, gold: 0xffe0a0 }),
+      { x: -2, y: 2, z: -5, w: 0.92, h: 1.7, d: 0.92, name: 'a2EndDome', act: 2 });
+    b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: marble, gold: 0xffe0a0 }),
+      { x: -1, y: 0, z: 2, w: 0.9, h: 1.55, d: 0.9, name: 'a2StartDome', act: 2 });
+
+    const templeCrow = new Crow([new THREE.Vector3(2, 2.02, -4)]);
+    act2.group.add(templeCrow.group);
+
+    const voidSea2 = water({ size: 40, deep: 0x1e1340, shallow: 0x5c3c8f, opacity: 0.95 });
+    voidSea2.position.set(0, -1.6, 0);
+    voidSea2.userData.noFrame = true;
+    act2.group.add(voidSea2);
+
+    /* ============================================================= ACT III */
+    const act3 = b.createAct(3, { visible: false, hiddenY: -12 });
+    const crown = b.terrain({ name: 'crown', palette: 'marble', baseY: -9, act: 3 });
+
+    // Entry (y = 0) -> Z-Gimbal (3, 0.5, 2) -> Dock (y = 1)
+    const a3Start = crown.cell(5, 0, 2, { id: 'a3_start' });
+    crown.cell(6, 0, 2, { walkable: false, palette: 'violet' });
+    const a3Mid = crown.cell(1, 1, 2, { id: 'a3_mid' });
+    const a3Dock = crown.cell(0, 1, 2, { id: 'a3_dock' });
+
+    // Grounded L-Track Stone Bed at y = -1.25 under a3_barge's gliding monolith
+    for (const [tx, tz] of [[-1, 2], [-2, 2], [-3, 2], [-3, 1], [-3, 0], [-3, -1]]) {
+      crown.cell(tx, -1.25, tz, { walkable: false, palette: (tx === -3 && tz === -1) ? 'gold' : 'violet' });
+    }
+
+    // West Optical Launchpad (y = 1) -> (-4, 1, -2)
+    const a3West = crown.cell(-4, 1, -1, { id: 'a3_west' });
+    const a3Launch = crown.cell(-4, 1, -2, { id: 'a3_launch' });
+    crown.cell(-5, 1, -1, { walkable: false, palette: 'violet' });
+
+    // Rising Penrose Optical Bridge: 2-tile overhang (-5, 0, -4) -> (-5, 0, -5) -> Crown Rotator
+    const a3Risers = new THREE.Group();
+    a3Risers.position.y = -8;
+    act3.group.add(a3Risers);
+    const a3OptTerrain = b.terrain({ name: 'a3Opt', palette: 'gold', grounded: false, parent: a3Risers, act: 3 });
+    const a3Opt0 = a3OptTerrain.cell(-5, 0, -4, { id: 'a3_opt_0' });
+    const a3Opt = a3OptTerrain.cell(-5, 0, -5, { id: 'a3_opt' });
+    const a3TopTerrain = b.terrain({ name: 'a3Top', palette: 'marble', baseY: -14, parent: a3Risers, act: 3 });
+    const a3C0 = a3TopTerrain.cell(-5, 0, -6, { id: 'a3_c0' });
+
+    crown.cell(-5, -1, -8, { walkable: false, palette: 'violet' }); // crown rotator pier
+    const a3C1 = crown.cell(-5, 0, -10, { id: 'a3_c1' });
+    crown.cell(-5, -1, -11, { walkable: false, palette: 'violet' }); // final lift pier
+    const goalCell = crown.cell(-5, 1, -12, { id: 'goal', palette: 'gold' });
+    crown.cell(-6, 1, -12, { walkable: false, palette: 'violet' });
+    crown.cell(-5, 1, -13, { walkable: false, palette: 'violet' });
+
+    // Mechanism 1: Z-Axis Crown Gimbal (3, 0.5, 2)
+    const a3Gimbal = new Rotator({
+      builder: b, id: 'a3_gimbal', position: new THREE.Vector3(3, 0.5, 2),
+      axis: 'z', steps: 2, initialStep: 0,
+      dial: true, dialPos: new THREE.Vector3(0, 0, 0.55),
+      dialRadius: 0.4, dialColor: 0x513d87, trimColor: 0xf0c14b,
+      act: 3
+    }).attach(act3.group);
+    const gBeam = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.42, 0.36), violet.material);
+    gBeam.position.set(0, 0, -0.68);
+    gBeam.rotation.z = Math.atan2(-0.5, 1.0);
+    a3Gimbal.group.add(gBeam);
+    const a3GE = a3Gimbal.addTile(1, -0.5, 0, 'a3_ge', gold, { thickness: 0.45, w: 0.74, d: 0.84, gimbal: true });
+    const a3GW = a3Gimbal.addTile(-1, 0.5, 0, 'a3_gw', gold, { thickness: 0.45, w: 0.74, d: 0.84, gimbal: true });
+    [a3GE, a3GW].forEach(tile => {
+      const rune = new THREE.Mesh(
+        new THREE.RingGeometry(0.22, 0.32, 20).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide })
+      );
+      rune.position.set(0, 0.008, 0);
+      tile.add(rune);
     });
-    b.decor(dome({ radius: 0.92, height: 1.5, bodyPal: violet, gold: 0xffe08a }),
-      { x: -3, y: 6.6, z: -3, w: 1.9, h: 2.0, d: 1.9, name: 'greatDome' });
+    a3Gimbal.updateNodes();
 
-    const altar = goalAltar({ gem: 0xffd76b, pal: marble, halo: 0xfff4d0 });
-    b.decor(altar, { x: -3, y: 4, z: -3, w: 1, h: 1.7, d: 1, name: 'goalAltar', soft: true });
-    b.decor(contactShadow(1.0, 0.14),
-      { x: -3, y: 4.01, z: -3, w: 2, h: 0.02, d: 2, name: 'daisShadow', soft: true });
+    // Mechanism 2: 3-Station L-Track Golden Barge
+    const a3Barge = new Ferry({
+      builder: b, id: 'a3_barge',
+      position: new THREE.Vector3(-1, 1, 2),
+      stations: [
+        new THREE.Vector3(-1, 1, 2),
+        new THREE.Vector3(-3, 1, 2),
+        new THREE.Vector3(-3, 1, -1)
+      ],
+      initialIndex: 0,
+      act: 3
+    }).attach(act3.group);
+    const a3BTile = a3Barge.addTile(0, 0, 0, 'a3_barge_tile', gold, { thickness: 0.36 });
+    // Sculpted gliding monolith shaft reaching down onto the y=-1.25 stone track bed
+    const shaftGroup = new THREE.Group();
+    const shaftMesh = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.72, 0.76), marble.material);
+    shaftMesh.position.y = -1.24;
+    shaftGroup.add(shaftMesh);
+    const collarMid = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.08, 0.80), gold.material);
+    collarMid.position.y = -1.20;
+    shaftGroup.add(collarMid);
+    const plinthBase = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.14, 0.84), gold.material);
+    plinthBase.position.y = -2.17;
+    shaftGroup.add(plinthBase);
+    a3Barge.group.add(shaftGroup);
+    a3Barge.updateNodes();
 
-    const totem = new Totem('totem');
-    totem.group.position.set(3.25, 0, 4.25);
-    b.group.add(totem.group);
+    // Mechanism 3: Crown Rotator (-5, 0, -8)
+    const a3Arm = new Rotator({
+      builder: b, id: 'a3_arm', position: new THREE.Vector3(-5, 0, -8),
+      axis: 'y', steps: 4, initialStep: 0,
+      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dialColor: 0x513d87, trimColor: 0xf0c14b,
+      noRiderMove: true,
+      act: 3
+    }).attach(act3.group);
+    a3Arm.addTile(-1, 0, 0, 'a3_aw', gold);
+    a3Arm.addTile(0, 0, 0, 'a3_ac', gold);
+    a3Arm.addTile(1, 0, 0, 'a3_ae', gold);
+    a3Arm.locked = true;
+    a3Arm.updateNodes();
 
-    /* ------------------------------------------------------------ runtime */
+    // Mechanism 4: Final Royal Lift (-5, y, -11)
+    const a3Lift = new Elevator({
+      builder: b, id: 'a3_lift', position: new THREE.Vector3(-5, 0, -11),
+      axis: 'y', positions: [0, 1], initialIndex: 0,
+      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xf0c14b,
+      act: 3
+    }).attach(act3.group);
+    a3Lift.addTile(0, 0, 0, 'a3_lift_top', gold, { thickness: 0.72 });
+    a3Lift.locked = true;
+
+    let a3OptTriggered = false;
+    let a3OptUp = false;
+
+    g.chain([a3Mid, a3Dock]);
+    g.chain([a3West, a3Launch]);
+    g.chain([a3Opt0, a3Opt, a3C0]);
+    g.chain(['a3_aw', 'a3_ac', 'a3_ae']);
+
+    g.rule([a3Start, 'a3_ge'], () => a3Gimbal.stepIndex === 0);
+    g.rule(['a3_gw', a3Mid], () => a3Gimbal.stepIndex === 0);
+    g.rule([a3Start, 'a3_gw'], () => a3Gimbal.stepIndex === 1);
+    g.rule(['a3_ge', a3Mid], () => a3Gimbal.stepIndex === 1);
+
+    g.rule([a3Dock, 'a3_barge_tile'], () => a3Barge.index === 0);
+    g.rule(['a3_barge_tile', a3West], () => a3Barge.index === 2);
+
+    // Optical seam: a3_launch (-4, 1, -2) + (0,0,-1) - 1*(1,1,1) = (-5, 0, -4) = a3_opt_0!
+    g.rule([a3Launch, a3Opt0], () => a3OptUp);
+
+    g.rule([a3C0, 'a3_aw'], () => a3Arm.stepIndex === 1 && a3OptUp);
+    g.rule(['a3_ae', a3C1], () => a3Arm.stepIndex === 1);
+    g.rule([a3C0, 'a3_ae'], () => a3Arm.stepIndex === 3 && a3OptUp);
+    g.rule(['a3_aw', a3C1], () => a3Arm.stepIndex === 3);
+
+    g.rule([a3C1, 'a3_lift_top'], () => a3OptUp && a3Lift.index === 0);
+    g.rule(['a3_lift_top', goalCell], () => a3OptUp && a3Lift.index === 1);
+
+    // Act III decor
+    b.decor(portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' }),
+      { x: 5, y: 0, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a3EntryDoor', soft: true, act: 3 });
+
+    const a3HoldProp = holdPlate({ color: 0xf0c14b, pal: gold });
+    b.decor(a3HoldProp, { x: -3, y: -1.25, z: -1, w: 0.88, h: 0.2, d: 0.88, name: 'a3HoldProp', soft: true, noFrame: true, act: 3 });
+
+    b.decor(dome({ radius: 0.48, height: 1.35, bodyPal: violet, gold: 0xffe08a }),
+      { x: -5, y: 1, z: -13, w: 0.96, h: 1.85, d: 0.96, name: 'greatDome', act: 3 });
+    b.decor(minaret({ height: 1.65, radius: 0.2, pal: obsidian, gold: 0xffe08a }),
+      { x: -6, y: 1, z: -12, w: 0.56, h: 2.15, d: 0.56, name: 'crownSpire', act: 3 });
+    b.decor(goalAltar({ gem: 0xffd76b, pal: marble, halo: 0xfff4d0 }),
+      { x: -5, y: 1, z: -12, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 3 });
+    b.decor(contactShadow(0.9, 0.14),
+      { x: -5, y: 1.01, z: -12, w: 1.8, h: 0.02, d: 1.8, name: 'daisShadow', soft: true, act: 3 });
+    b.decor(dome({ radius: 0.44, height: 1.1, bodyPal: violet, gold: 0xffe08a }),
+      { x: 6, y: 0, z: 2, w: 0.9, h: 1.6, d: 0.9, name: 'a3StartDome', act: 3 });
+    b.decor(lantern({ color: 0xffe08a, post: 0.5 }),
+      { x: -5, y: 1, z: -1, w: 0.4, h: 0.95, d: 0.4, name: 'a3Lamp1', act: 3 });
+
+    const voidSea3 = water({ size: 44, deep: 0x2a1f52, shallow: 0xb8846c, opacity: 0.94 });
+    voidSea3.position.set(0, -2.4, 0);
+    voidSea3.userData.noFrame = true;
+    act3.group.add(voidSea3);
+
+    b.decor(waterChannelTrack({
+      points: [
+        new THREE.Vector3(-1, 0, 2),
+        new THREE.Vector3(-3, 0, 2),
+        new THREE.Vector3(-3, 0, -1)
+      ],
+      color: 0xf0c14b,
+      railColor: 0x513d87
+    }), { x: 0, y: -1.24, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'a3BargeTrack', soft: true, noFrame: true, act: 3 });
+
+    b.decor(armillaryRing({ radius: 2.1, color: 0xffd76b, accent: 0xc9a6ff }),
+      { x: -5, y: 3.8, z: -15, w: 4.4, h: 4.4, d: 4.4, name: 'crownArmillary', soft: true, noFrame: true, act: 3 });
+    b.decor(floatingObelisk({ height: 1.65, pal: violet, gemColor: 0xffd76b }),
+      { x: -8.2, y: 1.6, z: -12.5, w: 0.8, h: 1.8, d: 0.8, name: 'crownObeliskL', soft: true, noFrame: true, act: 3 });
+    b.decor(floatingObelisk({ height: 1.65, pal: violet, gemColor: 0xffd76b }),
+      { x: -1.8, y: 1.6, z: -12.5, w: 0.8, h: 1.8, d: 0.8, name: 'crownObeliskR', soft: true, noFrame: true, act: 3 });
+
+    /* ============================================================ RUNTIME */
     let summoned = false;
+    let a1Transitioned = false;
+    let a2Unlocked = false;
+    let crowMarching = false;
+    let a2Transitioned = false;
+
+    const unlockAct1Court = () => {
+      if (a1SealPressed) return;
+      a1SealPressed = true;
+      a1Coupled = false;
+      ringPivot.userData.setCoupled(false);
+      ringCourt.userData.setCoupled(false);
+      sound.playToggle(true);
+      new TWEEN.Tween(northSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
+      if (ctx) {
+        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(1, 0.06, -4), 0xf0c14b);
+        ctx.reframe({ floorY: -0.7, landed: [act1ExitGroup] }, 900);
+      }
+      act1ExitTerrain.syncNodes(new THREE.Vector3(0, 0, 0));
+      new TWEEN.Tween(act1ExitGroup.position)
+        .to({ y: 0 }, 860)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .onComplete(() => {
+          a1ExitUp = true;
+          sound.playRotateSnap();
+          act1ExitTerrain.syncNodes();
+          act1DoorProp.userData.setActive(true, true);
+          g.refresh();
+        })
+        .start();
+      g.refresh();
+    };
+
+    const enterAct2 = () => {
+      if (a1Transitioned) return;
+      a1Transitioned = true;
+      if (ctx) {
+        ctx.transitionAct({
+          fromAct: 1,
+          toAct: 2,
+          entryNodeId: 'a2_start',
+          title: '中庭',
+          subtitle: 'Middle Court',
+          skyTop: '#3b2266',
+          skyBottom: '#9c6bb8',
+          haze: '#6b4794',
+          hazeAmount: 0.2,
+          ambientFreq: 146.83,
+          ambientMode: 'mystic',
+          frameOpts: { floorY: -0.7 }
+        });
+      }
+    };
+
+    const checkA2CrowMarch = () => {
+      if (a2CrowOnPlate || crowMarching || crowArm.isBusy || crowArm.dragging) return;
+      if (crowArm.stepIndex === 1 || crowArm.stepIndex === 3) {
+        crowMarching = true;
+        crowArm.setLocked(true, { animate: false, silent: true });
+        a2CrowOnPlate = true;
+        balCoupled = false;
+        collarBalA.userData.setCoupled(false);
+        collarBalB.userData.setCoupled(false);
+        a2HoldProp.userData.setPressed(true);
+        templeCrow.squawk();
+        const prog = { z: -4 };
+        new TWEEN.Tween(prog)
+          .to({ z: 0 }, 860)
+          .easing(TWEEN.Easing.Quadratic.InOut)
+          .onUpdate(() => {
+            templeCrow.group.position.set(2, 2 + Math.abs(Math.sin((prog.z + 4) * Math.PI)) * 0.08, prog.z);
+          })
+          .onComplete(() => {
+            templeCrow.group.position.set(2, 2.06, 0);
+            crowMarching = false;
+            crowArm.setLocked(false, { animate: false, silent: true });
+            templeCrow.squawk();
+            a2Bridge.setOpen(true, 760);
+            if (ctx && ctx.spawnPulse) {
+              ctx.spawnPulse(new THREE.Vector3(2, 2.06, 0), 0xf0c14b);
+              ctx.spawnPulse(new THREE.Vector3(-2, 0.06, -1), 0xf0c14b);
+            }
+            g.refresh();
+          })
+          .start();
+      }
+    };
+
+    crowArm.onChange = () => {
+      if (!crowArm.isBusy && !crowArm.dragging) checkA2CrowMarch();
+    };
+
+    const unlockA2Crow = () => {
+      if (a2Unlocked) return;
+      a2Unlocked = true;
+      crowArm.locked = false;
+      sound.playSwitch();
+      new TWEEN.Tween(a2UnlockProp.userData.pad.position).to({ y: 0.02 }, 180).start();
+      crowArm.step(1);
+    };
+
+    const enterAct3 = () => {
+      if (a2Transitioned) return;
+      a2Transitioned = true;
+      if (ctx) {
+        ctx.transitionAct({
+          fromAct: 2,
+          toAct: 3,
+          entryNodeId: 'a3_start',
+          title: '高顶',
+          subtitle: 'The Crown',
+          skyTop: '#3c2b6e',
+          skyBottom: '#f2b777',
+          haze: '#c9939e',
+          hazeAmount: 0.18,
+          ambientFreq: 164.81,
+          ambientMode: 'celestial',
+          frameOpts: { floorY: -0.7 }
+        });
+      }
+    };
+
+    const checkA3Plate = () => {
+      if (a3OptTriggered || a3Barge.dragging || a3Barge.index !== 2) return;
+      a3OptTriggered = true;
+      a3HoldProp.userData.setPressed(true);
+      sound.playSwitch();
+      if (ctx) {
+        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(-3, -1.12, -1), 0xf0c14b);
+        ctx.shiftAtmosphere({ skyTop: '#563c82', skyBottom: '#f7c886', haze: '#deb0a2', hazeAmount: 0.16 });
+        ctx.reframe({ floorY: -0.7, landed: [a3Risers] }, 950);
+      }
+      new TWEEN.Tween(a3Risers.position)
+        .to({ y: 0 }, 920)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .onComplete(() => {
+          a3OptUp = true;
+          a3Arm.locked = false;
+          a3Lift.locked = false;
+          sound.playRotateSnap();
+          a3OptTerrain.syncNodes();
+          a3TopTerrain.syncNodes();
+          g.refresh();
+        })
+        .start();
+    };
+
+    a3Barge.onChange = () => checkA3Plate();
 
     return {
+      initialAct: 1,
       startNodeId: 'start',
       goalNodeId: 'goal',
-      frame: { floorY: -0.7, padding: 1.12 },
+      frame: { floorY: -0.7, padding: 1.15 },
       onEnterNode(id) {
-        if (id === 'plate' && !summoned) {
+        if (id === 'north_seal') {
+          unlockAct1Court();
+        } else if (id === 'plate' && !summoned) {
           summoned = true;
           sound.playSwitch();
-          new TWEEN.Tween(plateProp.userData.pad.position).to({ y: -0.06 }, 180).start();
-          ferry.goTo(0);
-        }
-      },
-      update(time) {
-        waterTime.value = time;
-        const artifact = altar.userData.artifact;
-        if (artifact) {
-          artifact.rotation.y = time * 0.5;
-          artifact.position.y = 1.05 + Math.sin(time * 1.1) * 0.1;
+          new TWEEN.Tween(plateProp.userData.pad.position).to({ y: 0.02 }, 180).start();
+          ferry.goTo(0, 720);
+        } else if (id === 'barge' && ferry.index === 0 && !ferry.moving) {
+          ferry.goTo(1, 780);
+        } else if (id === 'act1_portal') {
+          enterAct2();
+        } else if (id === 'a2_unlock') {
+          unlockA2Crow();
+        } else if (id === 'act2_portal') {
+          enterAct3();
+        } else if ((id === 'a3_ge' || id === 'a3_gw') && !a3Gimbal.isBusy) {
+          const p = b.graph.pos(id);
+          if (p && p.y < 0.25) {
+            sound.playSwitch();
+            a3Gimbal.step(1);
+          }
         }
       },
       destroy() {
-        totem.destroy();
+        templeCrow.destroy();
       }
     };
   }

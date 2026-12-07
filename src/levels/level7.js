@@ -1,296 +1,492 @@
-// Level 7 · 友谊图腾 — The Helpful Totem
-// Ida meets the Totem. The totem-pillar ferries her across the channel: the
-// brass winch on the quay calls it from one landing to the other, and a lift
-// of singing stone raises her to the sanctuary.
+// Level 7 · 友谊图腾 — The Totem's Oath
+// Two-act Totem friendship chapter:
+//   Act I (潮汐港湾): A 5-station L-shaped Totem waterway (clear z=2 & x=-5 channel):
+//     • Station 0 (3, 1, 2): East Quay Dock.
+//     • Station 1 (0, 1, 2): Mid-Channel Weight Plate (raises North Jade Causeway).
+//     • Station 2 (-5, 1, 2): SW Open-Water Corner.
+//     • Station 3 (-5, 1, 1): West Island <-> Sanctuary Lift Bridge.
+//     • Station 4 (-5, 1, -2): North Tide Basin (drains the sea & unlocks Sanctuary Lift).
+//   Act II (海底图腾神殿): Inside the drained Sunken Vault, guide Totem #2
+//     to align with the Vault Rotator, press the Seal to unfold the Hinged
+//     Bridge, park Totem #2 on the center weight plate to raise the stepping
+//     stones, and ascend the Vault Lift to the Altar!
 
 import {
-  dome, minaret, pillar, lantern, arch, pressurePlate, goalAltar, cypress,
-  banner, water, contactShadow, dial, sliderHandle
+  dome, pillar, lantern, pressurePlate, holdPlate, portalDoor, goalAltar, cypress,
+  banner, water, contactShadow, waterChannelTrack, lotusBeacon, waterfallRibbon, floatingObelisk
 } from '../core/props.js';
-import { Rotator, Elevator, Ferry, faceCamera } from '../mechanisms.js';
+import { Elevator, Ferry, Rotator, HingedBridge } from '../mechanisms.js';
 import { Totem } from '../entities.js';
 import { sound } from '../audio.js';
 
 export const level7 = {
   id: 7,
-  title: '第七章 · 友谊图腾',
-  subtitle: 'The Helpful Totem',
-  description: '转动码头的绞轮唤来图腾，与它一同渡过水道，再乘升降石登上圣所。',
+  title: '第七章 · 同行者',
+  subtitle: 'The Totem',
+  description: '沉默的石柱从不说话，却一路托你过海。',
   theme: {
     skyTop: '#eefcf8', skyBottom: '#a9e7d9', accent: '#0f9c8c',
     haze: '#d6f6ef', hazeAmount: 0.14
   },
   ambientFreq: 174.61,
+  ambientMode: 'lydian',
 
-  build(b) {
+  build(b, ctx) {
     b.pal('aqua', 0x8ed8cb, { top: 0xd8f8f0, lit: 0x8ed8cb, shade: 0x63ada0, core: 0x3f7c70 });
     b.pal('deep', 0x4e968b, { top: 0x82cabe, lit: 0x4e968b, shade: 0x376e66, core: 0x254f49 });
     b.pal('gold', 0xe8b44a, { top: 0xffe39c, lit: 0xe8b44a, shade: 0xbd8c2c, core: 0x936a1c });
     b.pal('sand', 0xf0d79c, { top: 0xffeec4, lit: 0xf0d79c, shade: 0xccb077, core: 0x9e8757 });
     b.pal('jade', 0x4f9d92, { top: 0x83cdc1, lit: 0x4f9d92, shade: 0x376e66, core: 0x27524c });
 
-    const aqua = b.get('aqua'), deep = b.get('deep'), gold = b.get('gold');
+    const deep = b.get('deep'), gold = b.get('gold');
     const sand = b.get('sand'), jade = b.get('jade');
+    const g = b.graph;
 
-    /* ----------------------------------------------------------- terrain */
-    const shore = b.terrain({ name: 'shore', palette: 'aqua', baseY: -6 });
+    /* ============================================================== ACT I */
+    const act1 = b.createAct(1, { visible: true, hiddenY: -12 });
+    const shore = b.terrain({ name: 'shore', palette: 'aqua', baseY: -6, act: 1 });
     const pad = (x, y, z, pal) => shore.cell(x, y, z, { walkable: false, palette: pal || 'deep' });
 
-    // ---- east quay: the home terrace, one level above the water
-    const start = shore.cell(5, 1, 3, { id: 'start' });
+    // ---- 1. East Quay (y = 1)
+    shore.cell(5, 1, 3, { id: 'start' });
     shore.cell(4, 1, 3, { id: 'quay_a' });
     shore.cell(4, 1, 2, { id: 'dock_east' });
     shore.cell(5, 1, 2, { id: 'quay_b' });
     shore.cell(4, 1, 1, { id: 'quay_c' });
     shore.cell(5, 1, 1, { id: 'quay_d' });
-    const callPlate = shore.cell(6, 1, 2, { id: 'call_plate' });
-    const quayN = shore.cell(4, 1, 0, { id: 'quay_n' });   // head of the causeway
-    pad(5, 1, 0);                     // pavilion
-    pad(6, 1, 0);                     // tree
-    pad(6, 1, 1);                     // winch pedestal
-    pad(6, 1, 3);                     // lamp
+    shore.cell(4, 1, 0, { id: 'quay_n' });
+    pad(5, 1, 0);
+    pad(6, 1, 0);
+    pad(6, 1, 1);
+    pad(6, 1, 3);
 
-    // ---- west island: three terraces with a walk straight through
-    const isleN = shore.cell(-3, 1, 0, { id: 'isle_n' });  // far head of the causeway
-    shore.cell(-3, 1, 1, { id: 'isle_c' });
-    const dockWest = shore.cell(-3, 1, 2, { id: 'dock_west' });
-    shore.cell(-4, 1, 2, { id: 'isle_a' });
-    const liftLanding = shore.cell(-5, 1, 2, { id: 'isle_b' });
-    pad(-3, 1, 3);
-    pad(-4, 1, 0); pad(-4, 1, 1); pad(-4, 1, 3);
-    pad(-5, 1, 0); pad(-5, 1, 1); pad(-5, 1, 3);
-
-    // ---- the sunken causeway: asleep under the water until the totem wakes it
-    const stones = new THREE.Group();
-    stones.position.y = -2.7;
-    stones.name = 'causeway';
-    b.group.add(stones);
-    const causewayTerrain = b.terrain({ name: 'causeway', palette: 'gold', baseY: -2, parent: stones });
-    const stonesIds = [];
-    for (let i = 0; i < 6; i++) {
-      stonesIds.push(causewayTerrain.cell(3 - i, 0, 0, { id: 'stone' + i }));
+    // ---- 2. Grounded L-Shaped Stone Channel Bed (y = -2.0 = Totem height 3.0 below y = 1.0)
+    // Ensures Totem & both weight plates (S1 at (0,-2,2) & S4 at (-5,-2,-6)) sit flush on stone.
+    for (let x = 3; x >= -5; x--) {
+      pad(x, -2.0, 2, x === 0 ? 'jade' : 'deep');
+    }
+    for (let z = 1; z >= -6; z--) {
+      pad(-5, -2.0, z, z === -6 ? 'jade' : 'deep');
     }
 
-    // ---- sanctuary: the cream terrace over the water
-    const goal = shore.cell(-7, 3, 1, { id: 'goal', palette: 'sand' });
-    shore.cell(-7, 3, 2, { id: 'sanc_a', palette: 'sand' });
-    pad(-7, 3, 0, 'deep');            // arch foot / dome
-    pad(-8, 3, 1, 'deep');            // arch foot
-    pad(-6, 3, 1, 'deep');            // arch foot
-    pad(-6, 3, 3, 'deep');            // spire
-    pad(-8, 3, 3, 'deep');            // banner
+    // ---- 3. West Island (y = 1, cleanly off the z=2 and x=-5 Totem channels)
+    shore.cell(-3, 1, 0, { id: 'isle_n' });
+    shore.cell(-3, 1, 1, { id: 'isle_c' });
+    shore.cell(-4, 1, 0, { id: 'west_seal' });
+    shore.cell(-4, 1, 1, { id: 'isle_dock' });
+    pad(-3, 1, -1);
 
-    // ---- lift shaft: the pillar of singing stone
-    pad(-6, 0, 2, 'jade');
+    // ---- 4. Sunken North Jade Causeway
+    const stones = new THREE.Group();
+    stones.position.y = -3.6;
+    stones.name = 'causeway';
+    act1.group.add(stones);
+    const causewayTerrain = b.terrain({ name: 'causeway', palette: 'gold', baseY: -4, parent: stones, act: 1 });
+    for (let i = 0; i < 6; i++) {
+      causewayTerrain.cell(3 - i, 1, 0, { id: 'stone' + i });
+    }
 
-    /* ------------------------------------------------------- the totem */
-    const totem = new Totem('totem');
+    // ---- 5. Sanctuary (y = 3) -> Act Portal (aligned with S3 at (-5,1,1) across x=-6 lift)
+    shore.cell(-7, 3, 0, { id: 'act_portal', palette: 'sand' });
+    shore.cell(-7, 3, 1, { id: 'sanc_a', palette: 'sand' });
+    pad(-7, 3, -1, 'deep');
+    pad(-8, 3, 0, 'deep');
+    pad(-8, 3, 1, 'deep');
+    pad(-6, 0, 1, 'jade'); // lift shaft base
 
+    // Totem #1 on clear 5-station L-shaped track: z=2 channel (3 -> -5), then x=-5 channel (2 -> -6)
+    const totem = new Totem('totem', { rideable: true });
     const ferry = new Ferry({
       builder: b, id: 'totem_ferry',
-      position: new THREE.Vector3(2.2, 1, 2),
-      stations: [new THREE.Vector3(2.2, 1, 2), new THREE.Vector3(-1.2, 1, 2)]
-    }).attach();
-    const deck = ferry.addTile(0, 0, 0, 'totem_top', gold, { w: 2, d: 2 });
-    // The Ferry has no drag behaviour of its own: give it no-op hooks so a
-    // stray drag on the deck cannot reach the input layer.
-    ferry.beginDrag = () => {};
-    ferry.dragBy = () => {};
-    ferry.endDrag = () => {};
+      position: new THREE.Vector3(3, 1, 2),
+      stations: [
+        new THREE.Vector3(3, 1, 2),
+        new THREE.Vector3(0, 1, 2),
+        new THREE.Vector3(-5, 1, 2),
+        new THREE.Vector3(-5, 1, 1),
+        new THREE.Vector3(-5, 1, -6)
+      ],
+      initialIndex: 0,
+      act: 1
+    }).attach(act1.group);
+    ferry.addTile(0, 0, 0, 'totem_top', gold, { thickness: 0.06, w: 0.84, d: 0.84 });
     ferry.group.add(totem.group);
-    totem.group.position.set(-0.62, 0, -0.5);
+    totem.group.position.set(0, 0, 0);
+    b.pickers.push({ object: totem.group, kind: 'both', ref: ferry.tiles[0].object, mechanism: ferry, act: 1 });
 
-    /* ------------------------------------------------------ the winch */
-    const lever = new Rotator({
-      builder: b, id: 'quay_winch', position: new THREE.Vector3(6, 1.5, 1),
-      axis: 'y', steps: 4, initialStep: 0, dial: false
-    }).attach();
-    {
-      // Brass wheel, mounted so it always faces the camera.
-      const spin = new THREE.Group();
-      lever.group.add(spin);
-      const root = new THREE.Group();
-      faceCamera(root, new THREE.Vector3(0, 0, 0));
-      spin.add(root);
-      const wheel = dial({ radius: 0.3, dialColor: 0x2f7d72, trimColor: 0xffd54f, spokes: 4 });
-      root.add(wheel);
-      lever.spin = spin;
-      b.pickers.push({ object: wheel, kind: 'handle', ref: lever, mechanism: lever });
-    }
-
-    /* ------------------------------------------------------- the lift */
+    // Sanctuary Lift at (-6, y, 1) — handle retracted while tide is high
     const lift = new Elevator({
-      builder: b, id: 'sanctuary_lift', position: new THREE.Vector3(-6, 1, 2),
-      axis: 'y', positions: [1, 3], initialIndex: 0, handle: false
-    }).attach();
-    lift.addTile(0, 0, 0, 'lift_top', gold);
-    {
-      const grip = sliderHandle({ pal: gold, color: 0xffd54f });
-      grip.position.set(0, 0.06, 0.52);
-      lift.group.add(grip);
-      lift.handle = grip;
-      b.pickers.push({ object: grip, kind: 'handle', ref: lift, mechanism: lift });
-    }
+      builder: b, id: 'sanctuary_lift', position: new THREE.Vector3(-6, 1, 1),
+      axis: 'y', positions: [1, 3], initialIndex: 0,
+      handlePalette: 'gold', handleOffset: { x: 0, y: 0, z: 0.54 }, handleColor: 0xffd54f,
+      act: 1
+    }).attach(act1.group);
+    lift.addTile(0, 0, 0, 'lift_top', gold, { thickness: 0.65 });
+    lift.locked = true;
 
-    /* ------------------------------------------------------------ graph */
-    // State the illusion rules read; declared before the rules are registered
-    // because graph.rule() evaluates them once immediately.
-    let requested = 0;
     let causewayUp = false;
+    let causewayLatched = false;
+    let tideDrained = false;
 
-    const g = b.graph;
-    g.chain(['quay_a', 'quay_c', 'quay_d', 'start']);
-    g.chain(['quay_a', 'dock_east', 'quay_b', 'quay_d']);
-    g.chain(['quay_b', 'start']);
-    g.chain(['quay_b', 'call_plate']);
-    g.chain(['quay_c', 'quay_n']);
-    g.chain(['dock_west', 'isle_a', 'isle_b', 'lift_top']);
-    g.chain(['dock_west', 'isle_c', 'isle_n']);
-    g.chain(['sanc_a', 'goal']);
+    g.chain(['quay_a', 'dock_east', 'quay_c', 'quay_n']);
+    g.chain(['start', 'quay_b', 'quay_d']);
+    g.link('quay_a', 'start');
+    g.link('dock_east', 'quay_b');
+    g.link('quay_c', 'quay_d');
 
-    // The totem deck is a landing only while it is moored on that side.
+    g.chain(['isle_n', 'isle_c', 'isle_dock']);
+    g.link('isle_n', 'west_seal');
+    g.link('west_seal', 'isle_dock');
+    g.chain(['sanc_a', 'act_portal']);
+
     g.rule(['dock_east', 'totem_top'], () => ferry.index === 0);
-    g.rule(['totem_top', 'dock_west'], () => ferry.index === 1);
-    g.rule(['lift_top', 'sanc_a'], () => lift.index === 1);
-    // The helpful totem lifts the drowned stones once Ida has come ashore.
+    g.rule(['isle_dock', 'totem_top'], () => ferry.index === 3);
+    g.rule(['totem_top', 'lift_top'], () => ferry.index === 3 && lift.index === 0);
+    g.rule(['lift_top', 'sanc_a'], () => lift.index === 1 && tideDrained);
     g.rule(['quay_n', 'stone0', 'stone1', 'stone2', 'stone3', 'stone4', 'stone5', 'isle_n'],
       () => causewayUp);
+    ferry.updateNodes();
 
-    /* ----------------------------------------------------------- decor */
-    // Quay dressing.
-    b.decor(dome({ radius: 0.52, height: 1.3, bodyPal: jade, gold: 0xffe0a0 }),
-      { x: 5, y: 1, z: 0, w: 1.1, h: 1.8, d: 1.1, name: 'quayDome' });
-    b.decor(cypress({ height: 1.5, color: 0x5aa88a }), { x: 6, y: 1, z: 0, w: 0.6, h: 1.5, d: 0.6, name: 'quayTree', soft: true });
-    b.decor(pillar({ height: 0.5, radius: 0.16, pal: jade }), { x: 6, y: 1, z: 1, w: 0.5, h: 0.5, d: 0.5, name: 'winchPost' });
-    b.decor(lantern({ color: 0x9ff0e0, post: 0.5 }), { x: 6, y: 1, z: 3, w: 0.42, h: 0.9, d: 0.42, name: 'lamp1', soft: true });
-    b.decor(lantern({ color: 0x9ff0e0, post: 0.5 }), { x: -3, y: 1, z: 3, w: 0.42, h: 0.9, d: 0.42, name: 'lamp2', soft: true });
-    b.decor(lantern({ color: 0x9ff0e0, post: 0.5 }), { x: -5, y: 1, z: 3, w: 0.42, h: 0.9, d: 0.42, name: 'lamp3', soft: true });
+    // Act I decor
+    b.decor(dome({ radius: 0.48, height: 1.25, bodyPal: jade, gold: 0xffe0a0 }),
+      { x: 5, y: 1, z: 0, w: 0.96, h: 1.75, d: 0.96, name: 'quayDome', act: 1 });
+    b.decor(cypress({ height: 1.45, color: 0x5aa88a }),
+      { x: 6, y: 1, z: 0, w: 0.58, h: 1.45, d: 0.58, name: 'quayTree', act: 1 });
+    b.decor(pillar({ height: 0.5, radius: 0.16, pal: jade }),
+      { x: 6, y: 1, z: 1, w: 0.44, h: 0.5, d: 0.44, name: 'winchPost', act: 1 });
+    b.decor(lantern({ color: 0x9ff0e0, post: 0.5 }),
+      { x: 6, y: 1, z: 3, w: 0.4, h: 0.9, d: 0.4, name: 'lamp1', act: 1 });
+    b.decor(cypress({ height: 1.35, color: 0x5aa88a }),
+      { x: -3, y: 1, z: -1, w: 0.56, h: 1.35, d: 0.56, name: 'isleTree', act: 1 });
 
-    // Gate on the island: the walk to the lift passes straight through it.
-    b.decor(pillar({ height: 0.8, radius: 0.19, pal: deep }),
-      { x: -4, y: 1, z: 1, w: 0.5, h: 0.8, d: 0.5, name: 'isleGateL' });
-    b.decor(pillar({ height: 0.8, radius: 0.19, pal: deep }),
-      { x: -4, y: 1, z: 3, w: 0.5, h: 0.8, d: 0.5, name: 'isleGateR' });
-    const isleArch = arch({ span: 2.0, spring: 0.56, thick: 0.28, depth: 0.38, pal: deep });
-    isleArch.rotation.y = Math.PI / 2;
-    b.decor(isleArch, { x: -4, y: 1.8, z: 2, w: 0.38, h: 1.7, d: 2.28, name: 'isleArch' });
-
-    // Sanctuary: gate of triumph over the altar, dome, spire, banner.
-    b.decor(pillar({ height: 0.8, radius: 0.19, pal: deep }),
-      { x: -8, y: 3, z: 1, w: 0.5, h: 0.8, d: 0.5, name: 'sancGateL' });
-    b.decor(pillar({ height: 0.8, radius: 0.19, pal: deep }),
-      { x: -6, y: 3, z: 1, w: 0.5, h: 0.8, d: 0.5, name: 'sancGateR' });
-    b.decor(arch({ span: 2.0, spring: 0.56, thick: 0.28, depth: 0.38, pal: gold }),
-      { x: -7, y: 3.8, z: 1, w: 2.28, h: 1.7, d: 0.38, name: 'sancArch' });
-    b.decor(dome({ radius: 0.5, height: 1.35, bodyPal: jade, gold: 0xffe0a0 }),
-      { x: -7, y: 3, z: 0, w: 1.05, h: 1.85, d: 1.05, name: 'sancDome' });
-    b.decor(minaret({ height: 1.3, radius: 0.21, pal: jade, gold: 0xffd98a }),
-      { x: -6, y: 3, z: 3, w: 0.58, h: 1.85, d: 0.58, name: 'sancSpire' });
+    b.decor(pillar({ height: 1.2, radius: 0.19, pal: deep }),
+      { x: -8, y: 3, z: 0, w: 0.48, h: 1.2, d: 0.48, name: 'sancGateL', act: 1 });
+    b.decor(dome({ radius: 0.46, height: 1.3, bodyPal: jade, gold: 0xffe0a0 }),
+      { x: -7, y: 3, z: -1, w: 0.92, h: 1.8, d: 0.92, name: 'sancDome', act: 1 });
     b.decor(banner({ height: 1.4, color: 0xffd06a, pal: jade }),
-      { x: -8, y: 3, z: 3, w: 0.5, h: 1.4, d: 0.5, name: 'sancBanner', soft: true });
-    b.decor(goalAltar({ gem: 0x7ff0dc, pal: sand, halo: 0xffffff }),
-      { x: -7, y: 3, z: 1, w: 1, h: 1.7, d: 1, name: 'goalAltar', soft: true });
+      { x: -8, y: 3, z: 1, w: 0.4, h: 1.4, d: 0.4, name: 'sancBanner', act: 1 });
+    b.decor(portalDoor({ color: 0x7ff0dc, pal: jade, back: 'x-' }),
+      { x: -7, y: 3, z: 0, w: 0.8, h: 0.95, d: 0.8, name: 'actDoor', soft: true, act: 1 });
 
-    // The call plate on the quay.
-    const plateProp = pressurePlate({ color: 0x0f9c8c, pal: gold });
-    b.decor(plateProp, { x: 6, y: 1, z: 2, w: 0.95, h: 0.4, d: 0.95, name: 'plateProp', soft: true });
+    const channelHoldProp = holdPlate({ color: 0xffd54f, pal: gold });
+    b.decor(channelHoldProp, { x: 0, y: -2.0, z: 2, w: 0.88, h: 0.2, d: 0.88, name: 'channelHoldProp', soft: true, noFrame: true, act: 1 });
 
-    // Soft decals under the two landings.
-    for (const [x, z] of [[4, 2], [-3, 2]]) {
-      const sh = contactShadow(0.5, 0.14);
-      sh.position.set(x, 1.012, z);
-      sh.userData.noFrame = true;
-      b.group.add(sh);
+    const tideHoldProp = holdPlate({ color: 0x52e0d4, pal: jade });
+    b.decor(tideHoldProp, { x: -5, y: -2.0, z: -6, w: 0.88, h: 0.2, d: 0.88, name: 'tideHoldProp', soft: true, noFrame: true, act: 1 });
+
+    const westSealProp = pressurePlate({ color: 0x0f9c8c, pal: gold });
+    b.decor(westSealProp, { x: -4, y: 1, z: 0, w: 0.88, h: 0.2, d: 0.88, name: 'westSealProp', soft: true, act: 1 });
+
+    const sh = contactShadow(0.45, 0.14);
+    sh.position.set(4, 1.012, 2);
+    sh.userData.noFrame = true;
+    act1.group.add(sh);
+
+    const water1 = water({ size: 44, deep: 0x0d4a4f, shallow: 0x3fa79f, opacity: 0.96 });
+    water1.position.y = -2.45;
+    water1.userData.noFrame = true;
+    act1.group.add(water1);
+
+    // Stone-bed brass channel guide showing Totem #1's L-shaped waterway cleanly
+    b.decor(waterChannelTrack({
+      points: [
+        new THREE.Vector3(3, 0, 2),
+        new THREE.Vector3(0, 0, 2),
+        new THREE.Vector3(-5, 0, 2),
+        new THREE.Vector3(-5, 0, 1),
+        new THREE.Vector3(-5, 0, -6)
+      ],
+      color: 0xffd54f,
+      railColor: 0x2c6e68
+    }), { x: 0, y: -1.99, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'totem1Track', soft: true, noFrame: true, act: 1 });
+
+    [[1, 5, 0xffd54f], [-7, 4, 0x7ff0dc], [8, 2, 0x7ff0dc]].forEach(([lx, lz, col], i) => {
+      b.decor(lotusBeacon({ color: col, petalColor: 0xe6fff9, scale: 0.92 }),
+        { x: lx, y: -2.43, z: lz, w: 0.7, h: 0.35, d: 0.7, name: `l7Lotus_${i}`, soft: true, noFrame: true, act: 1 });
+    });
+
+    b.decor(waterfallRibbon({ height: 5.4, width: 0.54, color: 0x52e0d4, foam: 0xf4fffd }),
+      { x: -7.55, y: 3.0, z: 2.0, w: 0.6, h: 5.4, d: 0.2, name: 'sancFall', soft: true, noFrame: true, act: 1 });
+
+    /* ============================================================== ACT II */
+    const act2 = b.createAct(2, { visible: false, hiddenY: -12 });
+    const vault = b.terrain({ name: 'vault', palette: 'jade', baseY: -7, act: 2 });
+
+    const a2Entry = vault.cell(4, 0, 2, { id: 'a2_entry' });
+    vault.cell(5, 0, 2, { walkable: false, palette: 'deep' });
+    // Continuous stone channel bed at y = -3.0 (exact match for Totem #2 base)
+    for (let x = 3; x >= -2; x--) {
+      vault.cell(x, -3.0, 2, { walkable: false, palette: x === 1 ? 'jade' : 'deep' });
     }
+    vault.cell(-2, -1, 0, { walkable: false, palette: 'deep' });   // v_arm pier
+    const a2Seal = vault.cell(-2, 0, -2, { id: 'a2_seal', palette: 'sand' });
+    vault.cell(-2, 0, -3, { walkable: false, palette: 'deep' });
 
-    /* ----------------------------------------------------------- water */
-    const waterMesh = water({ size: 44, deep: 0x0d4a4f, shallow: 0x3fa79f, opacity: 0.96 });
-    waterMesh.position.y = -2.45;
-    waterMesh.userData.noFrame = true;
-    b.group.add(waterMesh);
+    // Sunken stepping stones raised when Totem #2 rests on plate (1, 0, 2)
+    const vsGroup = new THREE.Group();
+    vsGroup.position.y = -4.2;
+    act2.group.add(vsGroup);
+    const vsTerrain = b.terrain({ name: 'vsTerrain', palette: 'gold', baseY: -5, parent: vsGroup, act: 2 });
+    const vs1 = vsTerrain.cell(0, 0, 0, { id: 'vs_1' });
+    const vs2 = vsTerrain.cell(0, 0, -1, { id: 'vs_2' });
 
-    /* ------------------------------------------------------- behaviour */
-    const totemHop = () => {
-      totem.moveTo(-0.62, 0.16, -0.5, 260, () => totem.moveTo(-0.62, 0, -0.5, 280));
+    // Hinged Vault Drawbridge at (0, 0, -2)
+    const vaultBridge = new HingedBridge({
+      builder: b, id: 'vault_bridge', position: new THREE.Vector3(0, 0, -2),
+      axis: 'x', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false,
+      act: 2
+    }).attach(act2.group);
+    vaultBridge.addTile(0, 0, 0, 'vb_tile', gold, { thickness: 0.55 });
+
+    // Vault Lift (0, y, -3) & Final Altar
+    vault.cell(0, -1, -3, { walkable: false, palette: 'deep' });
+    const a2Top = vault.cell(0, 2, -4, { id: 'a2_top', palette: 'sand' });
+    const goalCell = vault.cell(0, 2, -5, { id: 'goal', palette: 'sand' });
+    vault.cell(-1, 2, -5, { walkable: false, palette: 'deep' });
+    vault.cell(0, 2, -6, { walkable: false, palette: 'deep' });
+
+    // Totem #2: stations spaced cleanly away from v_arm dial and swing envelope
+    const totem2 = new Totem('totem2', { rideable: true });
+    const ferry2 = new Ferry({
+      builder: b, id: 'totem2_ferry',
+      position: new THREE.Vector3(3, 0, 2),
+      stations: [
+        new THREE.Vector3(3, 0, 2),
+        new THREE.Vector3(1, 0, 2),
+        new THREE.Vector3(-2, 0, 2)
+      ],
+      initialIndex: 0,
+      act: 2
+    }).attach(act2.group);
+    ferry2.addTile(0, 0, 0, 'totem2_top', gold, { thickness: 0.06, w: 0.84, d: 0.84 });
+    ferry2.group.add(totem2.group);
+    totem2.group.position.set(0, 0, 0);
+    b.pickers.push({ object: totem2.group, kind: 'both', ref: ferry2.tiles[0].object, mechanism: ferry2, act: 2 });
+
+    // Vault Rotator at (-2, 0, 0); dial seated lower on pier (-1.02) for zero overlap with Totem #2
+    const vArm = new Rotator({
+      builder: b, id: 'v_arm', position: new THREE.Vector3(-2, 0, 0),
+      axis: 'y', steps: 4, initialStep: 0,
+      dial: true, dialPos: new THREE.Vector3(0.55, -1.02, 0.55),
+      dialColor: 0x254f49, trimColor: 0xffd54f,
+      act: 2
+    }).attach(act2.group);
+    vArm.addTile(-1, 0, 0, 'va_w', jade, { w: 0.80, d: 0.80 });
+    vArm.addTile(0, 0, 0, 'va_c', jade, { w: 0.82, d: 0.82 });
+    vArm.addTile(1, 0, 0, 'va_e', jade, { w: 0.80, d: 0.80 });
+    vArm.updateNodes();
+
+    // Vault Lift at (0, y, -3)
+    const vLift = new Elevator({
+      builder: b, id: 'v_lift', position: new THREE.Vector3(0, 0, -3),
+      axis: 'y', positions: [0, 2], initialIndex: 0,
+      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f,
+      act: 2
+    }).attach(act2.group);
+    vLift.addTile(0, 0, 0, 'vlift_top', gold, { thickness: 0.65 });
+    vLift.locked = true;
+
+    let a2SealPressed = false;
+    let vsUp = false;
+
+    g.chain(['va_w', 'va_c', 'va_e']);
+    g.rule([a2Entry, 'totem2_top'], () => ferry2.index === 0);
+    g.rule(['totem2_top', 'va_w'], () => ferry2.index === 2 && vArm.stepIndex === 1);
+    g.rule(['va_e', a2Seal], () => vArm.stepIndex === 1);
+    g.rule(['totem2_top', 'va_e'], () => ferry2.index === 2 && vArm.stepIndex === 3);
+    g.rule(['va_w', a2Seal], () => vArm.stepIndex === 3);
+    g.rule(['va_e', vs1, vs2], () => vsUp && vArm.stepIndex === 0);
+    g.rule(['va_w', vs1, vs2], () => vsUp && vArm.stepIndex === 2);
+    g.rule([vs2, 'vb_tile', 'vlift_top'], () => a2SealPressed && vaultBridge.isOpen && vLift.index === 0);
+    g.rule(['vlift_top', a2Top, goalCell], () => a2SealPressed && vLift.index === 1);
+
+    // Act II decor
+    b.decor(portalDoor({ color: 0x7ff0dc, pal: jade, back: 'z-' }),
+      { x: 4, y: 0, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a2EntryDoor', soft: true, act: 2 });
+
+    const a2SealProp = pressurePlate({ color: 0xffd54f, pal: gold });
+    b.decor(a2SealProp, { x: -2, y: 0, z: -2, w: 0.88, h: 0.2, d: 0.88, name: 'a2SealProp', soft: true, act: 2 });
+
+    const a2HoldProp = holdPlate({ color: 0xffd54f, pal: gold });
+    b.decor(a2HoldProp, { x: 1, y: -3.0, z: 2, w: 0.88, h: 0.2, d: 0.88, name: 'a2HoldProp', soft: true, noFrame: true, act: 2 });
+
+    b.decor(goalAltar({ gem: 0x7ff0dc, pal: sand, halo: 0xffffff }),
+      { x: 0, y: 2, z: -5, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 2 });
+    b.decor(dome({ radius: 0.46, height: 1.25, bodyPal: jade, gold: 0xffe0a0 }),
+      { x: 0, y: 2, z: -6, w: 0.92, h: 1.75, d: 0.92, name: 'a2GoalDome', act: 2 });
+    b.decor(pillar({ height: 1.2, radius: 0.19, pal: deep }),
+      { x: -1, y: 2, z: -5, w: 0.48, h: 1.2, d: 0.48, name: 'a2Pillar', act: 2 });
+    b.decor(dome({ radius: 0.44, height: 1.1, bodyPal: deep, gold: 0xffe0a0 }),
+      { x: 5, y: 0, z: 2, w: 0.9, h: 1.6, d: 0.9, name: 'a2StartDome', act: 2 });
+    b.decor(lantern({ color: 0x9ff0e0, post: 0.5 }),
+      { x: -2, y: 0, z: -3, w: 0.4, h: 0.9, d: 0.4, name: 'a2Lamp1', act: 2 });
+    b.decor(floatingObelisk({ height: 1.5, pal: jade, gemColor: 0x7ff0dc }),
+      { x: 2.6, y: 2.2, z: -5.5, w: 0.8, h: 1.8, d: 0.8, name: 'vaultObelisk', soft: true, noFrame: true, act: 2 });
+
+    const water2 = water({ size: 44, deep: 0x0b3a40, shallow: 0x2e827d, opacity: 0.96 });
+    water2.position.y = -3.35;
+    water2.userData.noFrame = true;
+    act2.group.add(water2);
+
+    b.decor(waterChannelTrack({
+      points: [
+        new THREE.Vector3(3, 0, 2),
+        new THREE.Vector3(1, 0, 2),
+        new THREE.Vector3(-2, 0, 2)
+      ],
+      color: 0xffd54f,
+      railColor: 0x254f49
+    }), { x: 0, y: -2.99, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'totem2Track', soft: true, noFrame: true, act: 2 });
+
+    /* ============================================================ RUNTIME */
+    let transitioned = false;
+
+    const updateCauseway = () => {
+      const atMidPlate = !ferry.dragging && ferry.index === 1;
+      const shouldBeUp = causewayLatched || atMidPlate;
+      channelHoldProp.userData.setPressed(atMidPlate);
+      if (shouldBeUp !== causewayUp) {
+        causewayUp = shouldBeUp;
+        sound.playSwitch();
+        if (atMidPlate) {
+          totem.settleBounce();
+          if (ctx && ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(0, -1.92, 2), 0xffd54f);
+        }
+        causewayTerrain.syncNodes(new THREE.Vector3(0, shouldBeUp ? 0 : -3.6, 0));
+        new TWEEN.Tween(stones.position)
+          .to({ y: shouldBeUp ? 0 : -3.6 }, 780)
+          .easing(shouldBeUp ? TWEEN.Easing.Cubic.Out : TWEEN.Easing.Quadratic.In)
+          .onComplete(() => {
+            if (shouldBeUp) sound.playRotateSnap();
+            causewayTerrain.syncNodes();
+          })
+          .start();
+      }
+
+      if (!ferry.dragging && ferry.index === 4 && !tideDrained) {
+        tideDrained = true;
+        lift.locked = false;
+        tideHoldProp.userData.setPressed(true);
+        totem.settleBounce();
+        sound.playTide();
+        new TWEEN.Tween(water1.position)
+          .to({ y: -3.85 }, 1100)
+          .easing(TWEEN.Easing.Quadratic.InOut)
+          .start();
+        if (ctx) {
+          if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(-5, -1.92, -6), 0x52e0d4);
+          ctx.shiftAtmosphere({ skyTop: '#d9f7f0', skyBottom: '#86d6c7', haze: '#b8ebe0', hazeAmount: 0.16 });
+        }
+        g.refresh();
+      }
     };
 
-    const drive = () => {
-      if (lever.isBusy) return;
-      const want = lever.stepIndex < 2 ? 0 : 1;
-      if (want === requested) return;
-      requested = want;
-      ferry.goTo(want, 900, totemHop);
-    };
-    lever.onChange = drive;
+    ferry.onChange = () => updateCauseway();
 
-    const callTotem = () => {
-      if (ferry.index === 0 && !ferry.moving) return;
-      requested = 0;
+    const latchWestSeal = () => {
+      if (causewayLatched) return;
+      causewayLatched = true;
       sound.playSwitch();
-      new TWEEN.Tween(plateProp.userData.pad.position).to({ y: -0.06 }, 160)
-        .delay(180)
-        .onComplete(() => new TWEEN.Tween(plateProp.userData.pad.position).to({ y: 0.1 }, 220).start())
-        .start();
-      ferry.goTo(0, 900, totemHop);
+      if (ctx && ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(-4, 1.05, 0), 0x0f9c8c);
+      new TWEEN.Tween(westSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
+      updateCauseway();
     };
 
-    // Stepping ashore on the far bank is what wakes the drowned causeway:
-    // the totem's parting gift, and the way home.
-    const raiseCauseway = () => {
-      if (causewayUp) return;
-      causewayUp = true;
+    const emergeTotem2 = () => {
+      ferry2.group.visible = true;
+      sound.playTide();
       sound.playTotemMove();
-      new TWEEN.Tween(stones.position)
-        .to({ y: 0 }, 1300)
-        .easing(TWEEN.Easing.Back.Out)
+      if (ctx && ctx.spawnPulse) {
+        ctx.spawnPulse(new THREE.Vector3(3, -2.9, 2), 0x7ff0dc, { radius: 0.72 });
+      }
+      new TWEEN.Tween(ferry2.group.position)
+        .to({ y: 0 }, 780)
+        .easing(TWEEN.Easing.Cubic.Out)
         .onComplete(() => {
+          ferry2.group.position.set(3, 0, 2);
+          ferry2.updateNodes();
+          ferry2.locked = false;
+          totem2.settleBounce();
           sound.playRotateSnap();
-          b.graph.refresh();
+          g.refresh();
         })
         .start();
-      b.graph.refresh();
     };
 
-    const lastFerry = ferry.group.position.clone();
-    const lastLift = lift.group.position.clone();
+    const enterVault = () => {
+      if (transitioned) return;
+      transitioned = true;
+      ferry2.group.position.set(3, -3.4, 2);
+      ferry2.group.visible = false;
+      ferry2.locked = true;
+      if (ctx) {
+        ctx.transitionAct({
+          fromAct: 1,
+          toAct: 2,
+          entryNodeId: 'a2_entry',
+          skyTop: '#1b5c63',
+          skyBottom: '#72c4b8',
+          haze: '#489896',
+          hazeAmount: 0.2,
+          ambientFreq: 196.0,
+          ambientMode: 'major',
+          frameOpts: { floorY: -0.6 },
+          onComplete: () => emergeTotem2()
+        });
+      }
+    };
+
+    const updateVaultStones = () => {
+      const atCenter = !ferry2.dragging && ferry2.index === 1;
+      a2HoldProp.userData.setPressed(atCenter);
+      if (atCenter === vsUp) return;
+      vsUp = atCenter;
+      sound.playSwitch();
+      if (atCenter) {
+        totem2.settleBounce();
+        if (ctx && ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(1, -2.92, 2), 0xffd54f);
+      }
+      vsTerrain.syncNodes(new THREE.Vector3(0, vsUp ? 0 : -3.4, 0));
+      new TWEEN.Tween(vsGroup.position)
+        .to({ y: vsUp ? 0 : -3.4 }, 760)
+        .easing(vsUp ? TWEEN.Easing.Cubic.Out : TWEEN.Easing.Quadratic.In)
+        .onComplete(() => {
+          if (vsUp) sound.playRotateSnap();
+          vsTerrain.syncNodes();
+        })
+        .start();
+    };
+
+    ferry2.onChange = () => updateVaultStones();
+
+    const activateA2Seal = () => {
+      if (a2SealPressed) return;
+      a2SealPressed = true;
+      vLift.locked = false;
+      sound.playSwitch();
+      new TWEEN.Tween(a2SealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
+      vaultBridge.setOpen(true, 760);
+      if (ctx && ctx.spawnPulse) {
+        ctx.spawnPulse(new THREE.Vector3(-2, 0.06, -2), 0xffd54f);
+        ctx.spawnPulse(new THREE.Vector3(0, 0.06, -2), 0xffd54f);
+      }
+    };
 
     return {
+      initialAct: 1,
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: 0.45 },
 
       onEnterNode(id) {
-        if (id === 'call_plate') callTotem();
-        else if (id === 'dock_west') raiseCauseway();
-      },
-
-      update(time, dt) {
-        const game = window.gameInstance;
-        const ida = game && game.ida;
-        if (!ida) return;
-        const fp = ferry.group.position, lp = lift.group.position;
-        if (ida.isMoving) {
-          lastFerry.copy(fp);
-          lastLift.copy(lp);
-          return;
-        }
-        // Ride along whenever Ida is standing on a moving platform.
-        if (ida.currentTileId === 'totem_top') {
-          ida.group.position.x += fp.x - lastFerry.x;
-          ida.group.position.y += fp.y - lastFerry.y;
-          ida.group.position.z += fp.z - lastFerry.z;
-        }
-        if (ida.currentTileId === 'lift_top') {
-          ida.group.position.x += lp.x - lastLift.x;
-          ida.group.position.y += lp.y - lastLift.y;
-          ida.group.position.z += lp.z - lastLift.z;
-        }
-        lastFerry.copy(fp);
-        lastLift.copy(lp);
+        if (id === 'west_seal') latchWestSeal();
+        else if (id === 'act_portal') enterVault();
+        else if (id === 'a2_seal') activateA2Seal();
       },
 
       destroy() {
         totem.destroy();
+        totem2.destroy();
       }
     };
   }
