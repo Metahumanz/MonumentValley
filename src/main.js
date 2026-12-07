@@ -191,7 +191,7 @@ function initUI() {
 
   if (btnStartJourney) {
     btnStartJourney.addEventListener('click', () => {
-      game.startJourney({ reset: true, levelId: 1 });
+      game.startJourney({ reset: false, levelId: 1 });
     });
   }
   if (btnContinueJourney) {

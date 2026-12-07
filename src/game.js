@@ -586,6 +586,7 @@ export class Game {
         subtitle: lvl.subtitle,
         accent: (lvl.theme && lvl.theme.accent) || '#ffa726',
         timeMs,
+        bestTimeMs: rec && rec.bestTimeMs !== undefined ? rec.bestTimeMs : timeMs,
         steps: rec ? (rec.steps || 0) : 0,
         interactions: rec ? (rec.interactions || 0) : 0,
         cleared
@@ -1401,7 +1402,7 @@ export class Game {
       } else if ((e.key === ' ' || e.key === 'Enter') &&
           (!levelModal || !levelModal.classList.contains('active')) &&
           (!finaleModal || !finaleModal.classList.contains('active'))) {
-        this.startJourney({ reset: true, levelId: 1 });
+        this.startJourney({ reset: false, levelId: 1 });
       }
       return;
     }

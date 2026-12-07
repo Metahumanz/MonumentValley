@@ -1,13 +1,24 @@
 // Heartbeat client: keeps the local game server alive and notifies on exit
 export function initHeartbeat(intervalMs = 2000) {
+  const host = (typeof window !== 'undefined' && window.location && window.location.hostname) || '';
+  if (host !== 'localhost' && host !== '127.0.0.1' && host !== '::1' && host !== '[::1]') {
+    return;
+  }
+
   let isExiting = false;
+  let timer = null;
 
   function sendBeat() {
     if (isExiting) return;
-    fetch('/heartbeat', { 
-      method: 'POST', 
+    fetch('/heartbeat', {
+      method: 'POST',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' }
+    }).then(res => {
+      if (!res.ok) {
+        isExiting = true;
+        if (timer) clearInterval(timer);
+      }
     }).catch(() => {
       // Gracefully ignore if running on generic static server
     });
@@ -17,7 +28,7 @@ export function initHeartbeat(intervalMs = 2000) {
   sendBeat();
 
   // Send periodic heartbeat every 2 seconds
-  const timer = setInterval(sendBeat, intervalMs);
+  timer = setInterval(sendBeat, intervalMs);
 
   // Immediately send a heartbeat when returning to the tab
   document.addEventListener('visibilitychange', () => {

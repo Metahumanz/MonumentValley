@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "start": "python3 -B server.py",
-    "serve": "python3 -B server.py --no-browser"
+    "serve": "python3 -B server.py --no-browser",
+    "build": "rm -rf dist && mkdir -p dist && cp index.html style.css dist/ && cp -R libs src dist/"
   },
   "license": "MIT"
 }
