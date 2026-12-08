@@ -94,18 +94,22 @@ class SoundEngine {
   }
 
   init() {
-    if (!this.ctx) {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-        this.setupAudioGraph();
+    try {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) {
+          this.ctx = new AudioCtx();
+          this.setupAudioGraph();
+        }
       }
-    }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-    if (this.ctx && !this.ambientStarted && this.pendingAmbient) {
-      this._launchAmbient(this.pendingAmbient.freq, this.pendingAmbient.mode);
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      if (this.ctx && !this.ambientStarted && this.pendingAmbient) {
+        this._launchAmbient(this.pendingAmbient.freq, this.pendingAmbient.mode);
+      }
+    } catch (_) {
+      this.ctx = null;
     }
   }
 

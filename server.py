@@ -52,6 +52,11 @@ class HeartbeatHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         SERVER_STATE['has_connected'] = True
         SERVER_STATE['last_heartbeat'] = time.time()
         SERVER_STATE['shutdown_pending'] = False
+        if self.path == '/favicon.ico':
+            self.send_response(204)
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+            return
         if self.path.startswith('/heartbeat') or self.path.startswith('/api/heartbeat'):
             self._handle_heartbeat()
             return
@@ -73,25 +78,28 @@ class HeartbeatHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         SERVER_STATE['has_connected'] = True
         SERVER_STATE['last_heartbeat'] = time.time()
         SERVER_STATE['shutdown_pending'] = False  # 如果页面只是刷新，重置关闭倒计时
-        
+        body = b'{"status":"ok","heartbeat":true}'
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
         self.end_headers()
-        self.wfile.write(b'{"status":"ok","heartbeat":true}')
+        self.wfile.write(body)
 
     def _handle_shutdown(self):
         SERVER_STATE['shutdown_pending'] = True
         SERVER_STATE['shutdown_time'] = time.time()
-        
+        body = b'{"status":"pending_shutdown"}'
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
         self.end_headers()
-        self.wfile.write(b'{"status":"pending_shutdown"}')
+        self.wfile.write(body)
 
 
 class ReusableTCPServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
+    request_queue_size = 128
 
 
 def monitor_heartbeat(server):

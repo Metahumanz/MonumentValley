@@ -48,6 +48,7 @@ export class Game {
     this._actBannerTimer = null;
     this._bgSwapTimer = null;
     this._hasSkyApplied = false;
+    this._announceTimers = [];
 
     this.isOnTitleScreen = !!startOnTitle;
     this.curtainActive = false;
@@ -158,6 +159,10 @@ export class Game {
     if (this._actBannerTimer) {
       clearTimeout(this._actBannerTimer);
       this._actBannerTimer = null;
+    }
+    if (this._announceTimers && this._announceTimers.length) {
+      this._announceTimers.forEach(t => clearTimeout(t));
+      this._announceTimers = [];
     }
     titleEl.textContent = title || '';
     subEl.textContent = subtitle || '';
@@ -388,6 +393,7 @@ export class Game {
           entryPos.z + next.group.position.z
         );
         this.ida.currentTileId = entryNodeId;
+        this.syncMechanismHandles(false);
       }
 
       this.shiftAtmosphere({ skyTop, skyBottom, haze, hazeAmount, ambientFreq, ambientMode });
@@ -463,6 +469,8 @@ export class Game {
                   entryDoor.object.userData.setActive(false, true);
                 }
                 this.inputLocked = false;
+                this.syncMechanismHandles(false);
+                this.announceIda({ rings: 2, pillar: false });
                 sound.playRotateSnap();
                 if (onComplete) onComplete();
               })
@@ -688,6 +696,13 @@ export class Game {
       if (!this.isOnTitleScreen) {
         this.inputLocked = false;
         this._startLevelTimer();
+        const gen = this._levelGen;
+        const t = setTimeout(() => {
+          if (gen === this._levelGen && !this.isOnTitleScreen && !this.curtainActive) {
+            this.announceIda();
+          }
+        }, 120);
+        this._announceTimers.push(t);
       }
       this._syncOverlayState();
       if (cb) cb();
@@ -696,6 +711,7 @@ export class Game {
 
   loadLevel(levelId, { showCurtain = undefined, isTitleShowcase = false, autoCloseMs = 0 } = {}) {
     this.teardownLevel();
+    this.setCanvasCursor('default');
     const gen = ++this._levelGen;
     if (!isTitleShowcase) this.isOnTitleScreen = false;
 
@@ -775,7 +791,8 @@ export class Game {
       this.ida.group.scale.setScalar(0.84);
       this.ida.setPosition(startPos.x, startPos.y, startPos.z);
       this.ida.currentTileId = this.levelRuntime.startNodeId;
-      this.ida.group.rotation.set(0, 0, 0);
+      this.orientIdaToStart(this.levelRuntime.startNodeId);
+      this.syncMechanismHandles(false);
       this._wasRiding = false;
       this._riderOwner = null;
       this._riderLastAngle = null;
@@ -808,6 +825,12 @@ export class Game {
       this.inputLocked = false;
       this._startLevelTimer();
       this._syncOverlayState();
+      const t = setTimeout(() => {
+        if (gen === this._levelGen && !this.isOnTitleScreen && !this.curtainActive) {
+          this.announceIda();
+        }
+      }, 140);
+      this._announceTimers.push(t);
     }
 
     window.dispatchEvent(new CustomEvent('levelChanged', { detail: { levelId, total: levels.length } }));
@@ -820,6 +843,10 @@ export class Game {
     if (this._actBannerTimer) {
       clearTimeout(this._actBannerTimer);
       this._actBannerTimer = null;
+    }
+    if (this._announceTimers && this._announceTimers.length) {
+      this._announceTimers.forEach(t => clearTimeout(t));
+      this._announceTimers = [];
     }
     if (this.victoryTimer) {
       clearTimeout(this.victoryTimer);
@@ -913,8 +940,9 @@ export class Game {
       return { target: new THREE.Vector3(0, 0, 0), zoom: FRUSTUM };
     }
 
-    const pad = opts.padding || 1.4;
+    const basePad = opts.padding || 1.4;
     const aspect = window.innerWidth / window.innerHeight;
+    const pad = aspect < 0.85 ? Math.min(basePad, 1.14) : basePad;
     const w = Math.max((maxR - minR) * pad, 6);
     const h = Math.max((maxU - minU) * pad, 4.6);
     const zoom = Math.min((FRUSTUM * aspect) / w, FRUSTUM / h);
@@ -984,7 +1012,7 @@ export class Game {
   bindEvents() {
     const el = this.renderer.domElement;
 
-    window.addEventListener('resize', () => {
+    const handleResize = () => {
       const aspect = window.innerWidth / window.innerHeight;
       this.camera.left = (-FRUSTUM * aspect) / 2;
       this.camera.right = (FRUSTUM * aspect) / 2;
@@ -992,13 +1020,26 @@ export class Game {
       this.camera.bottom = -FRUSTUM / 2;
       this.camera.updateProjectionMatrix();
       this.renderer.setSize(window.innerWidth, window.innerHeight);
-    });
+      if (this.builder && this.levelRuntime) {
+        const frameOpts = this.levelRuntime.frame || {};
+        this.frameLevel(frameOpts);
+        this.flyCameraTo(this.cameraTarget, this.cameraZoom, 0);
+        this._titleBaseTarget.copy(this.cameraTarget);
+      }
+    };
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
 
     el.addEventListener('pointerdown', e => this.onPointerDown(e));
     el.addEventListener('pointermove', e => this.onPointerMove(e));
     el.addEventListener('pointerup', e => this.onPointerUp(e));
-    el.addEventListener('pointercancel', e => this.onPointerUp(e));
-    el.addEventListener('pointerleave', () => { this.highlight.visible = false; });
+    el.addEventListener('pointercancel', e => this.onPointerCancel(e));
+    el.addEventListener('pointerleave', () => {
+      this.highlight.visible = false;
+      this.setCanvasCursor('default');
+    });
+    el.addEventListener('touchmove', e => { e.preventDefault(); }, { passive: false });
+    el.addEventListener('gesturestart', e => { e.preventDefault(); });
 
     window.addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
     window.addEventListener('keydown', e => this.onKeyDown(e));
@@ -1009,6 +1050,13 @@ export class Game {
     this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointer, this.camera);
+  }
+
+  setCanvasCursor(mode) {
+    const el = this.renderer && this.renderer.domElement;
+    if (!el) return;
+    el.dataset.cursor = mode || 'default';
+    if (el.style.cursor) el.style.cursor = '';
   }
 
   worldToScreen(vec3) {
@@ -1024,6 +1072,9 @@ export class Game {
     if (!p || !p.object) return false;
     if (this.activeAct && p.act && p.act !== this.activeAct) return false;
     if (p.object.userData && p.object.userData.pickDisabled) return false;
+    if (p.kind === 'handle' && (p.object.visible === false || (p.mechanism && p.mechanism._handleHidden))) {
+      return false;
+    }
     // Traverse ancestors only: invisible tile hitboxes (hit.visible === false) remain pickable
     // unless their parent Terrain / Act group is hidden or pickDisabled.
     let cur = p.object.parent;
@@ -1034,7 +1085,25 @@ export class Game {
     return true;
   }
 
-  pickAtPointer(clientX = null, clientY = null) {
+  _findNearbyHandle(clientX, clientY, maxDist) {
+    if (!this.builder || clientX === null || clientY === null) return null;
+    const wp = new THREE.Vector3();
+    let best = null, bestDist = maxDist;
+    for (const p of this.builder.pickers) {
+      if (!this._isPickerActive(p) || p.kind !== 'handle') continue;
+      if (!p.mechanism || p.mechanism.locked || p.mechanism._handleHidden) continue;
+      p.object.getWorldPosition(wp);
+      const sc = this.worldToScreen(wp);
+      const d = Math.hypot(clientX - sc.x, clientY - sc.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { picker: p, distance: 0, point: wp.clone() };
+      }
+    }
+    return best;
+  }
+
+  pickAtPointer(clientX = null, clientY = null, isTouch = false) {
     if (!this.builder) return null;
     if (!this._pickerMap) {
       this._pickerMap = new Map();
@@ -1090,15 +1159,23 @@ export class Game {
             if (path && path.length >= 2) return c;
           }
         }
+        // On touch devices, if the ray hit a non-reachable static tile, check for an adjacent active handle
+        if (isTouch) {
+          const nearHandle = this._findNearbyHandle(clientX, clientY, 34);
+          if (nearHandle) return nearHandle;
+        }
         return candidates[0];
       }
     }
 
-    // 3. Screen-space proximity assist (within 26px) so tapping near tile edges or stair treads works effortlessly
+    // 3. Screen-space proximity assist (expanded for touch) so tapping near handles, tiles, or stairs works reliably
     if (clientX !== null && clientY !== null) {
+      const nearHandle = this._findNearbyHandle(clientX, clientY, isTouch ? 46 : 26);
+      if (nearHandle) return nearHandle;
+
       const fromId = this.ida ? this.ida.currentTileId : null;
-      let bestReachable = null, bestReachDist = 26;
-      let bestAny = null, bestAnyDist = 22;
+      let bestReachable = null, bestReachDist = isTouch ? 42 : 26;
+      let bestAny = null, bestAnyDist = isTouch ? 36 : 22;
       for (const p of this.builder.pickers) {
         if (!this._isPickerActive(p)) continue;
         if (p.kind !== 'tile' && p.kind !== 'both' && p.kind !== 'portal') continue;
@@ -1142,11 +1219,16 @@ export class Game {
   onPointerDown(e) {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     if (this.inputLocked) return;
+    if (this.drag && this.drag.pointerId !== e.pointerId) return;
     sound.init();
     this.updatePointer(e);
-    const hit = this.pickAtPointer(e.clientX, e.clientY);
+    const isTouch = e.pointerType === 'touch';
+    const hit = this.pickAtPointer(e.clientX, e.clientY, isTouch);
 
     this.drag = {
+      pointerId: e.pointerId,
+      pointerType: e.pointerType || 'mouse',
+      isTouch,
       startX: e.clientX,
       startY: e.clientY,
       lastX: e.clientX,
@@ -1174,7 +1256,7 @@ export class Game {
           const sc = this.worldToScreen(wp);
           this.drag.centerScreen = sc;
           const distFromCenter = Math.hypot(e.clientX - sc.x, e.clientY - sc.y);
-          if (distFromCenter > 18) {
+          if (distFromCenter > (isTouch ? 14 : 18)) {
             this.drag.prevPointerAngle = Math.atan2(e.clientY - sc.y, e.clientX - sc.x);
           }
           e.preventDefault();
@@ -1192,12 +1274,15 @@ export class Game {
   }
 
   onPointerMove(e) {
+    if (this.drag && e.pointerId !== undefined && e.pointerId !== this.drag.pointerId) return;
     this.updatePointer(e);
+
+    const dragThreshold = (this.drag && this.drag.isTouch) ? 13 : 5;
 
     if (this.drag && this.drag.blockedMechanism) {
       const dx = e.clientX - this.drag.startX;
       const dy = e.clientY - this.drag.startY;
-      if (Math.hypot(dx, dy) > 5) {
+      if (Math.hypot(dx, dy) > dragThreshold) {
         this.drag.moved = true;
         this.drag.blockedMechanism.shakeDenied();
         this.drag.blockedMechanism = null;
@@ -1210,7 +1295,7 @@ export class Game {
       const dy = e.clientY - this.drag.startY;
       const mech = this.drag.mechanism;
 
-      if (!this.drag.moved && Math.hypot(dx, dy) > 5) {
+      if (!this.drag.moved && Math.hypot(dx, dy) > dragThreshold) {
         this.drag.moved = true;
         if (mech.beginDrag) mech.beginDrag();
       }
@@ -1219,18 +1304,23 @@ export class Game {
         if (mech.dragMode === 'rotate') {
           const sc = this.drag.centerScreen;
           const dist = sc ? Math.hypot(e.clientX - sc.x, e.clientY - sc.y) : 0;
-          if (sc && dist > 26 && this.drag.prevPointerAngle !== null) {
+          const minRadius = this.drag.isTouch ? 14 : 26;
+          if (sc && dist > minRadius) {
             const curAngle = Math.atan2(e.clientY - sc.y, e.clientX - sc.x);
-            let dAngle = curAngle - this.drag.prevPointerAngle;
-            while (dAngle > Math.PI) dAngle -= Math.PI * 2;
-            while (dAngle < -Math.PI) dAngle += Math.PI * 2;
-            this.drag.prevPointerAngle = curAngle;
-            // In isometric view (+1,+1,+1), clockwise screen rotation corresponds to -Y world rotation
-            const sign = mech.axis === 'y' ? -1 : -1;
-            this.drag.accumAngle += dAngle * sign;
-            mech.dragBy(this.drag.accumAngle);
+            if (this.drag.prevPointerAngle === null) {
+              this.drag.prevPointerAngle = curAngle;
+            } else {
+              let dAngle = curAngle - this.drag.prevPointerAngle;
+              while (dAngle > Math.PI) dAngle -= Math.PI * 2;
+              while (dAngle < -Math.PI) dAngle += Math.PI * 2;
+              this.drag.prevPointerAngle = curAngle;
+              // In isometric view (+1,+1,+1), clockwise screen rotation corresponds to -Y world rotation
+              const sign = mech.axis === 'y' ? -1 : -1;
+              this.drag.accumAngle += dAngle * sign;
+              mech.dragBy(this.drag.accumAngle);
+            }
           } else {
-            mech.dragBy(dx * (Math.PI / 160));
+            mech.dragBy((dx - dy * 0.5) * (Math.PI / 135));
           }
         } else if (mech.piecewise && mech.dragByScreen) {
           const stepDx = e.clientX - this.drag.lastX;
@@ -1254,18 +1344,20 @@ export class Game {
             mech.dragBy(-dy * 0.015);
           }
         }
-        this.renderer.domElement.style.cursor = 'grabbing';
+        this.setCanvasCursor('grabbing');
       }
       return;
     }
 
+    if (e.pointerType === 'touch') return;
+
     if (this.inputLocked) {
       if (this.highlight) this.highlight.visible = false;
-      this.renderer.domElement.style.cursor = 'default';
+      this.setCanvasCursor('default');
       return;
     }
 
-    const hit = this.pickAtPointer(e.clientX, e.clientY);
+    const hit = this.pickAtPointer(e.clientX, e.clientY, false);
     this.hoveredPicker = hit ? hit.picker : null;
 
     if (hit && hit.picker.mechanism) {
@@ -1273,7 +1365,6 @@ export class Game {
     }
 
     // Cursor + tile highlight
-    const el = this.renderer.domElement;
     let hoveringTile = false;
     if (hit && (hit.picker.kind === 'tile' || hit.picker.kind === 'both' || hit.picker.kind === 'portal')) {
       const nodeId = hit.picker.ref.userData.tileId;
@@ -1293,21 +1384,30 @@ export class Game {
     }
     if (hit && (hit.picker.kind === 'handle' || hit.picker.kind === 'both') && hit.picker.mechanism && !hit.picker.mechanism.locked) {
       if (!this.canOperateMechanism(hit.picker.mechanism)) {
-        el.style.cursor = hit.picker.kind === 'handle' ? 'not-allowed' : (hoveringTile ? 'pointer' : 'not-allowed');
+        this.setCanvasCursor(hit.picker.kind === 'handle' ? 'not-allowed' : (hoveringTile ? 'pointer' : 'not-allowed'));
       } else {
-        el.style.cursor = 'grab';
+        this.setCanvasCursor('grab');
       }
     } else if (hoveringTile) {
-      el.style.cursor = 'pointer';
+      this.setCanvasCursor('pointer');
     } else {
-      el.style.cursor = 'default';
+      this.setCanvasCursor('default');
     }
   }
 
-  onPointerUp() {
+  onPointerUp(e) {
     if (!this.drag) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== this.drag.pointerId) return;
     const d = this.drag;
     this.drag = null;
+
+    if (e && e.pointerId !== undefined && this.renderer.domElement.releasePointerCapture) {
+      try { this.renderer.domElement.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+    this.setCanvasCursor('default');
+    if (d.isTouch && this.highlight) {
+      this.highlight.visible = false;
+    }
 
     if (d.blockedMechanism) {
       const isHandle = d.picker && d.picker.kind === 'handle';
@@ -1380,6 +1480,26 @@ export class Game {
       this.tapTile(nodeId);
     }
     this.pendingTap = null;
+  }
+
+  onPointerCancel(e) {
+    if (!this.drag) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== this.drag.pointerId) return;
+    const d = this.drag;
+    this.drag = null;
+    this.pendingTap = null;
+
+    if (e && e.pointerId !== undefined && this.renderer.domElement.releasePointerCapture) {
+      try { this.renderer.domElement.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+    this.setCanvasCursor('default');
+    if (d.isTouch && this.highlight) {
+      this.highlight.visible = false;
+    }
+    if (d.moved && d.mechanism && d.mechanism.endDrag) {
+      this._levelInteractions++;
+      d.mechanism.endDrag();
+    }
   }
 
   onKeyDown(e) {
@@ -1647,6 +1767,87 @@ export class Game {
     }
   }
 
+  orientIdaToStart(nodeId) {
+    if (!this.ida || !this.builder || !nodeId) return;
+    const node = this.builder.graph.nodes.get(nodeId);
+    if (!node) {
+      this.ida.group.rotation.set(0, Math.PI / 4, 0);
+      return;
+    }
+    for (const nbId of node.neighbors) {
+      if (this.builder.graph.isPortal(nodeId, nbId)) continue;
+      const nb = this.builder.graph.nodes.get(nbId);
+      if (!nb || !this.builder.graph.isNodeActive(nb)) continue;
+      const dx = nb.position.x - node.position.x;
+      const dz = nb.position.z - node.position.z;
+      if (Math.hypot(dx, dz) > 0.01) {
+        this.ida.group.rotation.set(0, Math.atan2(dx, dz), 0);
+        return;
+      }
+    }
+    this.ida.group.rotation.set(0, Math.PI / 4, 0);
+  }
+
+  announceIda({ rings = 3, pillar = true } = {}) {
+    if (!this.ida || !this.ida.group.visible || this.isOnTitleScreen || !this.scene) return;
+    const gen = this._levelGen;
+    const pos = this.ida.group.position.clone();
+    const accent = (this.currentLevel && this.currentLevel.theme && this.currentLevel.theme.accent) || 0xffd54f;
+
+    this.ida.greet();
+
+    for (let i = 0; i < rings; i++) {
+      const t = setTimeout(() => {
+        if (gen !== this._levelGen || this.isOnTitleScreen) return;
+        const p = this.ida ? this.ida.group.position : pos;
+        this.spawnPulse(p, i === 0 ? 0xfff4d6 : accent, { radius: 0.58, duration: 900 });
+      }, i * 280);
+      this._announceTimers.push(t);
+    }
+
+    if (pillar) {
+      const geom = new THREE.CylinderGeometry(0.32, 0.16, 2.2, 16, 1, true);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xfff8e6,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide
+      });
+      const beam = new THREE.Mesh(geom, mat);
+      beam.position.copy(pos);
+      beam.position.y += 1.1;
+      beam.renderOrder = 4;
+      this.scene.add(beam);
+
+      const obj = { op: 0.28, s: 1.0 };
+      new TWEEN.Tween(obj)
+        .to({ op: 0, s: 1.35 }, 1400)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .onUpdate(() => {
+          mat.opacity = obj.op;
+          beam.scale.set(obj.s, 1, obj.s);
+        })
+        .onComplete(() => {
+          this.scene.remove(beam);
+          geom.dispose();
+          mat.dispose();
+        })
+        .start();
+    }
+  }
+
+  syncMechanismHandles(animate = true) {
+    if (!this.builder || !this.ida) return;
+    const tileId = this.ida.currentTileId;
+    for (const m of this.builder.mechanisms) {
+      if (!m || !m.setRiderBlocked) continue;
+      const standingOnThis = !!(tileId && m.noRiderMove && m.tiles && m.tiles.some(t => t.id === tileId));
+      m.setRiderBlocked(standingOnThis, { animate });
+    }
+  }
+
   rightIda(duration = 320) {
     const obj = { z: this.ida.group.rotation.z };
     if (Math.abs(obj.z) < 1e-3) { this.ida.group.rotation.z = 0; return; }
@@ -1688,6 +1889,10 @@ export class Game {
       this.levelRuntime.update(t, dt);
     }
     this.syncRider();
+    this.syncMechanismHandles(true);
+    if (this.ida) {
+      this.ida.update(t, dt);
+    }
 
     if (this.inputLocked && this.highlight) {
       this.highlight.visible = false;

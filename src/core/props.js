@@ -926,16 +926,23 @@ export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f
     g.add(innerBoss);
 
     const trim = new THREE.Mesh(
-      new THREE.RingGeometry(radius * 0.72, radius * 0.92, 28),
+      new THREE.RingGeometry(radius * 0.68, radius * 0.94, 28),
       new THREE.MeshBasicMaterial({ color: trimColor, side: THREE.DoubleSide })
     );
-    trim.position.z = 0.065;
+    trim.position.z = 0.068;
     g.add(trim);
 
     const hub = solid(new THREE.CylinderGeometry(radius * 0.24, radius * 0.26, 0.2, 12), brassPal);
     hub.rotation.x = Math.PI / 2;
     hub.position.z = 0.05;
     g.add(hub);
+
+    const jewel = new THREE.Mesh(
+      new THREE.CircleGeometry(radius * 0.13, 16),
+      new THREE.MeshBasicMaterial({ color: 0xfff3c4 })
+    );
+    jewel.position.z = 0.155;
+    g.add(jewel);
 
     for (let i = 0; i < spokes; i++) {
       const a = (i / spokes) * Math.PI * 2;

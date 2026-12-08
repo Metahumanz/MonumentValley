@@ -27,6 +27,12 @@ export class Ida {
     this.isMoving = false;
     this._activeTweens = [];
     this._pendingRequest = null;
+    this._idlePhase = 0;
+    this._lookTimer = 1.4;
+    this._lookTargetY = 0;
+    this._lookTargetZ = 0;
+    this._greeting = false;
+    this._celebrating = false;
 
     const dark = new THREE.MeshBasicMaterial({ color: 0x322a24 });
     const gownMat = gownPal.material;
@@ -54,10 +60,12 @@ export class Ida {
     const bodice = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.088, 0.108, 0.17, 16)), gownMat);
     bodice.position.y = 0.5;
     this.group.add(bodice);
+    this.bodice = bodice;
 
     const capelet = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.098, 0.145, 0.085, 18)), hatMat);
     capelet.position.y = 0.56;
     this.group.add(capelet);
+    this.capelet = capelet;
 
     // Shoulders
     const shoulders = new THREE.Mesh(
@@ -66,22 +74,29 @@ export class Ida {
     );
     shoulders.position.y = 0.575;
     this.group.add(shoulders);
+    this.shoulders = shoulders;
 
     const neck = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.036, 0.042, 0.06, 10)), dark);
     neck.position.y = 0.635;
     this.group.add(neck);
 
-    // Head
+    // Articulated head + conical hat pivot group for expressive idle looking & greeting
+    const headGroup = new THREE.Group();
+    headGroup.position.y = 0.65;
+    this.group.add(headGroup);
+    this.headGroup = headGroup;
+
+    // Head (local y = 0.05 -> world y = 0.70)
     const head = new THREE.Mesh(facet(new THREE.SphereGeometry(0.082, 14, 12)), dark);
-    head.position.y = 0.7;
-    this.group.add(head);
+    head.position.y = 0.05;
+    headGroup.add(head);
     this.head = head;
 
-    // Tall conical hat
+    // Tall conical hat (local y = 0.10 -> world y = 0.75)
     const hatRig = new THREE.Group();
-    hatRig.position.y = 0.75;
+    hatRig.position.y = 0.10;
     hatRig.rotation.x = -0.06;
-    this.group.add(hatRig);
+    headGroup.add(hatRig);
     this.hatRig = hatRig;
 
     const brim = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.118, 0.104, 0.035, 16)), hatMat);
@@ -92,10 +107,28 @@ export class Ida {
     hat.position.y = 0.2;
     hatRig.add(hat);
 
-    const shadow = contactShadow(0.28, 0.18);
+    const shadow = contactShadow(0.29, 0.26);
     shadow.position.y = 0.014;
     this.group.add(shadow);
     this.shadow = shadow;
+
+    // Delicate luminous foot presence ring so Ida stands out clearly on light/white tiles
+    const presenceMat = new THREE.MeshBasicMaterial({
+      color: 0xfff8e6,
+      transparent: true,
+      opacity: 0.58,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const presenceRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.24, 0.285, 24).rotateX(-Math.PI / 2),
+      presenceMat
+    );
+    presenceRing.position.y = 0.018;
+    presenceRing.renderOrder = 2;
+    this.group.add(presenceRing);
+    this.presenceRing = presenceRing;
+    this.presenceMat = presenceMat;
 
     this.gown = skirt;
     this.body = this.group;
@@ -109,16 +142,106 @@ export class Ida {
     this._activeTweens = [];
     this._pendingRequest = null;
     this.isMoving = false;
+    this._greeting = false;
+    this._celebrating = false;
     this.group.scale.setScalar(IDA_SCALE);
     this.gown.scale.set(1, 1, 1);
+    this.gown.position.y = 0.22;
     if (this.legL && this.legR) {
       this.legL.position.z = 0;
       this.legR.position.z = 0;
     }
-    this.hatRig.position.y = 0.75;
+    if (this.headGroup) {
+      this.headGroup.position.y = 0.65;
+      this.headGroup.rotation.set(0, 0, 0);
+    }
+    this.hatRig.position.y = 0.10;
     this.hatRig.rotation.set(-0.06, 0, 0);
     this.shadow.scale.set(1, 1, 1);
-    this.shadow.material.opacity = 0.18;
+    this.shadow.material.opacity = 0.26;
+  }
+
+  update(t, dt = 0.016) {
+    if (!this.group.visible) return;
+    if (this.presenceRing && this.presenceMat) {
+      const pulse = Math.sin(t * 2.8);
+      this.presenceMat.opacity = 0.42 + 0.22 * pulse;
+      const s = 1 + 0.04 * pulse;
+      this.presenceRing.scale.set(s, 1, s);
+    }
+    if (this.isMoving || this._celebrating || this._greeting) return;
+
+    const breathe = Math.sin(t * 2.5);
+    this.gown.scale.set(1 - breathe * 0.01, 1 + breathe * 0.02, 1 - breathe * 0.01);
+    if (this.headGroup) {
+      this.headGroup.position.y = 0.65 + breathe * 0.014;
+      this._lookTimer -= Math.min(dt, 0.1);
+      if (this._lookTimer <= 0) {
+        this._lookTimer = 2.0 + Math.random() * 1.6;
+        if (Math.random() < 0.28) {
+          this._lookTargetY = 0;
+          this._lookTargetZ = 0;
+        } else {
+          this._lookTargetY = (Math.random() * 2 - 1) * 0.62;
+          this._lookTargetZ = (Math.random() * 2 - 1) * 0.09;
+        }
+      }
+      const alpha = 1 - Math.exp(-5.5 * Math.min(dt, 0.05));
+      this.headGroup.rotation.y += (this._lookTargetY - this.headGroup.rotation.y) * alpha;
+      this.headGroup.rotation.z += (this._lookTargetZ - this.headGroup.rotation.z) * alpha;
+    }
+    this.hatRig.rotation.x = -0.06 + Math.sin(t * 2.5 - 0.5) * 0.025;
+  }
+
+  greet() {
+    if (this.isMoving || this._celebrating || !this.group.visible) return;
+    this._greeting = true;
+    this._lookTargetY = 0;
+    this._lookTargetZ = 0;
+
+    const hop = { t: 0 };
+    const hopTw = new TWEEN.Tween(hop)
+      .to({ t: 1 }, 420)
+      .easing(TWEEN.Easing.Quadratic.Out)
+      .onUpdate(() => {
+        const s = Math.sin(hop.t * Math.PI);
+        this.gown.scale.set(1 - s * 0.05, 1 + s * 0.09, 1 - s * 0.05);
+        this.gown.position.y = 0.22 + s * 0.07;
+        if (this.headGroup) this.headGroup.position.y = 0.65 + s * 0.11;
+      })
+      .onComplete(() => {
+        this.gown.scale.set(1, 1, 1);
+        this.gown.position.y = 0.22;
+        if (this.headGroup) this.headGroup.position.y = 0.65;
+      })
+      .start();
+
+    if (this.headGroup) {
+      const look = { y: this.headGroup.rotation.y };
+      const t1 = new TWEEN.Tween(look)
+        .to({ y: 0.42 }, 220)
+        .easing(TWEEN.Easing.Quadratic.Out)
+        .onUpdate(() => { if (this.headGroup) this.headGroup.rotation.y = look.y; });
+      const t2 = new TWEEN.Tween(look)
+        .to({ y: -0.38 }, 300)
+        .easing(TWEEN.Easing.Quadratic.InOut)
+        .onUpdate(() => { if (this.headGroup) this.headGroup.rotation.y = look.y; });
+      const t3 = new TWEEN.Tween(look)
+        .to({ y: 0 }, 240)
+        .easing(TWEEN.Easing.Quadratic.Out)
+        .onUpdate(() => { if (this.headGroup) this.headGroup.rotation.y = look.y; })
+        .onComplete(() => {
+          this._greeting = false;
+          this._lookTimer = 1.6;
+        });
+      t1.chain(t2);
+      t2.chain(t3);
+      t1.start();
+      this._activeTweens = [hopTw, t1, t2, t3];
+    } else {
+      this._greeting = false;
+      this._activeTweens = [hopTw];
+    }
   }
 
   setPosition(x, y, z) {
@@ -152,9 +275,14 @@ export class Ida {
       this.isMoving = false;
       this._activeTweens = [];
       this.gown.scale.set(1, 1, 1);
+      this.gown.position.y = 0.22;
+      if (this.headGroup) {
+        this.headGroup.position.y = 0.65;
+        this.headGroup.rotation.set(0, 0, 0);
+      }
       this.group.rotation.z = 0;
       this.shadow.scale.set(1, 1, 1);
-      this.shadow.material.opacity = 0.18;
+      this.shadow.material.opacity = 0.26;
       if (completedAll && onDone) onDone();
     };
 
@@ -333,9 +461,10 @@ export class Ida {
 
   celebrate() {
     this.stopImmediate();
+    this._celebrating = true;
     sound.playWin();
     const t1 = new TWEEN.Tween(this.hatRig.position)
-      .to({ y: 0.95 }, 700)
+      .to({ y: 0.30 }, 700)
       .easing(TWEEN.Easing.Back.Out)
       .start();
     const t2 = new TWEEN.Tween(this.group.position)

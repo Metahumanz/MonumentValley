@@ -8,6 +8,7 @@
   <meta name="format-detection" content="telephone=no">
   <meta name="color-scheme" content="light dark">
   <title>纪念碑谷 · Monument Valley (Three.js)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231E1C1A'/%3E%3Cpath d='M16 52V30a16 16 0 0 1 32 0v22' fill='none' stroke='%23C7A25E' stroke-width='3'/%3E%3Cpolygon points='32,20 39,29 32,38 25,29' fill='%23C7A25E'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
   <!-- Load Three.js and TWEEN from local libs -->
   <script src="libs/three.min.js"></script>
@@ -89,12 +90,18 @@
     </header>
 
     <footer class="game-footer">
-      <div class="hint-panel">
-        <span class="hint-item"><b>点击石块或石门</b> 移动</span>
-        <span class="hint-dot">·</span>
-        <span class="hint-item"><b>拖动或点击手柄</b> 操控机关（<span class="legend-gold">●</span> 可随行 · <span class="legend-iron">■</span> 需离台）</span>
-        <span class="hint-dot">·</span>
-        <span class="hint-item"><kbd>R</kbd> 重来 <kbd>M</kbd> 静音 <kbd>Esc</kbd> 选关</span>
+      <div id="hint-dock" class="hint-dock">
+        <button id="btn-hint-toggle" class="hint-trigger" type="button" aria-expanded="false" aria-controls="hint-panel" title="操作提示">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8.8c0 1.6-2.3 2-2.3 3.2"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>
+          <span>操作提示</span>
+        </button>
+        <div id="hint-panel" class="hint-panel" role="region" aria-label="操作提示">
+          <span class="hint-item"><b>点击石块或石门</b> 移动</span>
+          <span class="hint-dot">·</span>
+          <span class="hint-item"><b>拖动或点击手柄</b> 操控机关（<span class="legend-gold">●</span> 可随行 · <span class="legend-iron">■</span> 站立时收起）</span>
+          <span class="hint-dot hint-kbd-only">·</span>
+          <span class="hint-item hint-kbd-only"><kbd>R</kbd> 重来 <kbd>M</kbd> 静音 <kbd>Esc</kbd> 选关</span>
+        </div>
       </div>
     </footer>
   </div>

@@ -30,7 +30,11 @@ class MechanismBase {
     this.tiles = [];          // { id, object, local, gimbal }
     this.isBusy = false;
     this._locked = false;
+    this._riderBlocked = false;
+    this._handleHidden = false;
+    this._capShown = false;
     this._lockTween = null;
+    this._capTween = null;
     this._lockCap = null;
     this.handle = null;
     this.onChange = null;
@@ -46,74 +50,120 @@ class MechanismBase {
    */
   setLocked(locked, { animate = false, silent = false } = {}) {
     const next = !!locked;
+    const wasLocked = this._locked;
     this._locked = next;
+    this._applyHandleVisibility({
+      animate,
+      cueUnlock: !silent && wasLocked && !next
+    });
+  }
+
+  /**
+   * Retract the circular handle/base when Ida stands on a non-rideable mechanism.
+   */
+  setRiderBlocked(blocked, { animate = true } = {}) {
+    const next = !!blocked;
+    if (next === this._riderBlocked) return;
+    this._riderBlocked = next;
+    this._applyHandleVisibility({ animate, cueUnlock: false });
+  }
+
+  _applyHandleVisibility({ animate = false, cueUnlock = false } = {}) {
+    const shouldHide = this._locked || this._riderBlocked;
+    const showLockCap = this._locked;
+    const handleChanged = shouldHide !== this._handleHidden;
+    const capChanged = showLockCap !== this._capShown;
+    this._handleHidden = shouldHide;
+    this._capShown = showLockCap;
+
     if (!this.handle) return;
-    if (this._lockTween) {
-      this._lockTween.stop();
-      this._lockTween = null;
-    }
+    if (animate && !handleChanged && !capChanged) return;
+
     if (!animate) {
-      this.handle.visible = !next;
-      this.handle.scale.setScalar(next ? 0.001 : 1);
+      if (this._lockTween) {
+        this._lockTween.stop();
+        this._lockTween = null;
+      }
+      if (this._capTween) {
+        this._capTween.stop();
+        this._capTween = null;
+      }
+      this.handle.visible = !shouldHide;
+      this.handle.scale.setScalar(shouldHide ? 0.001 : 1);
       if (this._lockCap) {
-        this._lockCap.visible = next;
-        this._lockCap.scale.setScalar(next ? 1 : 0.001);
+        this._lockCap.visible = showLockCap;
+        this._lockCap.scale.setScalar(showLockCap ? 1 : 0.001);
       }
       return;
     }
-    if (!next) {
-      this.handle.visible = true;
-      this.handle.scale.setScalar(0.001);
-      if (this._lockCap) {
-        const cap = this._lockCap;
-        const capObj = { s: cap.scale.x };
-        new TWEEN.Tween(capObj)
-          .to({ s: 0.001 }, 200)
-          .easing(TWEEN.Easing.Quadratic.In)
-          .onUpdate(() => { cap.scale.setScalar(Math.max(0.001, capObj.s)); })
-          .onComplete(() => { cap.visible = false; })
-          .start();
+
+    if (this._lockCap && capChanged) {
+      if (this._capTween) {
+        this._capTween.stop();
+        this._capTween = null;
       }
-      const h = this.handle;
-      const hObj = { s: 0.001 };
-      this._lockTween = new TWEEN.Tween(hObj)
-        .to({ s: 1 }, 460)
-        .easing(TWEEN.Easing.Back.Out)
-        .onUpdate(() => { h.scale.setScalar(Math.max(0.001, hObj.s)); })
-        .onComplete(() => {
-          h.scale.setScalar(1);
-          this._lockTween = null;
-        })
-        .start();
-      if (!silent && this.b && this.b.onUnlockCue) {
-        this.group.updateMatrixWorld(true);
-        const wp = new THREE.Vector3();
-        h.getWorldPosition(wp);
-        this.b.onUnlockCue(wp);
-      }
-    } else {
-      const h = this.handle;
-      const hObj = { s: h.scale.x };
-      if (this._lockCap) {
-        this._lockCap.visible = true;
-        const cap = this._lockCap;
+      const cap = this._lockCap;
+      if (showLockCap) {
+        cap.visible = true;
         const capObj = { s: cap.scale.x };
-        new TWEEN.Tween(capObj)
+        this._capTween = new TWEEN.Tween(capObj)
           .to({ s: 1 }, 280)
           .easing(TWEEN.Easing.Cubic.Out)
           .onUpdate(() => { cap.scale.setScalar(Math.max(0.001, capObj.s)); })
+          .onComplete(() => { this._capTween = null; })
+          .start();
+      } else if (cap.visible) {
+        const capObj = { s: cap.scale.x };
+        this._capTween = new TWEEN.Tween(capObj)
+          .to({ s: 0.001 }, 200)
+          .easing(TWEEN.Easing.Quadratic.In)
+          .onUpdate(() => { cap.scale.setScalar(Math.max(0.001, capObj.s)); })
+          .onComplete(() => {
+            cap.visible = false;
+            this._capTween = null;
+          })
           .start();
       }
-      this._lockTween = new TWEEN.Tween(hObj)
-        .to({ s: 0.001 }, 240)
-        .easing(TWEEN.Easing.Quadratic.In)
-        .onUpdate(() => { h.scale.setScalar(Math.max(0.001, hObj.s)); })
-        .onComplete(() => {
-          h.visible = false;
-          h.scale.setScalar(0.001);
-          this._lockTween = null;
-        })
-        .start();
+    }
+
+    if (handleChanged) {
+      if (this._lockTween) {
+        this._lockTween.stop();
+        this._lockTween = null;
+      }
+      const h = this.handle;
+      if (!shouldHide) {
+        h.visible = true;
+        const startScale = Math.max(0.001, h.scale.x || 0.001);
+        const hObj = { s: startScale };
+        this._lockTween = new TWEEN.Tween(hObj)
+          .to({ s: 1 }, 360)
+          .easing(TWEEN.Easing.Back.Out)
+          .onUpdate(() => { h.scale.setScalar(Math.max(0.001, hObj.s)); })
+          .onComplete(() => {
+            h.scale.setScalar(1);
+            this._lockTween = null;
+          })
+          .start();
+        if (cueUnlock && this.b && this.b.onUnlockCue) {
+          this.group.updateMatrixWorld(true);
+          const wp = new THREE.Vector3();
+          h.getWorldPosition(wp);
+          this.b.onUnlockCue(wp);
+        }
+      } else {
+        const hObj = { s: Math.max(0.001, h.scale.x || 1) };
+        this._lockTween = new TWEEN.Tween(hObj)
+          .to({ s: 0.001 }, 210)
+          .easing(TWEEN.Easing.Quadratic.In)
+          .onUpdate(() => { h.scale.setScalar(Math.max(0.001, hObj.s)); })
+          .onComplete(() => {
+            h.visible = false;
+            h.scale.setScalar(0.001);
+            this._lockTween = null;
+          })
+          .start();
+      }
     }
   }
 

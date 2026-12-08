@@ -56,6 +56,37 @@ function initUI() {
   const btnFinaleChapters = document.getElementById('btn-finale-chapters');
   const btnFinaleRestart = document.getElementById('btn-finale-restart');
 
+  const hintDock = document.getElementById('hint-dock');
+  const btnHintToggle = document.getElementById('btn-hint-toggle');
+  const hintPanel = document.getElementById('hint-panel');
+
+  const setHintExpanded = (expanded) => {
+    if (!hintDock) return;
+    const on = !!expanded;
+    hintDock.classList.toggle('expanded', on);
+    if (btnHintToggle) btnHintToggle.setAttribute('aria-expanded', on ? 'true' : 'false');
+  };
+
+  if (btnHintToggle && hintDock) {
+    btnHintToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setHintExpanded(!hintDock.classList.contains('expanded'));
+    });
+  }
+  if (hintPanel && hintDock) {
+    hintPanel.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (hintDock.classList.contains('expanded')) {
+        setHintExpanded(false);
+      }
+    });
+  }
+  window.addEventListener('pointerdown', (e) => {
+    if (hintDock && hintDock.classList.contains('expanded') && !hintDock.contains(e.target)) {
+      setHintExpanded(false);
+    }
+  });
+
   const ICON_AUDIO_ON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M18.36 5.64a9 9 0 0 1 0 12.73"/></svg>';
   const ICON_AUDIO_OFF = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>';
 
@@ -325,9 +356,11 @@ function initUI() {
   }
 
   window.addEventListener('levelChanged', () => {
+    setHintExpanded(false);
     renderLevelGrid();
   });
   window.addEventListener('titleScreenShown', () => {
+    setHintExpanded(false);
     refreshTitleControls();
   });
 }

@@ -6,7 +6,7 @@
 //     Temple Crow herding onto a Hold-Plate to unfold the Hinged Sanctum Bridge
 //     and disengage the counterweight clutch.
 //   • Act III (穹顶星轨 · Golden Dawn): Z-Axis Gimbal Monolith, L-Track
-//     Golden Barge depressing the underwater Weight Plate to raise a Penrose
+//     Totem companion depressing the underwater Weight Plate to raise a Penrose
 //     Optical Bridge (-1·(1,1,1)), Crown Rotator, and Final Royal Lift!
 
 import {
@@ -17,7 +17,7 @@ import {
 import {
   Rotator, Elevator, Ferry, HingedBridge, coupleRotators, coupleElevators
 } from '../mechanisms.js';
-import { Crow } from '../entities.js';
+import { Crow, Totem } from '../entities.js';
 import { sound } from '../audio.js';
 
 export const level10 = {
@@ -333,6 +333,8 @@ export const level10 = {
 
     g.rule([a2S1, 'bal_a_top'], () => balA.index === 0);
     g.rule(['bal_a_top', a2E1], () => balA.index === 1);
+    // Optical seam: bal_a_top (2,2,2) visually fuses (-2·(1,1,1)) with a2_w3 (-1,0,0) to the upper-left
+    g.rule(['bal_a_top', a2W3], () => balA.index === 1);
     g.rule([a2W4, 'a2_db', 'bal_b_top'], () => a2CrowOnPlate && a2Bridge.isOpen && balB.index === 0);
     g.rule(['bal_b_top', a2Top], () => balB.index === 1 && a2CrowOnPlate);
 
@@ -370,9 +372,9 @@ export const level10 = {
     const a3Mid = crown.cell(1, 1, 2, { id: 'a3_mid' });
     const a3Dock = crown.cell(0, 1, 2, { id: 'a3_dock' });
 
-    // Grounded L-Track Stone Bed at y = -1.25 under a3_barge's gliding monolith
-    for (const [tx, tz] of [[-1, 2], [-2, 2], [-3, 2], [-3, 1], [-3, 0], [-3, -1]]) {
-      crown.cell(tx, -1.25, tz, { walkable: false, palette: (tx === -3 && tz === -1) ? 'gold' : 'violet' });
+    // Grounded L-Track Stone Bed at y = -2.0 (Totem height 3.0 below y = 1.0)
+    for (const [tx, tz] of [[-1, 2], [-2, 2], [-3, 2], [-3, 1], [-3, 0], [-3, -1], [-3, -2], [-3, -3]]) {
+      crown.cell(tx, -2.0, tz, { walkable: false, palette: (tx === -3 && tz === -3) ? 'gold' : 'violet' });
     }
 
     // West Optical Launchpad (y = 1) -> (-4, 1, -2)
@@ -421,31 +423,24 @@ export const level10 = {
     });
     a3Gimbal.updateNodes();
 
-    // Mechanism 2: 3-Station L-Track Golden Barge
+    // Mechanism 2: 4-Station L-Track Totem Companion (S2 disembarks to West, S3 triggers underwater plate in open water)
+    const a3Totem = new Totem('a3_totem', { rideable: true });
     const a3Barge = new Ferry({
       builder: b, id: 'a3_barge',
       position: new THREE.Vector3(-1, 1, 2),
       stations: [
         new THREE.Vector3(-1, 1, 2),
         new THREE.Vector3(-3, 1, 2),
-        new THREE.Vector3(-3, 1, -1)
+        new THREE.Vector3(-3, 1, -1),
+        new THREE.Vector3(-3, 1, -3)
       ],
       initialIndex: 0,
       act: 3
     }).attach(act3.group);
-    const a3BTile = a3Barge.addTile(0, 0, 0, 'a3_barge_tile', gold, { thickness: 0.36 });
-    // Sculpted gliding monolith shaft reaching down onto the y=-1.25 stone track bed
-    const shaftGroup = new THREE.Group();
-    const shaftMesh = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.72, 0.76), marble.material);
-    shaftMesh.position.y = -1.24;
-    shaftGroup.add(shaftMesh);
-    const collarMid = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.08, 0.80), gold.material);
-    collarMid.position.y = -1.20;
-    shaftGroup.add(collarMid);
-    const plinthBase = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.14, 0.84), gold.material);
-    plinthBase.position.y = -2.17;
-    shaftGroup.add(plinthBase);
-    a3Barge.group.add(shaftGroup);
+    a3Barge.addTile(0, 0, 0, 'a3_barge_tile', gold, { thickness: 0.06, w: 0.84, d: 0.84 });
+    a3Barge.group.add(a3Totem.group);
+    a3Totem.group.position.set(0, 0, 0);
+    b.pickers.push({ object: a3Totem.group, kind: 'both', ref: a3Barge.tiles[0].object, mechanism: a3Barge, act: 3 });
     a3Barge.updateNodes();
 
     // Mechanism 3: Crown Rotator (-5, 0, -8)
@@ -491,6 +486,8 @@ export const level10 = {
 
     // Optical seam: a3_launch (-4, 1, -2) + (0,0,-1) - 1*(1,1,1) = (-5, 0, -4) = a3_opt_0!
     g.rule([a3Launch, a3Opt0], () => a3OptUp);
+    // Optical seam: a3_barge_tile at S3 (-3, 1, -3) + (-1,0,0) - 1*(1,1,1) = (-5, 0, -4) = a3_opt_0
+    g.rule(['a3_barge_tile', a3Opt0], () => a3Barge.index === 3 && a3OptUp);
 
     g.rule([a3C0, 'a3_aw'], () => a3Arm.stepIndex === 1 && a3OptUp);
     g.rule(['a3_ae', a3C1], () => a3Arm.stepIndex === 1);
@@ -505,7 +502,7 @@ export const level10 = {
       { x: 5, y: 0, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a3EntryDoor', soft: true, act: 3 });
 
     const a3HoldProp = holdPlate({ color: 0xf0c14b, pal: gold });
-    b.decor(a3HoldProp, { x: -3, y: -1.25, z: -1, w: 0.88, h: 0.2, d: 0.88, name: 'a3HoldProp', soft: true, noFrame: true, act: 3 });
+    b.decor(a3HoldProp, { x: -3, y: -2.0, z: -3, w: 0.88, h: 0.2, d: 0.88, name: 'a3HoldProp', soft: true, noFrame: true, act: 3 });
 
     b.decor(dome({ radius: 0.48, height: 1.35, bodyPal: violet, gold: 0xffe08a }),
       { x: -5, y: 1, z: -13, w: 0.96, h: 1.85, d: 0.96, name: 'greatDome', act: 3 });
@@ -521,7 +518,7 @@ export const level10 = {
       { x: -5, y: 1, z: -1, w: 0.4, h: 0.95, d: 0.4, name: 'a3Lamp1', act: 3 });
 
     const voidSea3 = water({ size: 44, deep: 0x2a1f52, shallow: 0xb8846c, opacity: 0.94 });
-    voidSea3.position.set(0, -2.4, 0);
+    voidSea3.position.set(0, -2.45, 0);
     voidSea3.userData.noFrame = true;
     act3.group.add(voidSea3);
 
@@ -529,11 +526,12 @@ export const level10 = {
       points: [
         new THREE.Vector3(-1, 0, 2),
         new THREE.Vector3(-3, 0, 2),
-        new THREE.Vector3(-3, 0, -1)
+        new THREE.Vector3(-3, 0, -1),
+        new THREE.Vector3(-3, 0, -3)
       ],
       color: 0xf0c14b,
       railColor: 0x513d87
-    }), { x: 0, y: -1.24, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'a3BargeTrack', soft: true, noFrame: true, act: 3 });
+    }), { x: 0, y: -1.99, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'a3BargeTrack', soft: true, noFrame: true, act: 3 });
 
     b.decor(armillaryRing({ radius: 2.1, color: 0xffd76b, accent: 0xc9a6ff }),
       { x: -5, y: 3.8, z: -15, w: 4.4, h: 4.4, d: 4.4, name: 'crownArmillary', soft: true, noFrame: true, act: 3 });
@@ -666,12 +664,13 @@ export const level10 = {
     };
 
     const checkA3Plate = () => {
-      if (a3OptTriggered || a3Barge.dragging || a3Barge.index !== 2) return;
+      if (a3OptTriggered || a3Barge.dragging || a3Barge.index !== 3) return;
       a3OptTriggered = true;
       a3HoldProp.userData.setPressed(true);
+      a3Totem.settleBounce();
       sound.playSwitch();
       if (ctx) {
-        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(-3, -1.12, -1), 0xf0c14b);
+        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(-3, -1.92, -3), 0xf0c14b);
         ctx.shiftAtmosphere({ skyTop: '#563c82', skyBottom: '#f7c886', haze: '#deb0a2', hazeAmount: 0.16 });
         ctx.reframe({ floorY: -0.7, landed: [a3Risers] }, 950);
       }
@@ -723,6 +722,7 @@ export const level10 = {
       },
       destroy() {
         templeCrow.destroy();
+        a3Totem.destroy();
       }
     };
   }
