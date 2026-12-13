@@ -8,7 +8,13 @@ for (const file of ['three.min', 'tween.umd']) {
 globalThis.requestAnimationFrame = () => 0;
 THREE.WebGLRenderer = class {
   domElement = { dataset: {}, style: {}, addEventListener() {} };
-  setSize() {}
+  setSize(width,height) {
+    this.domElement.getBoundingClientRect = () => ({left:0, top:0, width, height});
+  }
+  render(scene,camera) {
+    scene.updateMatrixWorld(true);
+    camera.updateMatrixWorld(true);
+  }
   setPixelRatio() {}
   setClearColor() {}
 };
@@ -69,6 +75,42 @@ assert.equal(game.levelFlow.transients.children.length,0);
 assert.equal(game.stats.steps,0);
 game.loadLevel(999);
 assert.equal(game.currentLevel.id,1);
+
+// Check actual orthographic projection and ray picks without a GPU.
+game.loadLevel(11);
+settle();
+const needle = game.builder.mechanisms.find(m => m.id === 'needle');
+for (const [width,height] of [[320,568],[844,390],[1440,900]]) {
+  game._handleResize(width,height);
+  game._onFrame(0,0);
+  for (const node of game.builder.graph.nodes.values()) {
+    const p = game.worldToScreen(node.position);
+    assert.ok(p.x>0 && p.x<width && p.y>0 && p.y<height, node.id+' offscreen');
+  }
+  const { x, y } = game.worldToScreen(needle.handle.getWorldPosition(new THREE.Vector3()));
+  const down = { pointerType:'touch', pointerId:4, clientX:x, clientY:y, preventDefault(){} };
+  game.input.onPointerDown({...down,pointerType:'mouse',button:2});
+  assert.equal(game.input.gesture,null);
+  game.input.onPointerDown(down);
+  game.input.onPointerMove({...down,clientX:x+40});
+  assert.equal(needle.dragging,true);
+  game.input.onPointerUp({...down,pointerId:7});
+  assert.equal(needle.dragging,true);
+  game.input.onPointerCancel(down);
+  assert.equal(needle.dragging,false);
+  assert.equal(needle.stepIndex,2);
+  assert.equal(game.stats.interactions,0);
+}
+// The key handler uses the hovered picker rather than a global mechanism.
+const handle = game.worldToScreen(needle.handle.getWorldPosition(new THREE.Vector3()));
+game.input.onPointerMove({clientX:handle.x,clientY:handle.y,pointerType:'mouse'});
+game.input.onKeyDown({key:'q'});
+assert.equal(needle.stepIndex,1);
+settle();
+game.input.onKeyDown({key:'e'});
+settle();
+assert.equal(needle.stepIndex,2);
+console.log('input ok: cancel, second pointer, right click, Q/E, three viewport projections');
 
 // The final chapter alone must not complete the whole journal.
 const order = [routes.length-1,...routes.slice(0,-1).map((_,i)=>i)];
