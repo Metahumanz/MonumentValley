@@ -1,3 +1,4 @@
+import { reducedMotion } from './systems/Motion.js';
 // Interactive mechanisms: the player grabs and manipulates these directly.
 //   Rotator  – a pivot arm / turntable / gimbal wheel rotated in discrete steps
 //   Elevator – a platform or sluice gate slid along an axis
@@ -167,6 +168,13 @@ class MechanismBase {
     }
   }
 
+  // A moving deck and its engaged counterweight are both unavailable to walkers.
+  get inTransit() {
+    return this.isBusy || this.moving || this.dragging || this.coupledPartners.some(
+      ({ partner, isEnabled }) => isEnabled() && (partner.isBusy || partner.moving || partner.dragging)
+    );
+  }
+
   /** True if Ida is standing on this mechanism (or a coupled partner) when disallowed. */
   isBlockedByRider(idaTileId, idaIsMoving = false) {
     if (!idaTileId) return false;
@@ -186,7 +194,7 @@ class MechanismBase {
   /** Tactile denied jiggle when the player tries to move a mechanism Ida is blocking. */
   shakeDenied() {
     sound.playDenied();
-    if (this.isBusy || this.dragging || this._shaking || !this.axis) return;
+    if (reducedMotion() || this.inTransit || this._shaking || !this.axis) return;
     this._shaking = true;
     const axis = this.axis;
     if (this.dragMode === 'rotate') {
@@ -290,7 +298,7 @@ class MechanismBase {
       local: new THREE.Vector3(x, y, z),
       gimbal: !!opts.gimbal
     });
-    this.b.graph.addNode(nodeId, new THREE.Vector3(x, y, z).add(this.group.position), { act: this.act });
+    this.b.graph.addNode(nodeId, new THREE.Vector3(x, y, z).add(this.group.position), { act: this.act }).owner = this;
     // 'both' = tap to walk onto it, drag to work the mechanism
     this.b.pickers.push({ object, kind: 'both', ref: object, mechanism: this, act: this.act });
     return object;
@@ -302,20 +310,36 @@ class MechanismBase {
         t.object.rotation[this.axis] = -this.group.rotation[this.axis];
       }
     }
-    this.group.updateWorldMatrix(true, true);
+    this.group.updateWorldMatrix(true, false);
     for (const t of this.tiles) {
       const world = t.local.clone().applyMatrix4(this.group.matrixWorld);
-      this.b.graph.moveNode(t.id, world);
+      this.b.graph.moveNode(t.id, world, false);
     }
   }
 
   notify() {
     this.updateNodes();
-    this.b.graph.refresh();
+    // Rider transforms are continuous. Rebuild links only at a detent.
+    const arrived = this._movingLastFrame && !this.inTransit;
+    this._movingLastFrame = this.inTransit;
+    if (!this.inTransit) this.b.graph.refresh();
     if (this.onChange) this.onChange(this);
+    if (arrived && !this.inTransit && this.b._live) {
+      // Pulse the fixed end of a newly docked crossing, never the rotating hub.
+      const graph = this.b.graph;
+      for (const tile of this.tiles) {
+        for (const id of graph.nodes.get(tile.id).neighbors) {
+          if (!graph.nodes.get(id).owner && graph.isLinked(tile.id, id)) {
+            this.b.onDock?.(graph.pos(id));
+            return;
+          }
+        }
+      }
+    }
   }
 
   beginDrag() {
+    if (this.inTransit) return;
     if (this.locked) return;
     this.dragging = true;
     this.isBusy = true;
@@ -419,6 +443,7 @@ export class Rotator extends MechanismBase {
   get snapAngle() { return (Math.PI * 2) / this.steps; }
 
   beginDrag() {
+    if (this.inTransit) return;
     if (this.locked || this.dragging) return;
     this.dragging = true;
     this.dragAnchor = this.angle;
@@ -485,7 +510,7 @@ export class Rotator extends MechanismBase {
     const obj = { a: from };
     sound.playRotate();
     new TWEEN.Tween(obj)
-      .to({ a: targetAngle }, duration)
+      .to({ a: targetAngle }, reducedMotion() ? 70 : duration)
       .easing(TWEEN.Easing.Cubic.Out)
       .onUpdate(() => {
         this.group.rotation[this.axis] = obj.a;
@@ -583,6 +608,7 @@ export class Elevator extends MechanismBase {
   }
 
   beginDrag() {
+    if (this.inTransit) return;
     if (this.locked) return;
     this.dragging = true;
     this.isBusy = true;
@@ -718,6 +744,7 @@ export class Ferry extends MechanismBase {
   }
 
   beginDrag() {
+    if (this.inTransit) return;
     if (this.locked) return;
     this.dragging = true;
     this.isBusy = true;
@@ -917,7 +944,7 @@ export class HingedBridge extends MechanismBase {
 
     new TWEEN.Tween(obj)
       .to({ a: target }, duration)
-      .easing(next ? TWEEN.Easing.Back.Out : TWEEN.Easing.Cubic.InOut)
+      .easing(next && !reducedMotion() ? TWEEN.Easing.Back.Out : TWEEN.Easing.Cubic.InOut)
       .onUpdate(() => {
         this.group.rotation[this.axis] = obj.a;
         this.updateNodes();
@@ -976,7 +1003,7 @@ export function coupleRotators(rotA, rotB, { ratio = -1, isEnabled = () => true 
     dst.stepIndex = ((rawIdx % dst.steps) + dst.steps) % dst.steps;
     setOtherLast(nextAngle);
     dst.updateNodes();
-    dst.b.graph.refresh();
+    if (!src.inTransit) dst.b.graph.refresh();
     syncing = false;
   };
 
@@ -1024,7 +1051,7 @@ export function coupleElevators(elA, elB, { inverse = true, isEnabled = () => tr
     dst.index = best;
     dst.value = dst.positions[best];
     dst.updateNodes();
-    dst.b.graph.refresh();
+    if (!src.inTransit) dst.b.graph.refresh();
     syncing = false;
   };
 

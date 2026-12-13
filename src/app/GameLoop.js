@@ -1,5 +1,6 @@
 // Fixed-order animation loop: clock, tweens, shared uniforms, and frame callback.
 
+import { reducedMotion } from '../systems/Motion.js';
 import { updateSharedTime } from '../core/materials.js';
 
 export class GameLoop {
@@ -31,7 +32,7 @@ export class GameLoop {
     const dt = this.clock.getDelta();
     const t = this.clock.elapsedTime;
     TWEEN.update();
-    updateSharedTime(t);
+    updateSharedTime(reducedMotion() ? 0 : t);
     if (this.onFrame) {
       this.onFrame(t, dt);
     }

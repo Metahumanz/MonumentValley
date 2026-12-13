@@ -32,6 +32,7 @@ export class InputController {
     };
 
     if (this.win) {
+      this.win.addEventListener('blur', () => this.cancel());
       this.win.addEventListener('resize', handleResize);
       this.win.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
       this.win.addEventListener('wheel', (e) => {
@@ -44,8 +45,10 @@ export class InputController {
       el.addEventListener('pointerdown', (e) => this.onPointerDown(e));
       el.addEventListener('pointermove', (e) => this.onPointerMove(e));
       el.addEventListener('pointerup', (e) => this.onPointerUp(e));
+      el.addEventListener('lostpointercapture', (e) => this.onPointerCancel(e));
       el.addEventListener('pointercancel', (e) => this.onPointerCancel(e));
       el.addEventListener('pointerleave', () => {
+        this.hoveredPicker = null;
         if (this.callbacks.onClearHighlight) this.callbacks.onClearHighlight();
         this.setCanvasCursor('default');
       });
@@ -66,9 +69,9 @@ export class InputController {
   }
 
   canOperateMechanism(mech) {
-    if (!mech || mech.locked) return false;
+    if (!mech || mech.locked || mech.inTransit || mech._shaking) return false;
     const { ida } = this.getContext();
-    return !(mech.isBlockedByRider && mech.isBlockedByRider(ida && ida.currentTileId, ida && ida.isMoving));
+    return !ida?.isMoving && !(mech.isBlockedByRider && mech.isBlockedByRider(ida && ida.currentTileId, ida && ida.isMoving));
   }
 
   _releaseCapture(e) {
@@ -78,6 +81,7 @@ export class InputController {
   }
 
   resetPointerState() {
+    this._releaseCapture(this.gesture);
     this.state = PointerState.IDLE;
     this.gesture = null;
     this.hoveredPicker = null;
@@ -250,6 +254,9 @@ export class InputController {
       return;
     }
 
+    if (this.gesture && Math.hypot(e.clientX - this.gesture.startX, e.clientY - this.gesture.startY) > dragThreshold) {
+      this.gesture.moved = true;
+    }
     if (e.pointerType === 'touch') return;
 
     const ctx = this.getContext();
@@ -392,13 +399,13 @@ export class InputController {
     if (d.isTouch && this.callbacks.onClearHighlight) {
       this.callbacks.onClearHighlight();
     }
-    if ((prevState === PointerState.DRAG_MECH || d.moved) && d.mechanism && d.mechanism.endDrag) {
-      if (this.callbacks.onInteraction) this.callbacks.onInteraction();
-      d.mechanism.endDrag();
+    if (prevState === PointerState.DRAG_MECH) {
+      d.mechanism?.cancelDrag?.();
     }
   }
 
   onKeyDown(e) {
+    if (e.repeat || (e.target?.tagName === 'BUTTON' && [' ', 'Enter'].includes(e.key) && !this.getContext().curtainActive)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target && e.target.tagName === 'INPUT') return;
 
@@ -406,6 +413,7 @@ export class InputController {
 
     if (ctx.curtainActive) {
       if (e.key === ' ' || e.key === 'Enter' || e.key === 'Escape') {
+        e.preventDefault();
         if (this.callbacks.onConfirm) this.callbacks.onConfirm();
       }
       return;
@@ -420,7 +428,16 @@ export class InputController {
       return;
     }
 
-    if (e.key >= '1' && e.key <= '9') {
+    if (ctx.modalOpen && e.key !== 'Escape') return;
+    if (!ctx.inputLocked && !this.gesture && /^[qe]$/i.test(e.key)) {
+      const m = this.hoveredPicker?.mechanism;
+      if (m?.step && this.canOperateMechanism(m)) {
+        m.step(e.key.toLowerCase() === 'q' ? -1 : 1);
+        this.callbacks.onInteraction?.();
+      }
+      return;
+    }
+    if (/^[1-9]$/.test(e.key)) {
       if (this.callbacks.onJumpLevel) this.callbacks.onJumpLevel(parseInt(e.key, 10));
       return;
     }

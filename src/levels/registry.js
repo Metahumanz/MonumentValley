@@ -1,4 +1,4 @@
-// Level registry — the ten chapters, in order.
+import { level11, level12 } from './coast.js';
 import { level1 } from './level1.js';
 import { level2 } from './level2.js';
 import { level3 } from './level3.js';
@@ -12,7 +12,7 @@ import { level10 } from './level10.js';
 
 export const levels = [
   level1, level2, level3, level4, level5,
-  level6, level7, level8, level9, level10
+  level6, level7, level8, level9, level10, level11, level12
 ];
 
 export function getLevelById(id) {

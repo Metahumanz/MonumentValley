@@ -387,7 +387,7 @@ export class Terrain {
     for (const col of this.cells.values()) {
       for (const cell of col.values()) {
         if (cell.walkable) {
-          this.b.graph.moveNode(cell.id, new THREE.Vector3(cell.x + off.x, cell.nodeY + off.y, cell.z + off.z));
+          this.b.graph.moveNode(cell.id, new THREE.Vector3(cell.x + off.x, cell.nodeY + off.y, cell.z + off.z), false);
         }
       }
     }

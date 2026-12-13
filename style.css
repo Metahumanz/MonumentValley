@@ -1052,3 +1052,28 @@ body, html {
     margin-bottom: 18px;
   }
 }
+
+.level-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 256px), 1fr)); }
+.level-card { text-align: left; font: inherit; touch-action: pan-y; }
+#objective:not(:empty) {
+  margin-bottom: 10px;
+  padding: 7px 14px;
+  border-radius: 14px;
+  background: var(--mv-surface-pill);
+  color: var(--mv-text);
+  text-align: center;
+  font: 600 clamp(12px, 2.8vw, 15px)/1.5 var(--mv-serif);
+}
+@media (max-width: 480px) {
+  .modal-content { padding: 16px; max-height: 87dvh; }
+  .level-card { gap: 8px; padding: 10px 8px; }
+  .level-card-time { padding: 2px 4px; }
+  .icon-btn { min-height: 42px; min-width: 42px; }
+}
+@media (max-height: 480px) {
+  #objective:not(:empty) { margin: 0; max-width: 48%; align-self: flex-start; }
+  .game-footer { flex-direction: row; justify-content: space-between; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation: none !important; }
+}

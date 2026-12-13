@@ -269,9 +269,9 @@ async function run() {
     assert(curtainDismissed.inputLocked === false, 'Expected inputLocked === false after dismiss');
     assert(curtainDismissed.hudHidden === false, 'Expected HUD visible after dismiss');
 
-    // c. Load all 10 levels (1..10) and check geometry stability
+    // c. Load all chapters and check geometry stability
     const geoCounts = [];
-    for (let id = 1; id <= 10; id++) {
+    for (let id = 1; id <= 12; id++) {
       const info = await cdp.evalJs(`(() => {
         const g = window.gameInstance;
         g.loadLevel(${id}, { showCurtain: false });
@@ -299,6 +299,8 @@ async function run() {
     assert(cycleGeos <= geoCounts[0] + 15, `Expected geometries to stay bounded (${cycleGeos} vs initial ${geoCounts[0]})`);
 
     // d. Walk interaction on Level 1 via real CDP mouse click
+    await cdp.evalJs("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+    await delay(550);
     const walkTarget = await cdp.evalJs(`(() => {
       const g = window.gameInstance;
       const fromId = g.ida.currentTileId;
@@ -406,7 +408,7 @@ async function run() {
       window.removeEventListener('titleScreenShown', onTs);
       return seen;
     })()`);
-    assert(eventsResult.levelChanged && eventsResult.levelChanged.levelId === 1 && eventsResult.levelChanged.total === 10, 'Expected levelChanged detail { levelId: 1, total: 10 }');
+    assert(eventsResult.levelChanged && eventsResult.levelChanged.levelId === 1 && eventsResult.levelChanged.total === 12, 'Expected levelChanged detail { levelId: 1, total: 12 }');
     assert(eventsResult.titleScreenShown && eventsResult.titleScreenShown.summary && Array.isArray(eventsResult.titleScreenShown.summary.levels), 'Expected titleScreenShown detail.summary.levels');
 
     // h. Frozen 4-method LevelContext contract
@@ -428,7 +430,7 @@ async function run() {
     assert(consoleErrors.length === 0, `Console errors observed: ${consoleErrors.join('; ')}`);
     assert(pageExceptions.length === 0, `Page exceptions observed: ${pageExceptions.join('; ')}`);
 
-    console.log(`smoke ok: 10/10 levels, walk(${walkTarget.targetId}), mech(${handleTarget.id}), rapid act switch, events, frozen ctx, geometries(${geoCounts[0]}->${cycleGeos}), 0 errors`);
+    console.log(`smoke ok: 12/12 levels, walk(${walkTarget.targetId}), mech(${handleTarget.id}), rapid act switch, events, frozen ctx, geometries(${geoCounts[0]}->${cycleGeos}), 0 errors`);
   } finally {
     if (ws) {
       try { ws.close(); } catch {}

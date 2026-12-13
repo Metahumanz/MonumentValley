@@ -90,6 +90,7 @@
     </header>
 
     <footer class="game-footer">
+      <div id="objective" role="status"></div>
       <div id="hint-dock" class="hint-dock">
         <button id="btn-hint-toggle" class="hint-trigger" type="button" aria-expanded="false" aria-controls="hint-panel" title="操作提示">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8.8c0 1.6-2.3 2-2.3 3.2"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>
@@ -100,7 +101,7 @@
           <span class="hint-dot">·</span>
           <span class="hint-item"><b>拖动或点击手柄</b> 操控机关（<span class="legend-gold">●</span> 可随行 · <span class="legend-iron">■</span> 站立时收起）</span>
           <span class="hint-dot hint-kbd-only">·</span>
-          <span class="hint-item hint-kbd-only"><kbd>R</kbd> 重来 <kbd>M</kbd> 静音 <kbd>Esc</kbd> 选关</span>
+          <span class="hint-item hint-kbd-only">悬停机关 <kbd>Q</kbd>/<kbd>E</kbd> 换档 · <kbd>R</kbd> 重来 <kbd>M</kbd> 静音 <kbd>Esc</kbd> 选关</span>
         </div>
       </div>
     </footer>
@@ -116,7 +117,7 @@
         </button>
       </div>
       <div id="level-grid" class="level-grid">
-        <!-- 10 Level Cards generated via JS -->
+        <!-- Level Cards generated via JS -->
       </div>
     </div>
   </div>
@@ -154,7 +155,7 @@
     </div>
   </div>
 
-  <!-- Grand Finale Summary Modal (After Chapter 10) -->
+  <!-- Grand Finale Summary Modal (All chapters) -->
   <div id="finale-modal" class="modal-backdrop">
     <div class="modal-content finale-content">
       <div class="sacred-geometry-icon finale-emblem" aria-hidden="true">
@@ -164,8 +165,8 @@
         </svg>
       </div>
       <div class="finale-sub">JOURNEY COMPLETE</div>
-      <h3>十章已毕</h3>
-      <p class="finale-desc">十座高塔皆已走过。</p>
+      <h3>旅程记录</h3>
+      <p class="finale-desc"></p>
 
       <div class="finale-kpis">
         <div class="kpi-card">
@@ -183,7 +184,7 @@
       </div>
 
       <div id="finale-breakdown" class="finale-list">
-        <!-- 10 per-chapter duration rows injected by JS -->
+        <!-- Per-chapter duration rows injected by JS -->
       </div>
 
       <div class="modal-btn-row finale-actions">

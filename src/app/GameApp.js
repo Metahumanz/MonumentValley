@@ -1,3 +1,4 @@
+import { reducedMotion } from '../systems/Motion.js';
 // Composition root: constructs core systems, manages lifecycle, and exposes the public Game API.
 
 import { sound } from '../audio.js';
@@ -8,6 +9,7 @@ import { InputController } from '../systems/Input.js';
 import { LevelFlow } from '../systems/LevelFlow.js';
 import { Picker } from '../systems/Picker.js';
 import { RunStats } from '../ui/RunStats.js';
+import { RenderBudget } from '../systems/RenderBudget.js';
 import { GameLoop } from './GameLoop.js';
 
 export class GameApp {
@@ -52,6 +54,7 @@ export class GameApp {
         ida: this.ida,
         currentLevel: this.levelFlow ? this.levelFlow.currentLevel : null,
         inputLocked: this.inputLocked,
+        modalOpen: this.screens?.levelSelectModal?.classList.contains('active'),
         isOnTitleScreen: this.isOnTitleScreen,
         curtainActive: this.curtainActive
       }),
@@ -79,6 +82,10 @@ export class GameApp {
       input: this.input,
       runStats: this.stats,
       effects: {
+        resetFeedback: () => {
+          this.tapRipple.visible = false;
+          this.highlight.scale.setScalar(1);
+        },
         spawnTapRipple: (nodeId) => this._spawnTapRipple(nodeId),
         pulseHighlight: (nodeId) => this._pulseHighlight(nodeId),
         clearHighlight: () => this._clearHighlight()
@@ -140,10 +147,10 @@ export class GameApp {
     const dpr = (this._viewport && this._viewport.devicePixelRatio) || 1;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true, alpha: true, powerPreference: 'high-performance'
+      antialias: dpr < 1.5, alpha: true, powerPreference: 'high-performance'
     });
-    this.renderer.setSize(width, height);
-    this.renderer.setPixelRatio(Math.min(dpr, 2));
+    this.budget = new RenderBudget(this.renderer, this._viewport);
+    this.budget.resize(width, height);
     this.renderer.setClearColor(0x000000, 0);
     if (this.container) {
       this.container.appendChild(this.renderer.domElement);
@@ -183,7 +190,7 @@ export class GameApp {
 
   _handleResize(width, height) {
     if (!width || !height) return;
-    this.renderer.setSize(width, height);
+    this.budget.resize(width, height);
     this.cameraRig.resize(width, height, {
       builder: this.levelFlow.builder,
       activeAct: this.levelFlow.activeAct,
@@ -227,11 +234,12 @@ export class GameApp {
     this.tapRippleMat.color.copy(accent);
     this.tapRippleMat.opacity = 0.9;
     this.tapRipple.position.set(pos.x, pos.y + 0.025, pos.z);
-    this.tapRipple.scale.set(0.45, 0.45, 0.45);
+    this._rippleTween?.stop();
+    this.tapRipple.scale.setScalar(reducedMotion() ? 1 : .45);
     this.tapRipple.visible = true;
-    const obj = { s: 0.45, o: 0.9 };
-    new TWEEN.Tween(obj)
-      .to({ s: 1.55, o: 0 }, 420)
+    const obj = { s: this.tapRipple.scale.x, o: .9 };
+    this._rippleTween = new TWEEN.Tween(obj)
+      .to({ s: reducedMotion() ? 1 : 1.55, o: 0 }, 420)
       .easing(TWEEN.Easing.Cubic.Out)
       .onUpdate(() => {
         this.tapRipple.scale.set(obj.s, obj.s, obj.s);
@@ -249,6 +257,7 @@ export class GameApp {
     if (!pos) return;
     this.highlight.position.set(pos.x, pos.y + 0.02, pos.z);
     this.highlight.visible = true;
+    if (reducedMotion()) return;
     new TWEEN.Tween(this.highlight.scale)
       .to({ x: 1.5, y: 1.5, z: 1.5 }, 260)
       .yoyo(true).repeat(1)
@@ -258,6 +267,8 @@ export class GameApp {
   }
 
   _onFrame(t, dt) {
+    this.budget.sample(dt);
+    if (reducedMotion()) t = dt = 0;
     const builder = this.levelFlow.builder;
     const runtime = this.levelFlow.levelRuntime;
     if (builder) {
@@ -274,6 +285,7 @@ export class GameApp {
         }
       }
     }
+    if (this.screens) this.screens.setObjective(runtime?.objective?.() || '');
     if (runtime && runtime.update) {
       runtime.update(t, dt);
     }
@@ -298,6 +310,8 @@ export class GameApp {
   /* ------------------------------------------------------------ public API */
 
   showTitleScreen({ loadBackdrop = false } = {}) {
+    // Never allow walking or delayed results to leak into the title scene.
+    if (this.ida.isMoving || this.levelFlow.victoryFired || this.inputLocked) loadBackdrop = true;
     this.dismissCurtain({ silent: true });
     this.isOnTitleScreen = true;
     this.inputLocked = true;

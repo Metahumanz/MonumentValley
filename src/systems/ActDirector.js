@@ -1,3 +1,4 @@
+import { reducedMotion } from '../systems/Motion.js';
 // Multi-act visibility switching and isometric slide transitions.
 
 import { CAM_RIGHT, FRUSTUM } from './CameraRig.js';
@@ -136,7 +137,7 @@ export class ActDirector {
 
       const slideObj = { p: 0 };
       new TWEEN.Tween(slideObj)
-        .to({ p: 1 }, 1020)
+        .to({ p: 1 }, reducedMotion() ? 0 : 1020)
         .easing(TWEEN.Easing.Cubic.InOut)
         .onUpdate(() => {
           if (gen !== this.flow._levelGen) return;
@@ -189,7 +190,7 @@ export class ActDirector {
 
             const emergeObj = { t: 0 };
             new TWEEN.Tween(emergeObj)
-              .to({ t: 1 }, 360)
+              .to({ t: 1 }, reducedMotion() ? 0 : 360)
               .easing(TWEEN.Easing.Cubic.Out)
               .onUpdate(() => {
                 if (gen !== this.flow._levelGen) return;
@@ -226,7 +227,7 @@ export class ActDirector {
     this.ida.group.rotation.y = Math.atan2(exitInto.x, exitInto.z);
     const enterObj = { t: 0 };
     new TWEEN.Tween(enterObj)
-      .to({ t: 1 }, 240)
+      .to({ t: 1 }, reducedMotion() ? 0 : 240)
       .easing(TWEEN.Easing.Quadratic.In)
       .onUpdate(() => {
         if (gen !== this.flow._levelGen) return;

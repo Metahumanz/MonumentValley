@@ -24,7 +24,7 @@ export class LevelSelect {
       const timeBadge = stat && stat.cleared
         ? `<span class="level-card-time">${formatDuration(stat.timeMs)}</span>`
         : '';
-      const card = this.doc.createElement('div');
+      const card = this.doc.createElement('button');
       card.className = 'level-card';
       if (!isOnTitleScreen && lvl.id === currentLevelId) card.classList.add('current');
       card.style.setProperty('--accent', lvl.theme.accent);
@@ -45,6 +45,10 @@ export class LevelSelect {
 
   populateFinale(summary) {
     if (!this.doc || !summary) return;
+    const complete = summary.clearedCount === summary.levels.length;
+    this.doc.querySelector('#finale-modal h3').textContent = complete ? '全章已毕' : '旅程记录';
+    this.doc.querySelector('.finale-desc').textContent =
+      `已走过 ${summary.clearedCount} / ${summary.levels.length} 章`;
     const totalEl = this.doc.getElementById('finale-total-time');
     const fastestEl = this.doc.getElementById('finale-fastest');
     const opsEl = this.doc.getElementById('finale-ops');

@@ -1,3 +1,4 @@
+import { reducedMotion } from '../systems/Motion.js';
 // Isometric camera framing, smooth camera transitions, and atmosphere/sky coordination.
 
 import { setAtmosphere, updateCameraPosition } from '../core/materials.js';
@@ -150,7 +151,7 @@ export class CameraRig {
     const toTarget = target.clone();
     const toZoom = FRUSTUM / (zoom || FRUSTUM);
 
-    if (duration <= 0) {
+    if (reducedMotion() || duration <= 0) {
       this.cameraTarget.copy(toTarget);
       this.camera.position.copy(toTarget).addScaledVector(CAM_DIR, 80);
       this.camera.lookAt(toTarget);

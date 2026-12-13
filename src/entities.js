@@ -1,3 +1,4 @@
+import { reducedMotion } from './systems/Motion.js';
 // Characters: Ida, the Totem companion, and the Crow people.
 // Built from flat-shaded primitives matching the architectural language.
 
@@ -9,8 +10,8 @@ const gownPal = makePalette(0xf7f7fb, {
   top: 0xffffff, lit: 0xeef0f6, shade: 0xd6d9e4, core: 0xbcc0cf,
   aoBase: -3, aoHeight: 4, aoStrength: 0.05, plain: true
 });
-const hatPal = makePalette(0xfdfdff, {
-  top: 0xffffff, lit: 0xf1f2f8, shade: 0xdcdfe9, core: 0xc4c8d6,
+const hatPal = makePalette(0x186d73, {
+  top: 0x38b5ae, lit: 0x187d80, shade: 0x125267, core: 0x17304f,
   aoBase: -3, aoHeight: 4, aoStrength: 0.04, plain: true
 });
 const hemPal = makePalette(0xffe0a0, { plain: true, aoStrength: 0.04 });
@@ -62,7 +63,7 @@ export class Ida {
     this.group.add(bodice);
     this.bodice = bodice;
 
-    const capelet = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.098, 0.145, 0.085, 18)), hatMat);
+    const capelet = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.115, 0.187, 0.13, 18)), hatMat);
     capelet.position.y = 0.56;
     this.group.add(capelet);
     this.capelet = capelet;
@@ -92,20 +93,35 @@ export class Ida {
     headGroup.add(head);
     this.head = head;
 
-    // Tall conical hat (local y = 0.10 -> world y = 0.75)
+    // Surveyor's cap, brass sight and a forked vermilion scarf.
     const hatRig = new THREE.Group();
     hatRig.position.y = 0.10;
     hatRig.rotation.x = -0.06;
     headGroup.add(hatRig);
     this.hatRig = hatRig;
 
-    const brim = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.118, 0.104, 0.035, 16)), hatMat);
+    const brim = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.18, 0.17, 0.035, 12)), hatMat);
     brim.position.y = 0.017;
     hatRig.add(brim);
 
-    const hat = new THREE.Mesh(facet(new THREE.ConeGeometry(0.104, 0.4, 16)), hatMat);
-    hat.position.y = 0.2;
-    hatRig.add(hat);
+    const hat = new THREE.Mesh(facet(new THREE.CylinderGeometry(.098,.146,.154,8)), hatMat);
+    hat.position.y = .107;
+    const sight = new THREE.Mesh(new THREE.TorusGeometry(.078,.018,5,12), hemPal.material);
+    sight.position.set(0,.245,0);
+    hatRig.add(hat, sight);
+    const silk = new THREE.MeshBasicMaterial({color:0xe45127});
+    this.scarf = new THREE.Group();
+    this.scarf.position.set(0,.59,-.09);
+    for (const side of [-1,1]) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(.07,.24+side*.04,.032), silk);
+      strip.position.set(side*.052,-.114,0);
+      strip.rotation.z = side*.22;
+      this.scarf.add(strip);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(.015,6,4),hemPal.material);
+      eye.position.set(side*.037,.052,.072);
+      headGroup.add(eye);
+    }
+    this.group.add(this.scarf);
 
     const shadow = contactShadow(0.29, 0.26);
     shadow.position.y = 0.014;
@@ -163,6 +179,8 @@ export class Ida {
 
   update(t, dt = 0.016) {
     if (!this.group.visible) return;
+    this.scarf.rotation.x = this.isMoving && !reducedMotion() ? .85 + Math.sin(t*16)*.16 : .42;
+    this.presenceMat.color.setHex(this.isMoving ? 0xffab46 : 0xfff8e6);
     if (this.presenceRing && this.presenceMat) {
       const pulse = Math.sin(t * 2.8);
       this.presenceMat.opacity = 0.42 + 0.22 * pulse;
@@ -291,12 +309,16 @@ export class Ida {
       if (this._pendingRequest) {
         const req = this._pendingRequest;
         this._pendingRequest = null;
-        this.isMoving = false;
         if (req.graph) {
           const freshPath = req.graph.findPath(this.currentTileId, req.steps[req.steps.length - 1].id);
           if (freshPath && freshPath.length >= 2) {
             const freshSteps = freshPath.map(id => ({ id, position: req.graph.pos(id).clone() }));
+            this.isMoving = false;
             this.walkPath(freshSteps, req.onEnter, req.onDone, req.graph);
+            return;
+          }
+          if (freshPath?.length === 1) {
+            finish(true);
             return;
           }
         }
@@ -355,7 +377,7 @@ export class Ida {
                 this.group.scale.setScalar(IDA_SCALE);
                 i++;
                 this.currentTileId = steps[i].id;
-                if (onEnter) onEnter(steps[i]);
+                if (onEnter) onEnter(steps[i], steps[i - 1].id);
                 advance();
               })
               .start();
@@ -406,11 +428,11 @@ export class Ida {
       }
 
       const stepDist = Math.hypot(visDx, visDz) + Math.abs(visDy) * 0.35;
-      const dur = THREE.MathUtils.clamp(stepDist * 265, 220, 380);
+      const dur = reducedMotion() ? 100 : THREE.MathUtils.clamp(stepDist * 265, 220, 380);
       sound.playStep();
 
       // Subtle stair-clearance arc so Ida's skirt glides cleanly over stair treads
-      const stairArc = Math.abs(visDy) > 0.1 ? Math.abs(visDy) * 0.24 : 0.035;
+      const stairArc = reducedMotion() ? 0 : Math.abs(visDy) > 0.1 ? Math.abs(visDy) * 0.24 : 0.035;
 
       this.gown.scale.set(1, 1, 1);
       const gownTw = new TWEEN.Tween(this.gown.scale)
@@ -447,7 +469,7 @@ export class Ida {
           this.group.position.copy(to);
           i++;
           this.currentTileId = steps[i].id;
-          if (onEnter) onEnter(steps[i]);
+          if (onEnter) onEnter(steps[i], steps[i - 1].id);
           advance();
         })
         .start();
@@ -680,6 +702,19 @@ export class Crow {
     beak.position.set(0, -0.005, 0.12);
     head.add(beak);
     this.head = head;
+    const plumage = new THREE.MeshBasicMaterial({color:0x73dfd5});
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(.117,.149,.063,8),plumage);
+    band.position.y = .47;
+    this.group.add(band);
+    for (const side of [-1,1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(.022,6,4),beakPal.material);
+      eye.position.set(side*.069,.02,.052);
+      head.add(eye);
+      const crest = new THREE.Mesh(new THREE.ConeGeometry(.039,.15,5),plumage);
+      crest.position.set(side*.041,.108,-.034);
+      crest.rotation.z = -side*.34;
+      head.add(crest);
+    }
 
     const tail = new THREE.Mesh(facet(new THREE.ConeGeometry(0.1, 0.24, 6)), cloak.material);
     tail.rotation.x = -Math.PI / 2.5;
@@ -703,6 +738,7 @@ export class Crow {
 
   squawk() {
     sound.playCrowSquawk();
+    if (reducedMotion()) return;
     new TWEEN.Tween(this.head.rotation).to({ x: -0.28 }, 130).yoyo(true).repeat(1).start();
   }
 

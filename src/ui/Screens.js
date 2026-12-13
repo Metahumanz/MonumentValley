@@ -3,7 +3,7 @@
 import { LevelSelect, formatDuration } from './LevelSelect.js';
 import { ThemeControls } from './ThemeControls.js';
 
-const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+const ROMAN_NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 
 export class Screens {
   constructor({ levels = [], sound, doc = globalThis.document, win = globalThis.window } = {}) {
@@ -69,6 +69,7 @@ export class Screens {
     this.btnFinaleChapters = byId('btn-finale-chapters');
     this.btnFinaleRestart = byId('btn-finale-restart');
 
+    this.objective = byId('objective');
     this.hintDock = byId('hint-dock');
     this.btnHintToggle = byId('btn-hint-toggle');
     this.hintPanel = byId('hint-panel');
@@ -76,6 +77,10 @@ export class Screens {
 
   toggleMute() {
     this.themeControls.toggleMute();
+  }
+
+  setObjective(text) {
+    if (this.objective && this.objective.textContent !== text) this.objective.textContent = text;
   }
 
   setHintExpanded(expanded) {
@@ -345,6 +350,7 @@ export class Screens {
   _onLevelComplete(d) {
     this.renderLevelGrid();
     this.refreshTitleControls();
+    if (this.btnNextLevel) this.btnNextLevel.textContent = d.hasNext ? '下一章' : '继续未完成章节';
     if (d.isFinale && d.summary) {
       this.levelSelect.populateFinale(d.summary);
       if (this.finaleModal) this.finaleModal.classList.add('active');

@@ -369,14 +369,16 @@ export const level8 = {
       sound.playSwitch();
       new TWEEN.Tween(plateProp.userData.pad.position).to({ y: 0.02 }, 180).start();
       gateTop.locked = false;
-      gateTop.step(1);
-      setTimeout(() => {
+      gateTop.onChange = () => {
+        if (gateTop.inTransit || gateTop.index !== 1) return;
+        gateTop.onChange = null;
         gateTop.locked = true;
         locked = true;
         opening = false;
         sound.playRotateSnap();
         g.refresh();
-      }, 450);
+      };
+      gateTop.step(1);
     };
 
     const enterInnerBox = () => {

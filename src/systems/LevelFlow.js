@@ -1,3 +1,4 @@
+import { reducedMotion } from '../systems/Motion.js';
 // Level lifecycle, walking orchestration, victory, and subtree disposal.
 
 import { Builder } from '../core/builder.js';
@@ -47,6 +48,8 @@ export function createLevelContext({ effects, cameraRig, acts }) {
 export class LevelFlow {
   constructor({ scene, ida, cameraRig, picker, input, runStats, effects = {}, callbacks = {}, sound } = {}) {
     Object.assign(this, { scene, ida, cameraRig, picker, input, runStats, effects, callbacks, sound });
+    this.transients = new THREE.Group();
+    this.scene.add(this.transients);
     this.builder = null;
     this.currentLevel = null;
     this.currentLevelIndex = 0;
@@ -68,7 +71,7 @@ export class LevelFlow {
   }
 
   spawnPulse(worldPos, color = 0xffd54f, { radius = 0.52, faceCam = false, duration = 640 } = {}) {
-    if (!worldPos || !this.scene) return;
+    if (!worldPos || !this.scene || reducedMotion()) return;
     const geom = new THREE.RingGeometry(radius * 0.68, radius, 28);
     if (!faceCam) geom.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshBasicMaterial({
@@ -79,7 +82,7 @@ export class LevelFlow {
     if (!faceCam) mesh.position.y += 0.03;
     else mesh.lookAt(worldPos.clone().add(CAM_DIR));
     mesh.renderOrder = 4;
-    this.scene.add(mesh);
+    this.transients.add(mesh);
 
     const obj = { s: 0.38, op: 0.88 };
     new TWEEN.Tween(obj)
@@ -90,7 +93,7 @@ export class LevelFlow {
         mat.opacity = obj.op;
       })
       .onComplete(() => {
-        this.scene.remove(mesh);
+        this.transients.remove(mesh);
         geom.dispose();
         mat.dispose();
       })
@@ -103,6 +106,7 @@ export class LevelFlow {
     const pos = this.ida.group.position.clone();
     const accent = (this.currentLevel && this.currentLevel.theme && this.currentLevel.theme.accent) || 0xffd54f;
 
+    if (reducedMotion()) return;
     this.ida.greet();
 
     for (let i = 0; i < rings; i++) {
@@ -128,7 +132,7 @@ export class LevelFlow {
       beam.position.copy(pos);
       beam.position.y += 1.1;
       beam.renderOrder = 4;
-      this.scene.add(beam);
+      this.transients.add(beam);
 
       const obj = { op: 0.28, s: 1.0 };
       new TWEEN.Tween(obj)
@@ -139,7 +143,7 @@ export class LevelFlow {
           beam.scale.set(obj.s, 1, obj.s);
         })
         .onComplete(() => {
-          this.scene.remove(beam);
+          this.transients.remove(beam);
           geom.dispose();
           mat.dispose();
         })
@@ -187,6 +191,7 @@ export class LevelFlow {
   }
 
   loadLevel(levelId, { showCurtain = undefined, isTitleShowcase = false, autoCloseMs = 0 } = {}) {
+    if (!levels.some(l => l.id === levelId)) return;
     this.teardownLevel();
     this.input.setCanvasCursor('default');
     const gen = ++this._levelGen;
@@ -227,6 +232,7 @@ export class LevelFlow {
     });
 
     this.builder._live = false;
+    this.builder.onDock = pos => this.spawnPulse(pos, 0xffeba0, { radius: .32, duration: 380 });
     this.builder.onUnlockCue = (worldPos) => this.spawnPulse(worldPos, 0xffd54f, { radius: 0.44, faceCam: true });
     this.levelRuntime = data.build(this.builder, ctx) || {};
     this.builder.terrains.forEach(t => t.build());
@@ -314,6 +320,9 @@ export class LevelFlow {
     this.cameraRig.stopTween();
     if (this.ida) this.ida.stopImmediate();
     TWEEN.removeAll();
+    disposeSubtree(this.transients);
+    this.transients.clear();
+    this.effects.resetFeedback?.();
 
     if (this.levelRuntime && this.levelRuntime.destroy) this.levelRuntime.destroy();
     if (this.builder) {
@@ -334,7 +343,7 @@ export class LevelFlow {
 
   tapTile(nodeId) {
     if (!nodeId || !this.builder) return;
-    if (this.callbacks.isInputLocked()) return;
+    if (this.victoryFired || this.callbacks.isInputLocked()) return;
 
     const graph = this.builder.graph;
     if (!graph.has(nodeId)) {
@@ -348,12 +357,9 @@ export class LevelFlow {
     const runWalk = (pathIds) => {
       if (this.effects.spawnTapRipple) this.effects.spawnTapRipple(nodeId);
       const steps = pathIds.map(id => ({ id, position: graph.pos(id).clone() }));
-      let prevStepId = fromId;
       this.ida.walkPath(
         steps,
-        step => {
-          const prevId = prevStepId;
-          prevStepId = step.id;
+        (step, prevId) => {
           this.ida.currentTileId = step.id;
           if (prevId && prevId !== step.id) {
             this.runStats.recordStep();
@@ -389,6 +395,10 @@ export class LevelFlow {
     runWalk(path);
   }
 
+  get allCleared() {
+    return this.runStats.getSummary().clearedCount === levels.length;
+  }
+
   triggerVictory() {
     if (this.victoryFired) return;
     this.victoryFired = true;
@@ -397,9 +407,14 @@ export class LevelFlow {
     this.runStats.pauseTimer();
     const levelId = this.currentLevel.id;
     this.runStats.recordCompletion(levelId, elapsedMs);
-    const isFinale = this.currentLevelIndex >= levels.length - 1;
     const summary = this.runStats.getSummary();
-    this.ida.celebrate();
+    const isFinale = this.allCleared;
+    if (reducedMotion()) {
+      this.sound?.playWin();
+    } else {
+      this.ida.celebrate();
+      this.spawnPulse(this.builder.graph.pos(this.levelRuntime.goalNodeId), 0xffed99);
+    }
     this.victoryTimer = setTimeout(() => {
       this.victoryTimer = null;
       this.callbacks.emit('levelComplete', {
@@ -409,19 +424,20 @@ export class LevelFlow {
         elapsedMs,
         steps: this.runStats.steps,
         interactions: this.runStats.interactions,
-        hasNext: !isFinale,
+        hasNext: this.currentLevelIndex < levels.length - 1,
         isFinale,
         summary
       });
       this.callbacks.setInputLocked(false);
-    }, 1450);
+    }, reducedMotion() ? 200 : 1450);
   }
 
   nextLevel() {
     if (this.currentLevelIndex + 1 < levels.length) {
       this.loadLevel(levels[this.currentLevelIndex + 1].id);
     } else {
-      this.loadLevel(1);
+      const next = this.runStats.getSummary().levels.find(l => !l.cleared);
+      this.loadLevel(next?.id ?? 1);
     }
   }
 

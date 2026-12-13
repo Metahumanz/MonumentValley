@@ -3,9 +3,13 @@
 export const RUN_STATS_KEY = 'mv_run_stats_v1';
 
 export class RunStats {
-  constructor({ levels = [], storage = globalThis.localStorage, now = () => performance.now() } = {}) {
+  constructor({ levels = [], storage, now = () => performance.now() } = {}) {
     this.levels = levels;
-    this.storage = storage;
+    try {
+      this.storage = storage === undefined ? globalThis.localStorage : storage;
+    } catch {
+      this.storage = null;
+    }
     this.now = now;
     this.stats = this.load();
     this.steps = 0;
@@ -20,7 +24,12 @@ export class RunStats {
       const raw = this.storage && this.storage.getItem(RUN_STATS_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === 'object') return parsed;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return Object.fromEntries(Object.entries(parsed).filter(([key, value]) =>
+            this.levels.some(level => String(level.id) === key) &&
+            value?.cleared === true && Number.isFinite(value.timeMs) && value.timeMs >= 0
+          ));
+        }
       }
     } catch {}
     return {};
