@@ -1,7 +1,6 @@
 """Run from the root with Python Playwright and a WebGL-capable Chromium."""
-from pathlib import Path
 from playwright.sync_api import sync_playwright
-import os, subprocess, sys, time, socket, contextlib
+import os, subprocess, sys, socket, contextlib
 
 @contextlib.contextmanager
 def browser():

@@ -18,6 +18,7 @@ import argparse
 # 全局状态跟踪
 SERVER_STATE = {
     'has_connected': False,
+    'loading_page': False,
     'last_heartbeat': 0.0,
     'shutdown_pending': False,
     'shutdown_time': 0.0,
@@ -26,7 +27,7 @@ SERVER_STATE = {
 }
 
 HEARTBEAT_TIMEOUT = 120.0   # 建立连接后无心跳的最大超时（秒，兼容浏览器后台标签页节流）
-SHUTDOWN_GRACE = 3.0        # 收到关闭信标后的防误触/刷新缓冲期（秒）
+SHUTDOWN_GRACE = 8.0        # 收到关闭信标后的防误触/刷新缓冲期（秒）
 INITIAL_GRACE = 600.0       # 启动后等待首次连接的宽限期（秒）
 
 class HeartbeatHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
@@ -49,6 +50,10 @@ class HeartbeatHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_GET(self):
+        # Chromium can send the old page's beacon AFTER the new document GET.
+        # Keep serving scripts until the replacement page's first heartbeat.
+        if self.path.split('?', 1)[0] in ('/', '/index.html'):
+            SERVER_STATE['loading_page'] = True
         SERVER_STATE['has_connected'] = True
         SERVER_STATE['last_heartbeat'] = time.time()
         SERVER_STATE['shutdown_pending'] = False
@@ -75,6 +80,7 @@ class HeartbeatHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         super().do_POST()
 
     def _handle_heartbeat(self):
+        SERVER_STATE['loading_page'] = False
         SERVER_STATE['has_connected'] = True
         SERVER_STATE['last_heartbeat'] = time.time()
         SERVER_STATE['shutdown_pending'] = False  # 如果页面只是刷新，重置关闭倒计时
@@ -86,9 +92,12 @@ class HeartbeatHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def _handle_shutdown(self):
-        SERVER_STATE['shutdown_pending'] = True
-        SERVER_STATE['shutdown_time'] = time.time()
-        body = b'{"status":"pending_shutdown"}'
+        if SERVER_STATE['loading_page']:
+            body = b'{"status":"loading"}'
+        else:
+            SERVER_STATE['shutdown_time'] = time.time()
+            SERVER_STATE['shutdown_pending'] = True
+            body = b'{"status":"pending_shutdown"}'
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.send_header('Content-Length', str(len(body)))
@@ -110,7 +119,7 @@ def monitor_heartbeat(server):
         time.sleep(0.5)
         now = time.time()
 
-        # 1. 收到浏览器窗口关闭信号 (beforeunload/pagehide beacon)
+        # 1. 收到浏览器窗口关闭信号 (pagehide beacon)
         if SERVER_STATE['shutdown_pending']:
             if now - SERVER_STATE['shutdown_time'] >= SHUTDOWN_GRACE:
                 print("\n🔔 [心跳监控] 检测到浏览器标签页已关闭（收到断开信号），正在自动停止服务...")

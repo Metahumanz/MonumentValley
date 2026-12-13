@@ -38,7 +38,8 @@ export function initHeartbeat(intervalMs = 2000) {
   });
 
   // Send shutdown beacon when tab/window is closing or navigating away
-  const onUnload = () => {
+  const onUnload = (event) => {
+    if (event.persisted || isExiting) return;
     isExiting = true;
     clearInterval(timer);
     try {
@@ -50,6 +51,5 @@ export function initHeartbeat(intervalMs = 2000) {
     } catch (e) {}
   };
 
-  window.addEventListener('beforeunload', onUnload);
   window.addEventListener('pagehide', onUnload);
 }

@@ -15,6 +15,23 @@ THREE.WebGLRenderer = class {
 const { GameApp } = await import('../src/app/GameApp.js');
 const { levels } = await import('../src/levels/registry.js');
 const routes = readFileSync('scripts/routes.txt','utf8').trim().split('\n');
+const { RenderBudget } = await import('../src/systems/RenderBudget.js');
+const { RunStats } = await import('../src/ui/RunStats.js');
+const ratios = [];
+const budget = new RenderBudget({setSize() {}, setPixelRatio(r){ratios.push(r);}},
+  {devicePixelRatio:3,navigator:{hardwareConcurrency:4}});
+budget.resize(390,844);
+assert.equal(ratios.at(-1),1.25);
+for (let i=0; i<20; i++) budget.sample(.060);
+assert.equal(ratios.at(-1),1);
+for (let i=0; i<900; i++) budget.sample(.016);
+assert.equal(ratios.at(-1),1.25);
+const storage = {data:'{',getItem(){return this.data;},setItem(key,data){this.data=data;}};
+const journal = new RunStats({levels,storage});
+assert.equal(journal.getSummary().clearedCount,0);
+journal.recordCompletion(1,2000);
+journal.recordCompletion(1,2500);
+assert.equal(new RunStats({levels,storage}).getSummary().levels[0].bestTimeMs,2000);
 const game = new GameApp({ viewport: null, events: null });
 const settle = () => {
   for (let i = 0; i < 50 && TWEEN.getAll().length; i++) {

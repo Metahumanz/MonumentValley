@@ -38,6 +38,8 @@ def play(level):
             p.wait_for_function("""!g.ida.isMoving && !g.cameraRig._camTween &&
                 !g.builder.mechanisms.some(m=>m.inTransit) && (!g.inputLocked || g.levelFlow.victoryFired)""")
         def shot(label):
+            # Wait for pending paints, especially on software WebGL.
+            p.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done())))')
             p.screenshot(path=f'chapter-{level}-{label}.png',scale='css',timeout=120000)
         if touch:
             press('#btn-title-chapters')
@@ -48,6 +50,13 @@ def play(level):
         else:
             press('#btn-start-journey')
             p.keyboard.press('Enter')
+            wait()
+            p.mouse.click(4,4)
+            assert p.evaluate("g.stats.steps===0 && !g.ida.isMoving")
+            p.keyboard.press('r')
+            p.wait_for_function('g.curtainActive')
+            p.keyboard.press('Enter')
+            assert p.evaluate("g.stats.steps===0 && g.stats.interactions===0")
         wait()
         assert p.evaluate("g.currentLevel.id")==level
         p.wait_for_timeout(1200)
@@ -73,8 +82,10 @@ def play(level):
         assert not p.evaluate("document.querySelector('#finale-modal').classList.contains('active')")
         shot('win')
         print('victory',p.evaluate("g.runStats[g.currentLevel.id]"),flush=True)
-        p.reload()
-        p.wait_for_function('window.gameInstance && gameInstance.getRunSummary().clearedCount===1')
+        assert p.evaluate("JSON.parse(localStorage.getItem('mv_run_stats_v1'))[g.currentLevel.id].cleared")
+        p.reload(wait_until='domcontentloaded')
+        assert p.evaluate('window.gameInstance?.getRunSummary().clearedCount') == 1, p.errors
+        assert p.locator('#btn-continue-journey').is_visible()
         assert not p.errors,p.errors
         print('PASS reload',level,flush=True)
 

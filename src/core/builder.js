@@ -486,6 +486,7 @@ export class Terrain {
 
   build() {
     const parentOffset = this._localActOffset();
+    const windowMaterials = new Map();
 
     for (const [key, col] of this.cells) {
       const [xs, zs] = key.split('|');
@@ -535,9 +536,12 @@ export class Terrain {
             cornice.position.set(x, run.top - 0.14, z);
             this.group.add(cornice);
 
-            const slitMat = new THREE.MeshBasicMaterial({
-              color: run.palette.core.clone().multiplyScalar(0.72)
-            });
+            if (!windowMaterials.has(run.palette)) {
+              windowMaterials.set(run.palette, new THREE.MeshBasicMaterial({
+                color: run.palette.core.clone().multiplyScalar(0.72)
+              }));
+            }
+            const slitMat = windowMaterials.get(run.palette);
             const winY = run.top - 1.15;
             if (!hasSouth && winY > run.bottom + 0.6) {
               const slitZ = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 0.02), slitMat);
@@ -600,6 +604,45 @@ export class Terrain {
         this.act
       );
     }
+    // Only the static stonework inside one terrain shares a transform.
+    // Keep hit volumes, doors and mechanisms separate for picking and motion.
+    batchStonework(this.group);
+  }
+}
+
+function batchStonework(group) {
+  const batches = new Map();
+  for (const mesh of group.children) {
+    if (!mesh.isMesh || !mesh.visible || mesh.userData.walkable) continue;
+    if (!batches.has(mesh.material)) batches.set(mesh.material, []);
+    batches.get(mesh.material).push(mesh);
+  }
+
+  for (const [material, meshes] of batches) {
+    if (meshes.length < 2) continue;
+    const geometry = new THREE.BufferGeometry();
+    // These box and arch meshes are indexed, untextured and rigid.
+    const count = meshes.reduce((n,m) => n + m.geometry.index.count, 0);
+    const positions = new Float32Array(count * 3);
+    const normals = new Float32Array(count * 3);
+    const v = new THREE.Vector3();
+    let offset = 0;
+    for (const mesh of meshes) {
+      mesh.updateMatrix();
+      const { attributes, index } = mesh.geometry;
+      for (const i of index.array) {
+        v.fromBufferAttribute(attributes.position,i).applyMatrix4(mesh.matrix).toArray(positions,offset);
+        v.fromBufferAttribute(attributes.normal,i).applyQuaternion(mesh.quaternion).toArray(normals,offset);
+        offset += 3;
+      }
+      group.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions,3));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(normals,3));
+    const batch = new THREE.Mesh(geometry, material);
+    batch.userData.stonework = true;
+    group.add(batch);
   }
 }
 

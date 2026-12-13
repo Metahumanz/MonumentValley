@@ -10,8 +10,7 @@ export class RenderBudget {
   }
 
   resize(width, height) {
-    this.width = width;
-    this.height = height;
+    this.floor = width < 500 ? 1 : .75;
     const maxPixels = this.small ? 820000 : 1800000;
     this.ceiling = Math.min(this.viewport?.devicePixelRatio || 1,
       this.small ? 1.25 : 1.75, Math.sqrt(maxPixels / (width * height)));
@@ -20,7 +19,7 @@ export class RenderBudget {
   }
 
   apply() {
-    this.renderer.setPixelRatio(Math.min(this.ceiling, Math.max(.65, this.ceiling * this.quality)));
+    this.renderer.setPixelRatio(Math.min(this.ceiling, Math.max(this.floor, this.ceiling * this.quality)));
   }
 
   sample(dt) {
