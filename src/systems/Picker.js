@@ -1,0 +1,182 @@
+// Pure read-only raycast picking, depth preference, and screen-space proximity assist.
+
+export class Picker {
+  constructor({ camera, domElement } = {}) {
+    this.camera = camera;
+    this.domElement = domElement;
+    this.raycaster = new THREE.Raycaster();
+    this.pointer = new THREE.Vector2();
+    this._pickerMap = null;
+    this._pickerList = null;
+    this._cacheBuilder = null;
+    this._cacheAct = null;
+  }
+
+  invalidateCache() {
+    this._pickerMap = null;
+    this._pickerList = null;
+    this._cacheBuilder = null;
+    this._cacheAct = null;
+  }
+
+  updatePointer(clientX, clientY) {
+    const rect = this.domElement.getBoundingClientRect();
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+  }
+
+  worldToScreen(vec3) {
+    const rect = this.domElement.getBoundingClientRect();
+    const p = vec3.clone().project(this.camera);
+    return {
+      x: ((p.x + 1) * 0.5) * rect.width + rect.left,
+      y: ((-p.y + 1) * 0.5) * rect.height + rect.top
+    };
+  }
+
+  isPickerActive(p, activeAct = 0) {
+    if (!p || !p.object) return false;
+    if (activeAct && p.act && p.act !== activeAct) return false;
+    if (p.object.userData && p.object.userData.pickDisabled) return false;
+    if (p.kind === 'handle' && (p.object.visible === false || (p.mechanism && p.mechanism._handleHidden))) {
+      return false;
+    }
+    // Traverse ancestors only: invisible tile hitboxes remain pickable unless an ancestor is hidden or pickDisabled.
+    let cur = p.object.parent;
+    while (cur) {
+      if (cur.visible === false || (cur.userData && cur.userData.pickDisabled)) return false;
+      cur = cur.parent;
+    }
+    return true;
+  }
+
+  _ensureCache(builder, activeAct) {
+    if (this._pickerMap && this._cacheBuilder === builder && this._cacheAct === activeAct) {
+      return;
+    }
+    this._pickerMap = new Map();
+    this._pickerList = [];
+    this._cacheBuilder = builder;
+    this._cacheAct = activeAct;
+    for (const p of builder.pickers) {
+      if (!p || !p.object) continue;
+      if (activeAct && p.act && p.act !== activeAct) continue;
+      this._pickerMap.set(p.object, p);
+      this._pickerList.push(p);
+    }
+  }
+
+  findNearbyHandle(builder, activeAct, clientX, clientY, maxDist) {
+    if (!builder || clientX === null || clientY === null) return null;
+    const wp = new THREE.Vector3();
+    let best = null;
+    let bestDist = maxDist;
+    for (const p of builder.pickers) {
+      if (!this.isPickerActive(p, activeAct) || p.kind !== 'handle') continue;
+      if (!p.mechanism || p.mechanism.locked || p.mechanism._handleHidden) continue;
+      p.object.getWorldPosition(wp);
+      const sc = this.worldToScreen(wp);
+      const d = Math.hypot(clientX - sc.x, clientY - sc.y);
+      if (d < bestDist) {
+        bestDist = d;
+        best = { picker: p, distance: 0, point: wp.clone() };
+      }
+    }
+    return best;
+  }
+
+  pick({ builder, activeAct = 0, idaTileId = null, clientX = null, clientY = null, isTouch = false } = {}) {
+    if (!builder) return null;
+    this._ensureCache(builder, activeAct);
+
+    const activeObjects = [];
+    for (const p of this._pickerList) {
+      if (this.isPickerActive(p, activeAct)) activeObjects.push(p.object);
+    }
+    const hits = this.raycaster.intersectObjects(activeObjects, true);
+
+    if (hits.length) {
+      const topDist = hits[0].distance;
+      // 1. Prefer handles only if the handle is at or near the frontmost hit (not occluded behind terrain)
+      for (const h of hits) {
+        if (h.distance > topDist + 0.65) break;
+        let o = h.object;
+        while (o && !this._pickerMap.has(o)) o = o.parent;
+        const p = o ? this._pickerMap.get(o) : null;
+        if (p && p.kind === 'handle') {
+          return { picker: p, distance: h.distance, point: h.point };
+        }
+      }
+
+      // 2. Collect unique candidate pickers along the ray in depth order
+      const candidates = [];
+      const seen = new Set();
+      for (const h of hits) {
+        let o = h.object;
+        while (o && !this._pickerMap.has(o)) o = o.parent;
+        const p = o ? this._pickerMap.get(o) : null;
+        if (p && !seen.has(p)) {
+          seen.add(p);
+          candidates.push({ picker: p, distance: h.distance, point: h.point });
+        }
+      }
+
+      if (candidates.length) {
+        const fromId = idaTileId;
+        for (const c of candidates) {
+          const tileId = c.picker.ref && c.picker.ref.userData && c.picker.ref.userData.tileId;
+          if (c.picker.kind === 'both' && tileId === fromId) return c;
+          if (c.picker.kind === 'portal' && tileId === fromId && builder.graph.getPortalTarget(tileId)) return c;
+          if (tileId && fromId && tileId !== fromId) {
+            const path = builder.graph.findPath(fromId, tileId);
+            if (path && path.length >= 2) return c;
+          }
+        }
+        if (isTouch) {
+          const nearHandle = this.findNearbyHandle(builder, activeAct, clientX, clientY, 34);
+          if (nearHandle) return nearHandle;
+        }
+        return candidates[0];
+      }
+    }
+
+    // 3. Screen-space proximity assist (expanded for touch)
+    if (clientX !== null && clientY !== null) {
+      const nearHandle = this.findNearbyHandle(builder, activeAct, clientX, clientY, isTouch ? 46 : 26);
+      if (nearHandle) return nearHandle;
+
+      const fromId = idaTileId;
+      let bestReachable = null;
+      let bestReachDist = isTouch ? 42 : 26;
+      let bestAny = null;
+      let bestAnyDist = isTouch ? 36 : 22;
+      for (const p of builder.pickers) {
+        if (!this.isPickerActive(p, activeAct)) continue;
+        if (p.kind !== 'tile' && p.kind !== 'both' && p.kind !== 'portal') continue;
+        const tileId = p.ref && p.ref.userData && p.ref.userData.tileId;
+        if (!tileId) continue;
+        const pos = builder.graph.pos(tileId);
+        if (!pos) continue;
+        const sc = this.worldToScreen(pos);
+        const d = Math.hypot(clientX - sc.x, clientY - sc.y);
+        const portalReady = p.kind === 'portal' && tileId === fromId && !!builder.graph.getPortalTarget(tileId);
+        if ((portalReady || (fromId && tileId !== fromId)) && d < bestReachDist) {
+          const path = portalReady ? [fromId] : builder.graph.findPath(fromId, tileId);
+          if (portalReady || (path && path.length >= 2)) {
+            bestReachDist = d;
+            bestReachable = { picker: p, distance: 0, point: pos };
+          }
+        }
+        if (d < bestAnyDist) {
+          bestAnyDist = d;
+          bestAny = { picker: p, distance: 0, point: pos };
+        }
+      }
+      if (bestReachable) return bestReachable;
+      if (bestAny) return bestAny;
+    }
+
+    return null;
+  }
+}

@@ -1,0 +1,77 @@
+// Level selection grid and finale breakdown rendering.
+
+export function formatDuration(ms) {
+  const safe = Math.max(0, Math.round(ms || 0));
+  const tenths = Math.floor((safe % 1000) / 100);
+  const totalSec = Math.floor(safe / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+}
+
+export class LevelSelect {
+  constructor({ levels = [], doc = globalThis.document } = {}) {
+    this.levels = levels;
+    this.doc = doc;
+  }
+
+  renderGrid({ summary, currentLevelId = 1, isOnTitleScreen = true, onSelectLevel } = {}) {
+    const levelGrid = this.doc && this.doc.getElementById('level-grid');
+    if (!levelGrid || !summary) return;
+    levelGrid.innerHTML = '';
+    this.levels.forEach(lvl => {
+      const stat = summary.levels.find(x => x.id === lvl.id);
+      const timeBadge = stat && stat.cleared
+        ? `<span class="level-card-time">${formatDuration(stat.timeMs)}</span>`
+        : '';
+      const card = this.doc.createElement('div');
+      card.className = 'level-card';
+      if (!isOnTitleScreen && lvl.id === currentLevelId) card.classList.add('current');
+      card.style.setProperty('--accent', lvl.theme.accent);
+      card.innerHTML = `
+        <div class="level-badge">${String(lvl.id).padStart(2, '0')}</div>
+        <div class="level-card-info">
+          <h4>${lvl.title}</h4>
+          <p>${lvl.subtitle}</p>
+        </div>
+        ${timeBadge}
+      `;
+      card.addEventListener('click', () => {
+        if (onSelectLevel) onSelectLevel(lvl.id);
+      });
+      levelGrid.appendChild(card);
+    });
+  }
+
+  populateFinale(summary) {
+    if (!this.doc || !summary) return;
+    const totalEl = this.doc.getElementById('finale-total-time');
+    const fastestEl = this.doc.getElementById('finale-fastest');
+    const opsEl = this.doc.getElementById('finale-ops');
+    const listEl = this.doc.getElementById('finale-breakdown');
+
+    if (totalEl) totalEl.textContent = formatDuration(summary.totalTimeMs);
+    if (fastestEl) {
+      fastestEl.textContent = summary.fastest
+        ? `第${summary.fastest.id}章 · ${formatDuration(summary.fastest.timeMs)}`
+        : '--';
+    }
+    if (opsEl) opsEl.textContent = `${summary.totalSteps} / ${summary.totalInteractions}`;
+
+    if (listEl) {
+      const maxMs = Math.max(1, ...summary.levels.map(x => x.timeMs || 0));
+      listEl.innerHTML = summary.levels.map(item => {
+        const pct = item.cleared ? Math.max(8, Math.round((item.timeMs / maxMs) * 100)) : 0;
+        const timeStr = item.cleared ? formatDuration(item.timeMs) : '未完成';
+        return `
+          <div class="finale-row" style="--accent: ${item.accent}">
+            <span class="finale-dot"></span>
+            <span class="finale-name">${item.title}</span>
+            <div class="finale-bar-wrap"><div class="finale-bar" style="width:${pct}%"></div></div>
+            <span class="finale-time">${timeStr}</span>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+}

@@ -5,6 +5,7 @@ import { WalkGraph } from './graph.js';
 
 const EPS = 0.035;
 const PICK_MATERIAL = new THREE.MeshBasicMaterial({ visible: false });
+PICK_MATERIAL.userData.shared = true;
 
 export class Builder {
   constructor() {

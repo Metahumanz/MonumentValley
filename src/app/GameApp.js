@@ -1,0 +1,385 @@
+// Composition root: constructs core systems, manages lifecycle, and exposes the public Game API.
+
+import { sound } from '../audio.js';
+import { Ida } from '../entities.js';
+import { levels } from '../levels/registry.js';
+import { CameraRig } from '../systems/CameraRig.js';
+import { InputController } from '../systems/Input.js';
+import { LevelFlow } from '../systems/LevelFlow.js';
+import { Picker } from '../systems/Picker.js';
+import { RunStats } from '../ui/RunStats.js';
+import { GameLoop } from './GameLoop.js';
+
+export class GameApp {
+  constructor({ container = null, screens = null, startOnTitle = false, viewport = globalThis, events = globalThis } = {}) {
+    this.container = container;
+    this.screens = screens;
+    this._viewport = viewport;
+    this._events = events;
+
+    this.isOnTitleScreen = !!startOnTitle;
+    this.inputLocked = false;
+    this._fallbackCurtainActive = false;
+
+    this.stats = new RunStats({ levels });
+
+    this._initStage();
+    this.ida = new Ida();
+    this.scene.add(this.ida.group);
+
+    const width = (this._viewport && this._viewport.innerWidth) || 1280;
+    const height = (this._viewport && this._viewport.innerHeight) || 800;
+    this.cameraRig = new CameraRig({
+      scene: this.scene,
+      aspect: width / height,
+      onSkyChange: (topHex, botHex) => {
+        if (this.screens) this.screens.applySkyGradient(topHex, botHex);
+      },
+      sound
+    });
+
+    this.picker = new Picker({
+      camera: this.cameraRig.camera,
+      domElement: this.renderer.domElement
+    });
+
+    this.input = new InputController({
+      domElement: this.renderer.domElement,
+      picker: this.picker,
+      getContext: () => ({
+        builder: this.levelFlow ? this.levelFlow.builder : null,
+        activeAct: this.levelFlow ? this.levelFlow.activeAct : 0,
+        ida: this.ida,
+        currentLevel: this.levelFlow ? this.levelFlow.currentLevel : null,
+        inputLocked: this.inputLocked,
+        isOnTitleScreen: this.isOnTitleScreen,
+        curtainActive: this.curtainActive
+      }),
+      callbacks: {
+        onTapTile: (nodeId) => this.tapTile(nodeId),
+        onInteraction: () => this.stats.recordInteraction(),
+        onHighlightTile: (pos, accent) => this._showHighlight(pos, accent),
+        onClearHighlight: () => this._clearHighlight(),
+        onResize: (w, h) => this._handleResize(w, h),
+        onRestart: () => this.restartLevel(),
+        onToggleMute: () => { if (this.screens) this.screens.toggleMute(); },
+        onEscape: () => { if (this.screens) this.screens.handleEscape({ isOnTitleScreen: this.isOnTitleScreen, curtainActive: this.curtainActive }); },
+        onConfirm: () => { if (this.screens) this.screens.handleConfirm({ isOnTitleScreen: this.isOnTitleScreen, curtainActive: this.curtainActive }); },
+        onJumpLevel: (id) => this.loadLevel(id)
+      },
+      sound,
+      win: this._viewport
+    });
+
+    this.levelFlow = new LevelFlow({
+      scene: this.scene,
+      ida: this.ida,
+      cameraRig: this.cameraRig,
+      picker: this.picker,
+      input: this.input,
+      runStats: this.stats,
+      effects: {
+        spawnTapRipple: (nodeId) => this._spawnTapRipple(nodeId),
+        pulseHighlight: (nodeId) => this._pulseHighlight(nodeId),
+        clearHighlight: () => this._clearHighlight()
+      },
+      callbacks: {
+        isOnTitleScreen: () => this.isOnTitleScreen,
+        setOnTitleScreen: (v) => { this.isOnTitleScreen = !!v; },
+        isInputLocked: () => this.inputLocked,
+        setInputLocked: (v) => { this.inputLocked = !!v; },
+        isCurtainActive: () => this.curtainActive,
+        hasCurtainDom: () => !!(this.screens && this.screens.hasCurtainDom()),
+        showCurtain: (data, opts) => this.showChapterCurtain(data, opts),
+        dismissCurtain: (opts) => this.dismissCurtain(opts),
+        closeResultModals: () => { if (this.screens) this.screens.closeResultModals(); },
+        syncOverlay: () => this._syncOverlayState(),
+        emit: (name, detail) => this._emit(name, detail)
+      },
+      sound
+    });
+
+    this.input.bind();
+    if (this.isOnTitleScreen) {
+      this.showTitleScreen({ loadBackdrop: true });
+    } else {
+      this.loadLevel(1);
+    }
+
+    this.loop = new GameLoop({
+      onFrame: (t, dt) => this._onFrame(t, dt)
+    });
+    this.loop.start();
+  }
+
+  /* ------------------------------------------------- backwards-compat getters */
+
+  get camera() { return this.cameraRig.camera; }
+  get cameraTarget() { return this.cameraRig.cameraTarget; }
+  get cameraZoom() { return this.cameraRig.cameraZoom; }
+  set cameraZoom(v) { this.cameraRig.cameraZoom = v; }
+  get currentLevel() { return this.levelFlow.currentLevel; }
+  get currentLevelIndex() { return this.levelFlow.currentLevelIndex; }
+  get builder() { return this.levelFlow.builder; }
+  get levelRuntime() { return this.levelFlow.levelRuntime; }
+  get activeAct() { return this.levelFlow.activeAct; }
+  get clipReport() { return this.levelFlow.clipReport; }
+  get curtainActive() { return this.screens ? this.screens.curtainActive : this._fallbackCurtainActive; }
+  get runStats() { return this.stats.stats; }
+  get _levelSteps() { return this.stats.steps; }
+  get _levelInteractions() { return this.stats.interactions; }
+  get _levelGen() { return this.levelFlow._levelGen; }
+
+  /* --------------------------------------------------------------- stage */
+
+  _initStage() {
+    this.scene = new THREE.Scene();
+
+    const width = (this._viewport && this._viewport.innerWidth) || 1280;
+    const height = (this._viewport && this._viewport.innerHeight) || 800;
+    const dpr = (this._viewport && this._viewport.devicePixelRatio) || 1;
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: true, alpha: true, powerPreference: 'high-performance'
+    });
+    this.renderer.setSize(width, height);
+    this.renderer.setPixelRatio(Math.min(dpr, 2));
+    this.renderer.setClearColor(0x000000, 0);
+    if (this.container) {
+      this.container.appendChild(this.renderer.domElement);
+    }
+
+    const hl = new THREE.Group();
+    const disc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.42, 24).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.35, depthWrite: false })
+    );
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.36, 0.46, 28).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })
+    );
+    ring.position.y = 0.002;
+    hl.add(disc, ring);
+    hl.visible = false;
+    hl.renderOrder = 2;
+    this.highlight = hl;
+    this.highlightDisc = disc;
+    this.highlightRing = ring;
+    this.scene.add(hl);
+
+    const rippleMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide
+    });
+    const ripple = new THREE.Mesh(
+      new THREE.RingGeometry(0.30, 0.40, 28).rotateX(-Math.PI / 2),
+      rippleMat
+    );
+    ripple.visible = false;
+    ripple.renderOrder = 3;
+    this.tapRipple = ripple;
+    this.tapRippleMat = rippleMat;
+    this.scene.add(ripple);
+  }
+
+  _handleResize(width, height) {
+    if (!width || !height) return;
+    this.renderer.setSize(width, height);
+    this.cameraRig.resize(width, height, {
+      builder: this.levelFlow.builder,
+      activeAct: this.levelFlow.activeAct,
+      levelRuntime: this.levelFlow.levelRuntime
+    });
+  }
+
+  _emit(name, detail) {
+    if (this._events && this._events.dispatchEvent) {
+      this._events.dispatchEvent(new CustomEvent(name, { detail }));
+    }
+  }
+
+  _syncOverlayState() {
+    if (this.screens) {
+      this.screens.syncOverlay({
+        isOnTitleScreen: this.isOnTitleScreen,
+        curtainActive: this.curtainActive
+      });
+    }
+  }
+
+  _showHighlight(pos, accent) {
+    if (!this.highlight) return;
+    this.highlight.position.set(pos.x, pos.y + 0.02, pos.z);
+    this.highlight.visible = true;
+    const c = new THREE.Color(accent || 0xffffff);
+    this.highlightDisc.material.color.copy(c);
+    this.highlightRing.material.color.copy(c);
+  }
+
+  _clearHighlight() {
+    if (this.highlight) this.highlight.visible = false;
+  }
+
+  _spawnTapRipple(nodeId) {
+    if (!this.tapRipple || !this.builder) return;
+    const pos = this.builder.graph.pos(nodeId);
+    if (!pos) return;
+    const accent = new THREE.Color((this.currentLevel && this.currentLevel.theme && this.currentLevel.theme.accent) || 0xffffff);
+    this.tapRippleMat.color.copy(accent);
+    this.tapRippleMat.opacity = 0.9;
+    this.tapRipple.position.set(pos.x, pos.y + 0.025, pos.z);
+    this.tapRipple.scale.set(0.45, 0.45, 0.45);
+    this.tapRipple.visible = true;
+    const obj = { s: 0.45, o: 0.9 };
+    new TWEEN.Tween(obj)
+      .to({ s: 1.55, o: 0 }, 420)
+      .easing(TWEEN.Easing.Cubic.Out)
+      .onUpdate(() => {
+        this.tapRipple.scale.set(obj.s, obj.s, obj.s);
+        this.tapRippleMat.opacity = obj.o;
+      })
+      .onComplete(() => {
+        this.tapRipple.visible = false;
+      })
+      .start();
+  }
+
+  _pulseHighlight(nodeId) {
+    if (!this.builder || !this.highlight) return;
+    const pos = this.builder.graph.pos(nodeId);
+    if (!pos) return;
+    this.highlight.position.set(pos.x, pos.y + 0.02, pos.z);
+    this.highlight.visible = true;
+    new TWEEN.Tween(this.highlight.scale)
+      .to({ x: 1.5, y: 1.5, z: 1.5 }, 260)
+      .yoyo(true).repeat(1)
+      .easing(TWEEN.Easing.Quadratic.Out)
+      .onComplete(() => { this.highlight.scale.set(1, 1, 1); })
+      .start();
+  }
+
+  _onFrame(t, dt) {
+    const builder = this.levelFlow.builder;
+    const runtime = this.levelFlow.levelRuntime;
+    if (builder) {
+      for (const m of builder.mechanisms) {
+        if (m.update) m.update();
+      }
+      for (const fn of builder.animators) {
+        fn(t);
+      }
+      for (const wm of builder.waterMeshes) {
+        wm.uniforms.uTime.value = t;
+        if (wm.uniforms.uCenter) {
+          wm.uniforms.uCenter.value.set(this.cameraRig.cameraTarget.x, this.cameraRig.cameraTarget.z);
+        }
+      }
+    }
+    if (runtime && runtime.update) {
+      runtime.update(t, dt);
+    }
+    this.input.syncRider();
+    this.input.syncMechanismHandles(true);
+    if (this.ida) {
+      this.ida.update(t, dt);
+    }
+
+    if (this.inputLocked && this.highlight) {
+      this.highlight.visible = false;
+    }
+    if (this.highlight && this.highlight.visible) {
+      const s = 1 + Math.sin(t * 4) * 0.06;
+      this.highlightRing.scale.set(s, 1, s);
+    }
+
+    this.cameraRig.update(t, { isOnTitleScreen: this.isOnTitleScreen });
+    this.renderer.render(this.scene, this.cameraRig.camera);
+  }
+
+  /* ------------------------------------------------------------ public API */
+
+  showTitleScreen({ loadBackdrop = false } = {}) {
+    this.dismissCurtain({ silent: true });
+    this.isOnTitleScreen = true;
+    this.inputLocked = true;
+    this.pauseTimer();
+    if (this.screens) this.screens.closeResultModals();
+    if (loadBackdrop || !this.builder) {
+      this.loadLevel(1, { showCurtain: false, isTitleShowcase: true });
+    } else {
+      this.cameraRig.saveTitleBaseTarget();
+    }
+    this._syncOverlayState();
+    this._emit('titleScreenShown', { summary: this.getRunSummary() });
+  }
+
+  startJourney({ reset = true, levelId = 1, autoCloseMs = 0 } = {}) {
+    if (reset) this.resetRunStats();
+    this.isOnTitleScreen = false;
+    this.loadLevel(levelId, { showCurtain: true, autoCloseMs });
+  }
+
+  showChapterCurtain(levelData, { autoCloseMs = 0, onDone = null } = {}) {
+    if (!this.screens || !this.screens.hasCurtainDom()) {
+      this._fallbackCurtainActive = false;
+      this.stats.startTimer();
+      if (onDone) onDone();
+      return;
+    }
+    this.inputLocked = true;
+    this.screens.showCurtain(levelData, {
+      autoCloseMs,
+      onDone: () => {
+        if (!this.isOnTitleScreen) {
+          this.inputLocked = false;
+          this.stats.startTimer();
+          this.levelFlow.scheduleAnnounce(120);
+        }
+        this._syncOverlayState();
+        if (onDone) onDone();
+      }
+    });
+  }
+
+  dismissCurtain({ silent = false } = {}) {
+    this._fallbackCurtainActive = false;
+    if (this.screens) {
+      this.screens.dismissCurtain({ silent });
+    }
+  }
+
+  pauseTimer() { this.stats.pauseTimer(); }
+  resumeTimer() { this.stats.resumeTimer(); }
+  getCurrentLevelElapsedMs() { return this.stats.getElapsedMs(); }
+  resetRunStats() { this.stats.reset(); }
+  getRunSummary() { return this.stats.getSummary(); }
+
+  loadLevel(levelId, opts = {}) { this.levelFlow.loadLevel(levelId, opts); }
+  teardownLevel() { this.levelFlow.teardownLevel(); }
+  restartLevel() { this.levelFlow.restartLevel(); }
+  nextLevel() { this.levelFlow.nextLevel(); }
+  tapTile(nodeId) { this.levelFlow.tapTile(nodeId); }
+  spawnPulse(worldPos, color, opts) { this.levelFlow.spawnPulse(worldPos, color, opts); }
+  transitionAct(opts) { this.levelFlow.transitionAct(opts); }
+  setActImmediate(actId) { this.levelFlow.setActImmediate(actId); }
+  announceIda(opts) { this.levelFlow.announceIda(opts); }
+
+  worldToScreen(vec3) { return this.picker.worldToScreen(vec3); }
+  pickAtPointer(clientX = null, clientY = null, isTouch = false) {
+    return this.picker.pick({
+      builder: this.builder,
+      activeAct: this.activeAct,
+      idaTileId: this.ida ? this.ida.currentTileId : null,
+      clientX,
+      clientY,
+      isTouch
+    });
+  }
+
+  computeFrame(opts = {}) { return this.cameraRig.computeFrame(this.builder, this.activeAct, opts); }
+  reframe(opts = {}, duration = 850) { this.cameraRig.reframe(this.builder, this.activeAct, opts, duration); }
+  flyCameraTo(target, zoom, duration = 650) { this.cameraRig.flyCameraTo(target, zoom, duration); }
+  shiftAtmosphere(opts = {}) { this.cameraRig.shiftAtmosphere(opts, this.currentLevel); }
+
+  syncRider() { this.input.syncRider(); }
+  syncMechanismHandles(animate = true) { this.input.syncMechanismHandles(animate); }
+}
