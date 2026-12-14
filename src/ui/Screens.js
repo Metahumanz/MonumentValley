@@ -345,6 +345,7 @@ export class Screens {
   _onLevelComplete(d) {
     this.renderLevelGrid();
     this.refreshTitleControls();
+    if (this.btnNextLevel) this.btnNextLevel.textContent = d.hasNext ? '下一章' : '继续未完成章节';
     if (d.isFinale && d.summary) {
       this.levelSelect.populateFinale(d.summary);
       if (this.finaleModal) this.finaleModal.classList.add('active');

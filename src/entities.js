@@ -291,12 +291,16 @@ export class Ida {
       if (this._pendingRequest) {
         const req = this._pendingRequest;
         this._pendingRequest = null;
-        this.isMoving = false;
         if (req.graph) {
           const freshPath = req.graph.findPath(this.currentTileId, req.steps[req.steps.length - 1].id);
           if (freshPath && freshPath.length >= 2) {
             const freshSteps = freshPath.map(id => ({ id, position: req.graph.pos(id).clone() }));
+            this.isMoving = false;
             this.walkPath(freshSteps, req.onEnter, req.onDone, req.graph);
+            return;
+          }
+          if (freshPath?.length === 1) {
+            finish(true);
             return;
           }
         }
@@ -355,7 +359,7 @@ export class Ida {
                 this.group.scale.setScalar(IDA_SCALE);
                 i++;
                 this.currentTileId = steps[i].id;
-                if (onEnter) onEnter(steps[i]);
+                if (onEnter) onEnter(steps[i], steps[i - 1].id);
                 advance();
               })
               .start();
@@ -447,7 +451,7 @@ export class Ida {
           this.group.position.copy(to);
           i++;
           this.currentTileId = steps[i].id;
-          if (onEnter) onEnter(steps[i]);
+          if (onEnter) onEnter(steps[i], steps[i - 1].id);
           advance();
         })
         .start();

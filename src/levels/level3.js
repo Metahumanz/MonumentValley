@@ -7,7 +7,8 @@
 
 import {
   dome, minaret, pillar, lantern, arch, pressurePlate, portalDoor,
-  toggleCrystal, prismRelay, goalAltar, cypress, water, lotusBeacon, banner, floatingObelisk
+  toggleCrystal, prismRelay, goalAltar, cypress, water, lotusBeacon, banner, floatingObelisk,
+  opticalLens
 } from '../core/props.js';
 import { Rotator, Elevator, HingedBridge } from '../mechanisms.js';
 import { sound } from '../audio.js';
@@ -16,7 +17,7 @@ export const level3 = {
   id: 3,
   title: '第三章 · 水宫',
   subtitle: 'Water Palace',
-  description: '四方高台环水而立，光影所至即是通路。',
+  description: '四方高台环水而立，双塔光启方成归途。',
   theme: {
     skyTop: '#efe6fb', skyBottom: '#cbb8ea', accent: '#7a5cc4',
     haze: '#ddd0f4', hazeAmount: 0.18
@@ -135,6 +136,7 @@ export const level3 = {
     let portalMode = 0; // 0 = Gold -> West Bell Balcony, 1 = Violet -> East Spire Balcony
     let bellActivated = false;
     let liftUnlocked = false;
+    let summitReady = false;
 
     const g = b.graph;
     g.chain([start, p1, prismBtn]);
@@ -161,9 +163,9 @@ export const level3 = {
     // Orientation 1 (North, 90°): arm_tip at (2, 0, -1) meets north_b (2, 0, -2)
     g.rule(['arm_tip', northB], () => arm.stepIndex === 1);
 
-    // Summit drawbridge + lift
-    g.rule([northB, 'sum_db', 'north_lift_top'], () => bellActivated && sumBridge.isOpen && northLift.index === 0);
-    g.rule(['north_lift_top', goalCell], () => liftUnlocked && northLift.index === 1);
+    // Summit drawbridge + lift (requires both balcony beacons to be lit)
+    g.rule([northB, 'sum_db', 'north_lift_top'], () => summitReady && sumBridge.isOpen && northLift.index === 0);
+    g.rule(['north_lift_top', goalCell], () => summitReady && northLift.index === 1);
 
     // -------------------------------------------------------------- decor
     const prismProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0xc9a6ff, pal: plum });
@@ -206,8 +208,13 @@ export const level3 = {
     b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
       { x: 7, y: 2, z: 0, w: 0.4, h: 0.95, d: 0.4, name: 'lamp1', parent: eastGroup });
 
-    b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: plum, gold: 0xffe0a0 }),
-      { x: 6, y: 3, z: -3, w: 0.88, h: 1.55, d: 0.88, name: 'eastBalconyDome' });
+    const westLens = opticalLens({ pal: plum, rimColor: 0xffd54f });
+    b.decor(westLens,
+      { x: -3, y: 3, z: -2, w: 0.9, h: 2.3, d: 0.9, name: 'westLens' });
+
+    const eastLens = opticalLens({ pal: plum, rimColor: 0xc9a6ff });
+    b.decor(eastLens,
+      { x: 6, y: 3, z: -3, w: 0.9, h: 2.3, d: 0.9, name: 'eastLens' });
     b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
       { x: 7, y: 3, z: -3, w: 0.4, h: 0.95, d: 0.4, name: 'lampEastBalcony' });
 
@@ -282,32 +289,42 @@ export const level3 = {
       }
     };
 
+    const checkSummitBeacons = () => {
+      if (summitReady || !bellActivated || !liftUnlocked) return;
+      summitReady = true;
+      northLift.locked = false;
+      sumBridge.setOpen(true, 760, () => {
+        if (ctx && ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(2, 0.08, -3), 0xffd54f);
+      });
+      if (ctx) {
+        ctx.shiftAtmosphere({ skyTop: '#e2d4f8', skyBottom: '#a68ed9', haze: '#c6b3ec', hazeAmount: 0.2 });
+        ctx.reframe({ floorY: -0.6 }, 850);
+      }
+      g.refresh();
+    };
+
     const activateBellSeal = () => {
       if (bellActivated) return;
       bellActivated = true;
       sound.playSwitch();
+      westLens.userData.light();
       new TWEEN.Tween(bellSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-      sumBridge.setOpen(true, 760);
-      if (ctx) {
-        if (ctx.spawnPulse) {
-          ctx.spawnPulse(new THREE.Vector3(-2, 3.08, -3), 0xffd54f);
-          ctx.spawnPulse(new THREE.Vector3(2, 0.08, -3), 0xffd54f);
-        }
-        ctx.reframe({ floorY: -0.6 }, 850);
+      if (ctx && ctx.spawnPulse) {
+        ctx.spawnPulse(new THREE.Vector3(-2, 3.08, -3), 0xffd54f);
       }
+      checkSummitBeacons();
     };
 
     const activateLiftSeal = () => {
       if (liftUnlocked) return;
       liftUnlocked = true;
-      northLift.locked = false;
       sound.playSwitch();
+      eastLens.userData.light();
       new TWEEN.Tween(liftSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-      g.refresh();
-      if (ctx) {
-        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(7, 3.08, -2), 0xc9a6ff);
-        ctx.shiftAtmosphere({ skyTop: '#e2d4f8', skyBottom: '#a68ed9', haze: '#c6b3ec', hazeAmount: 0.2 });
+      if (ctx && ctx.spawnPulse) {
+        ctx.spawnPulse(new THREE.Vector3(7, 3.08, -2), 0xc9a6ff);
       }
+      checkSummitBeacons();
     };
 
     return {

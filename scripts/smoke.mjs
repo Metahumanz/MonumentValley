@@ -299,6 +299,8 @@ async function run() {
     assert(cycleGeos <= geoCounts[0] + 15, `Expected geometries to stay bounded (${cycleGeos} vs initial ${geoCounts[0]})`);
 
     // d. Walk interaction on Level 1 via real CDP mouse click
+    await cdp.evalJs("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");
+    await delay(550);
     const walkTarget = await cdp.evalJs(`(() => {
       const g = window.gameInstance;
       const fromId = g.ida.currentTileId;

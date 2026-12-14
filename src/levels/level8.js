@@ -12,8 +12,8 @@
 
 import {
   dome, minaret, pillar, lantern, cypress, banner,
-  pressurePlate, toggleCrystal, portalDoor, goalAltar, water, contactShadow, lotusBeacon,
-  windmillSail, waterfallRibbon
+  pressurePlate, holdPlate, toggleCrystal, portalDoor, goalAltar, water, contactShadow, lotusBeacon,
+  windmillSail, waterfallRibbon, sliderHandle, waterChannelTrack
 } from '../core/props.js';
 import { Elevator, Rotator, Ferry } from '../mechanisms.js';
 import { sound } from '../audio.js';
@@ -249,17 +249,25 @@ export const level8 = {
     core.cell(-3, 2, -7, { walkable: false });
 
     // Buoyant Water Barge (floats at y = 1 in High Tide, sinks to y = 0 in Low Tide)
+    // Station 1 (0, 1, 0) is the mid-channel mooring ring; an external grip lets an empty barge return to moor.
+    const bargeStations = [
+      new THREE.Vector3(2, 1, 0),
+      new THREE.Vector3(0, 1, 0),
+      new THREE.Vector3(-2, 1, 0)
+    ];
     const floatBarge = new Ferry({
       builder: b, id: 'float_barge',
-      position: new THREE.Vector3(2, 1, 0),
-      stations: [
-        new THREE.Vector3(2, 1, 0),
-        new THREE.Vector3(-2, 1, 0)
-      ],
+      position: bargeStations[0],
+      stations: bargeStations,
       initialIndex: 0,
       act: 2
     }).attach(act2.group);
     floatBarge.addTile(0, 0, 0, 'fb_tile', gold, { thickness: 0.72 });
+    const bargeHandle = sliderHandle({ pal: teak });
+    bargeHandle.position.set(0, -0.22, 0.48);
+    floatBarge.handle = bargeHandle;
+    floatBarge.group.add(bargeHandle);
+    b.pickers.push({ object: bargeHandle, kind: 'handle', ref: bargeHandle, mechanism: floatBarge, act: 2 });
 
     // Inner Aqueduct Rotator at (-3, 1, -3)
     const coreArm = new Rotator({
@@ -288,6 +296,9 @@ export const level8 = {
 
     let tideHigh = true;
     let coreUnlocked = false;
+    let bargeAboard = false;
+    let bargeLanded = false;
+    let bargeMoored = false;
 
     g.chain([a2Entry, a2E0]);
     g.portal(a2PortalA, a2PortalB);
@@ -296,13 +307,13 @@ export const level8 = {
     g.chain(['ca_w', 'ca_c', 'ca_e']);
 
     g.rule([a2E0, 'fb_tile'], () => tideHigh && floatBarge.index === 0);
-    g.rule(['fb_tile', a2PortalA], () => tideHigh && floatBarge.index === 1);
+    g.rule(['fb_tile', a2PortalA], () => tideHigh && floatBarge.index === 2);
     g.rule([a2PortalA, buoyGate], () => tideHigh);
     g.rule([buoyGate, 'ca_w'], () => tideHigh && coreArm.stepIndex === 1);
     g.rule([buoyGate, 'ca_e'], () => tideHigh && coreArm.stepIndex === 3);
     g.rule(['ca_e', 'core_lift_top'], () => coreUnlocked && coreArm.stepIndex === 1 && coreLift.index === 0);
     g.rule(['ca_w', 'core_lift_top'], () => coreUnlocked && coreArm.stepIndex === 3 && coreLift.index === 0);
-    g.rule(['core_lift_top', goalCell], () => coreUnlocked && coreLift.index === 1);
+    g.rule(['core_lift_top', goalCell], () => coreUnlocked && bargeMoored && coreLift.index === 1);
 
     // Act II decor
     b.decor(portalDoor({ color: 0xffd54f, pal: teak, back: 'z-' }),
@@ -328,6 +339,16 @@ export const level8 = {
       { x: 4, y: 1, z: -1, w: 0.9, h: 1.55, d: 0.9, name: 'a2StartDome', act: 2 });
     b.decor(cypress({ height: 1.25, color: 0x5f9c86 }),
       { x: -4, y: 1, z: 0, w: 0.54, h: 1.25, d: 0.54, name: 'a2Tree1', act: 2 });
+
+    const bargeTrack = waterChannelTrack({
+      points: [new THREE.Vector3(2, 0, 0), new THREE.Vector3(0, 0, 0), new THREE.Vector3(-2, 0, 0)],
+      color: 0xffd54f,
+      railColor: 0x2c6e68
+    });
+    b.decor(bargeTrack, { x: 0, y: 0.16, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'bargeTrack', soft: true, noFrame: true, act: 2 });
+
+    const moorSocket = holdPlate({ pal: gold, color: 0xffd557 });
+    b.decor(moorSocket, { x: 0, y: 0.17, z: 0, w: 0.88, h: 0.2, d: 0.88, name: 'moorSocket', soft: true, act: 2 });
 
     const water2 = water({ size: 36, deep: 0x165452, shallow: 0x76c7ba, opacity: 0.94 });
     water2.position.set(0, 0.15, 0);
@@ -369,14 +390,16 @@ export const level8 = {
       sound.playSwitch();
       new TWEEN.Tween(plateProp.userData.pad.position).to({ y: 0.02 }, 180).start();
       gateTop.locked = false;
-      gateTop.step(1);
-      setTimeout(() => {
+      gateTop.onChange = () => {
+        if (gateTop.inTransit || gateTop.index !== 1) return;
+        gateTop.onChange = null;
         gateTop.locked = true;
         locked = true;
         opening = false;
         sound.playRotateSnap();
         g.refresh();
-      }, 450);
+      };
+      gateTop.step(1);
     };
 
     const enterInnerBox = () => {
@@ -410,6 +433,8 @@ export const level8 = {
 
       floatBarge.stations.forEach(s => { s.y = targetY; });
       new TWEEN.Tween(water2.position).to({ y: waterY }, 820).easing(TWEEN.Easing.Quadratic.InOut).start();
+      new TWEEN.Tween(bargeTrack.position).to({ y: waterY + 0.01 }, 820).easing(TWEEN.Easing.Quadratic.InOut).start();
+      new TWEEN.Tween(moorSocket.position).to({ y: waterY + 0.02 }, 820).easing(TWEEN.Easing.Quadratic.InOut).start();
       new TWEEN.Tween(buoyGroup.position)
         .to({ y: buoyY }, 820)
         .easing(TWEEN.Easing.Quadratic.InOut)
@@ -438,11 +463,23 @@ export const level8 = {
       if (coreUnlocked) return;
       coreUnlocked = true;
       coreArm.locked = false;
-      coreLift.locked = false;
       sound.playSwitch();
       new TWEEN.Tween(coreSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
       if (ctx && ctx.spawnPulse) {
         ctx.spawnPulse(new THREE.Vector3(2, 0.06, -3), 0xffd54f);
+      }
+      g.refresh();
+    };
+
+    floatBarge.onChange = () => {
+      if (!bargeLanded || bargeAboard || bargeMoored || floatBarge.inTransit || floatBarge.index !== 1) return;
+      bargeMoored = true;
+      moorSocket.userData.setPressed(true);
+      coreLift.locked = false;
+      sound.playSwitch();
+      if (ctx && ctx.spawnPulse) {
+        ctx.spawnPulse(new THREE.Vector3(0, 1.06, 0), 0xffd54f);
+        ctx.spawnPulse(new THREE.Vector3(-3, 1.08, -5), 0xffd54f);
       }
       g.refresh();
     };
@@ -452,10 +489,15 @@ export const level8 = {
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: -1.9 },
+      onLeaveNode(id) {
+        if (id === 'fb_tile') bargeAboard = false;
+      },
       onEnterNode(id) {
         if (id === 'high_seal') unlockMidGate();
         else if (id === 'plate') releaseGate();
         else if (id === 'act_portal') enterInnerBox();
+        else if (id === 'fb_tile') bargeAboard = true;
+        else if (id === 'a2_portal_a') bargeLanded = true;
         else if (id === 'tide_toggle') toggleTide();
         else if (id === 'core_seal') activateCoreSeal();
       }

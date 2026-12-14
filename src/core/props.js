@@ -1315,3 +1315,35 @@ export function floatingObelisk({ height = 1.5, pal, gemColor = 0xffd54f } = {})
   g.userData.levitate = { body: g, halo };
   return g;
 }
+
+/** Split-ring optical beacon lens whose brass iris stands upright when illuminated. */
+export function opticalLens({ pal, color = 0x52647c, litColor = 0xfff2ac, rimColor = 0xffc365 } = {}) {
+  const g = new THREE.Group();
+  const bodyPal = pal || goldPalette(rimColor);
+  const base = solid(new THREE.CylinderGeometry(0.22, 0.34, 1.35, 8), bodyPal);
+  base.position.y = 0.675;
+  g.add(base);
+
+  const coreMat = new THREE.MeshBasicMaterial({ color });
+  const core = new THREE.Mesh(facet(new THREE.OctahedronGeometry(0.25, 0)), coreMat);
+  core.position.y = 1.78;
+  g.add(core);
+
+  const iris = new THREE.Group();
+  iris.position.y = 1.78;
+  iris.rotation.y = Math.PI / 4;
+  iris.rotation.x = Math.PI / 2;
+  const rimMat = new THREE.MeshBasicMaterial({ color: rimColor });
+  for (const sign of [-1, 1]) {
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.05, 5, 20, Math.PI - 0.26), rimMat);
+    arc.rotation.z = sign * (Math.PI / 2) + 0.13;
+    iris.add(arc);
+  }
+  g.add(iris);
+
+  g.userData.light = () => {
+    coreMat.color.setHex(litColor);
+    new TWEEN.Tween(iris.rotation).to({ x: 0 }, 420).easing(TWEEN.Easing.Cubic.Out).start();
+  };
+  return g;
+}

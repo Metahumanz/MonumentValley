@@ -30,7 +30,7 @@ export class WalkGraph {
   }
 
   isNodeActive(node) {
-    if (!node) return false;
+    if (!node || node.owner?.inTransit) return false;
     if (this.blocked.has(node.id)) return false;
     if (this.activeAct && node.act && node.act !== this.activeAct) return false;
     return true;
@@ -213,10 +213,10 @@ export class WalkGraph {
   }
 
   /** Move a node (used by moving mechanisms) then refresh the rules. */
-  moveNode(id, position) {
+  moveNode(id, position, refresh = true) {
     const n = this.nodes.get(id);
     if (n) n.position.copy(position);
-    this.refresh();
+    if (refresh) this.refresh();
   }
 
   findPath(startId, goalId) {

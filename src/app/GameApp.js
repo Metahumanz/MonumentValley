@@ -52,6 +52,7 @@ export class GameApp {
         ida: this.ida,
         currentLevel: this.levelFlow ? this.levelFlow.currentLevel : null,
         inputLocked: this.inputLocked,
+        modalOpen: !!this.screens?.levelSelectModal?.classList.contains('active'),
         isOnTitleScreen: this.isOnTitleScreen,
         curtainActive: this.curtainActive
       }),
@@ -79,6 +80,10 @@ export class GameApp {
       input: this.input,
       runStats: this.stats,
       effects: {
+        resetFeedback: () => {
+          this.tapRipple.visible = false;
+          this.highlight.scale.setScalar(1);
+        },
         spawnTapRipple: (nodeId) => this._spawnTapRipple(nodeId),
         pulseHighlight: (nodeId) => this._pulseHighlight(nodeId),
         clearHighlight: () => this._clearHighlight()
@@ -227,10 +232,11 @@ export class GameApp {
     this.tapRippleMat.color.copy(accent);
     this.tapRippleMat.opacity = 0.9;
     this.tapRipple.position.set(pos.x, pos.y + 0.025, pos.z);
+    this._rippleTween?.stop();
     this.tapRipple.scale.set(0.45, 0.45, 0.45);
     this.tapRipple.visible = true;
     const obj = { s: 0.45, o: 0.9 };
-    new TWEEN.Tween(obj)
+    this._rippleTween = new TWEEN.Tween(obj)
       .to({ s: 1.55, o: 0 }, 420)
       .easing(TWEEN.Easing.Cubic.Out)
       .onUpdate(() => {
@@ -298,6 +304,8 @@ export class GameApp {
   /* ------------------------------------------------------------ public API */
 
   showTitleScreen({ loadBackdrop = false } = {}) {
+    // Never allow walking or delayed results to leak into the title scene.
+    if (this.ida.isMoving || this.levelFlow.victoryFired || this.inputLocked) loadBackdrop = true;
     this.dismissCurtain({ silent: true });
     this.isOnTitleScreen = true;
     this.inputLocked = true;

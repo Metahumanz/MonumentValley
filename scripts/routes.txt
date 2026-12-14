@@ -1,0 +1,10 @@
+#corner_arm #corner_arm plate1 #corner_arm plate2 summit_lift_top #summit_lift goal
+slide_low #dual_slider #dual_slider plate #dual_slider #dual_slider act_portal a2_seal a2_lift_top #a2_lift goal
+arm_tip #palace_arm seal_1 arm_tip #palace_arm bell_seal arm_tip #palace_arm #palace_arm #palace_arm prism_btn arm_tip #palace_arm lift_seal arm_tip #palace_arm north_lift_top #north_lift goal
+lift_a_top #lift_a east_seal lift_a_top #lift_a clutch_tile lift_a_top #lift_a #lift_a #lift_b lift_b_top #lift_b #top_arm goal
+arm_c #penrose_arm bell_seal act_portal #gear_a #gear_a a2_clutch gb_c #gear_b goal
+plate #roost_arm #crow_lift #crow_lift goal
+totem_top #totem_ferry #totem_ferry #totem_ferry west_seal lift_top #totem_ferry #sanctuary_lift act_portal totem2_top #totem2_ferry #totem2_ferry #v_arm a2_seal va_c #totem2_ferry #totem2_ferry #v_arm vlift_top #v_lift goal
+#gate_bridge #roof_arm high_seal plate act_portal fb_tile #float_barge #float_barge a2_portal_a #float_barge #float_barge tide_toggle core_seal tide_toggle #core_arm core_lift_top #core_lift goal
+grav_a #astrolabe plate #astrolabe xg_a act_portal #orr_a a2_clutch a2_prism #orr_b a2_portal_a cg_w goal
+#pivot plate barge north_seal #court_arm act1_portal bal_a_top #bal_a a2_unlock bal_a_top #bal_a bal_b_top #bal_b act2_portal a3_ge a3_barge_tile #a3_barge #a3_barge #a3_barge #a3_arm a3_lift_top #a3_lift goal

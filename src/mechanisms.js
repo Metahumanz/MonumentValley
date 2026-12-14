@@ -167,6 +167,13 @@ class MechanismBase {
     }
   }
 
+  // A moving deck and its engaged counterweight are both unavailable to walkers.
+  get inTransit() {
+    return this.isBusy || this.moving || this.dragging || this.coupledPartners.some(
+      ({ partner, isEnabled }) => isEnabled() && (partner.isBusy || partner.moving || partner.dragging)
+    );
+  }
+
   /** True if Ida is standing on this mechanism (or a coupled partner) when disallowed. */
   isBlockedByRider(idaTileId, idaIsMoving = false) {
     if (!idaTileId) return false;
@@ -186,7 +193,7 @@ class MechanismBase {
   /** Tactile denied jiggle when the player tries to move a mechanism Ida is blocking. */
   shakeDenied() {
     sound.playDenied();
-    if (this.isBusy || this.dragging || this._shaking || !this.axis) return;
+    if (this.inTransit || this._shaking || !this.axis) return;
     this._shaking = true;
     const axis = this.axis;
     if (this.dragMode === 'rotate') {
@@ -290,7 +297,7 @@ class MechanismBase {
       local: new THREE.Vector3(x, y, z),
       gimbal: !!opts.gimbal
     });
-    this.b.graph.addNode(nodeId, new THREE.Vector3(x, y, z).add(this.group.position), { act: this.act });
+    this.b.graph.addNode(nodeId, new THREE.Vector3(x, y, z).add(this.group.position), { act: this.act }).owner = this;
     // 'both' = tap to walk onto it, drag to work the mechanism
     this.b.pickers.push({ object, kind: 'both', ref: object, mechanism: this, act: this.act });
     return object;
@@ -302,20 +309,38 @@ class MechanismBase {
         t.object.rotation[this.axis] = -this.group.rotation[this.axis];
       }
     }
-    this.group.updateWorldMatrix(true, true);
+    this.group.updateWorldMatrix(true, false);
     for (const t of this.tiles) {
       const world = t.local.clone().applyMatrix4(this.group.matrixWorld);
-      this.b.graph.moveNode(t.id, world);
+      this.b.graph.moveNode(t.id, world, false);
     }
   }
 
   notify() {
     this.updateNodes();
-    this.b.graph.refresh();
+    // Rebuild walk edges only when the mechanism settles at a detent.
+    const arrived = this._movingLastFrame && !this.inTransit;
+    this._movingLastFrame = this.inTransit;
+    if (!this.inTransit) this.b.graph.refresh();
     if (this.onChange) this.onChange(this);
+    if (arrived && !this.inTransit && this.b._live) {
+      const graph = this.b.graph;
+      for (const tile of this.tiles) {
+        const node = graph.nodes.get(tile.id);
+        if (!node) continue;
+        for (const id of node.neighbors) {
+          const nb = graph.nodes.get(id);
+          if (nb && !nb.owner && graph.isLinked(tile.id, id)) {
+            this.b.onDock?.(graph.pos(id));
+            return;
+          }
+        }
+      }
+    }
   }
 
   beginDrag() {
+    if (this.inTransit) return;
     if (this.locked) return;
     this.dragging = true;
     this.isBusy = true;
@@ -419,7 +444,7 @@ export class Rotator extends MechanismBase {
   get snapAngle() { return (Math.PI * 2) / this.steps; }
 
   beginDrag() {
-    if (this.locked || this.dragging) return;
+    if (this.inTransit || this.locked || this.dragging) return;
     this.dragging = true;
     this.dragAnchor = this.angle;
     this.dragDelta = 0;
@@ -583,7 +608,7 @@ export class Elevator extends MechanismBase {
   }
 
   beginDrag() {
-    if (this.locked) return;
+    if (this.inTransit || this.locked) return;
     this.dragging = true;
     this.isBusy = true;
     this.dragDelta = 0;
@@ -718,7 +743,7 @@ export class Ferry extends MechanismBase {
   }
 
   beginDrag() {
-    if (this.locked) return;
+    if (this.inTransit || this.locked) return;
     this.dragging = true;
     this.isBusy = true;
     this.dragAnchor = this.group.position.clone();
@@ -976,7 +1001,7 @@ export function coupleRotators(rotA, rotB, { ratio = -1, isEnabled = () => true 
     dst.stepIndex = ((rawIdx % dst.steps) + dst.steps) % dst.steps;
     setOtherLast(nextAngle);
     dst.updateNodes();
-    dst.b.graph.refresh();
+    if (!src.inTransit) dst.b.graph.refresh();
     syncing = false;
   };
 
@@ -1024,7 +1049,7 @@ export function coupleElevators(elA, elB, { inverse = true, isEnabled = () => tr
     dst.index = best;
     dst.value = dst.positions[best];
     dst.updateNodes();
-    dst.b.graph.refresh();
+    if (!src.inTransit) dst.b.graph.refresh();
     syncing = false;
   };
 

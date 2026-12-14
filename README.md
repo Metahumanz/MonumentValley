@@ -28,8 +28,11 @@ MonumentValley/
 ├── MonumentValley.command   # macOS 访达双击启动器
 ├── libs/                    # 本地 Three.js (r128) 与 Tween.js
 └── src/
-    ├── main.js              # 入口、主题切换、章节目录与结算界面控制
-    ├── game.js              # 主循环、等轴测取景、多幕转场、拖拽投影与骑乘同步
+    ├── main.js              # 入口引导
+    ├── game.js              # 兼容重导出（GameApp）
+    ├── app/                 # GameApp 组合根与 GameLoop 主循环
+    ├── systems/             # CameraRig、Picker、Input、RiderSync、LevelFlow、ActDirector
+    ├── ui/                  # Screens、LevelSelect、RunStats、ThemeControls
     ├── audio.js             # 教堂卷积混响、调式和弦演进与旋律交互音效
     ├── entities.js          # 艾达（含视错觉前景深度跨越）、可骑乘图腾、乌鸦
     ├── mechanisms.js        # 旋转枢轴（Rotator）、升降台（Elevator）、滑轨渡船（Ferry）
@@ -59,12 +62,12 @@ MonumentValley/
 | :--- | :--- | :--- |
 | **01** | 折角花园 · *The Garden* | 旋转旋臂、视错觉连廊与两段踏板升台（Lydian） |
 | **02** | 双门回廊 · *The Cloister* | 双向升降滑台、双门穿梭与两幕水平转场（Major / Lydian） |
-| **03** | 水宫 · *Water Palace* | 舵轮旋臂与秘门棱镜换向，两幕水宫解谜（Mystic） |
+| **03** | 水宫 · *Water Palace* | 舵轮旋臂、秘门棱镜换向与双星灯塔开关，两幕水宫解谜（Mystic） |
 | **04** | 衡塔 · *The Spire* | 配重联动双升降塔、离合切换与高层旋臂（Suspended） |
 | **05** | 迷城 · *The Labyrinth* | 潘洛斯视错觉回廊、反向耦合双齿轮与钟楼内室（Dorian） |
 | **06** | 鸦巢 · *The Rookery* | 乌鸦巡逻高垣、升降梯与栖木旋桥（Mystic） |
 | **07** | 同行者 · *The Totem* | 两幕水道与海底神殿：L 形滑轨拖拽两代可骑乘黄石图腾（Lydian / Major） |
-| **08** | 潮汐匣 · *The Box* | 水闸提拉、浮舟渡水与两幕潮汐切换（Dorian / Suspended） |
+| **08** | 潮汐匣 · *The Box* | 水闸提拉、空舟泊环启台与两幕潮汐切换（Dorian / Suspended） |
 | **09** | 观星台 · *The Observatory* | 星盘翻转、多门棱镜切换与内环星盘（Suspended / Celestial） |
 | **10** | 终殿 · *The Summit* | 三幕终局：耦合双旋桥、天平双梯乌鸦引路与穹顶错视长桥（Celestial / Mystic / Celestial） |
 
@@ -87,3 +90,14 @@ MonumentValley/
 ```
 
 macOS 上也可直接在访达（Finder）中双击 **`MonumentValley.command`** 启动。
+
+---
+
+## 🧪 回归测试
+
+```bash
+npm run check                        # 全模块语法与 package.json 校验
+npm test                             # 10 章确定性路径回放与边界检查
+npm run smoke                        # Headless Chrome CDP 冒烟测试
+python3 -B scripts/heartbeat_test.py # 本地服务刷新防误退出测试
+```

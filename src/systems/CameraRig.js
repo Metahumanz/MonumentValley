@@ -36,7 +36,7 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, opts = {} }
         o.updateWorldMatrix(true, false);
         const pos = o.geometry.attributes && o.geometry.attributes.position;
         if (pos) {
-          const step = Math.max(1, Math.floor(pos.count / 64));
+          const step = o.userData.stonework ? 1 : Math.max(1, Math.floor(pos.count / 64));
           for (let i = 0; i < pos.count; i += step) {
             v.fromBufferAttribute(pos, i);
             v.applyMatrix4(o.matrixWorld);
