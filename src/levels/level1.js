@@ -205,7 +205,7 @@ export const level1 = {
     });
 
     const wf1 = waterfallRibbon({ height: 5.4, width: 0.56, color: 0x76d6ca, foam: 0xf4fffd });
-    b.decor(wf1, { x: 7.0, y: 2.0, z: 4.56, w: 0.56, h: 5.4, d: 0.16, name: 'colonnadeFall', parent: risers, soft: true, noFrame: true });
+    b.decor(wf1, { x: 7.0, y: 2.0, z: 4.57, w: 0.56, h: 5.4, d: 0.16, name: 'colonnadeFall', parent: risers, soft: true, noFrame: true });
 
     const triggerStage1 = () => {
       if (stage1Triggered) return;

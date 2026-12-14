@@ -109,7 +109,7 @@ export const level7 = {
       initialIndex: 0,
       act: 1
     }).attach(act1.group);
-    ferry.addTile(0, 0, 0, 'totem_top', gold, { thickness: 0.06, w: 0.84, d: 0.84 });
+    ferry.addTile(0, 0, 0, 'totem_top', gold, { thickness: 0.06, w: 0.84, d: 0.84, hitboxOnly: true });
     ferry.group.add(totem.group);
     totem.group.position.set(0, 0, 0);
     b.pickers.push({ object: totem.group, kind: 'both', ref: ferry.tiles[0].object, mechanism: ferry, act: 1 });
@@ -206,7 +206,7 @@ export const level7 = {
     });
 
     b.decor(waterfallRibbon({ height: 5.4, width: 0.54, color: 0x52e0d4, foam: 0xf4fffd }),
-      { x: -7.55, y: 3.0, z: 2.0, w: 0.6, h: 5.4, d: 0.2, name: 'sancFall', soft: true, noFrame: true, act: 1 });
+      { x: -7.55, y: 3.0, z: 1.57, w: 0.6, h: 5.4, d: 0.2, name: 'sancFall', soft: true, noFrame: true, act: 1 });
 
     /* ============================================================== ACT II */
     const act2 = b.createAct(2, { visible: false, hiddenY: -12 });
@@ -258,7 +258,7 @@ export const level7 = {
       initialIndex: 0,
       act: 2
     }).attach(act2.group);
-    ferry2.addTile(0, 0, 0, 'totem2_top', gold, { thickness: 0.06, w: 0.84, d: 0.84 });
+    ferry2.addTile(0, 0, 0, 'totem2_top', gold, { thickness: 0.06, w: 0.84, d: 0.84, hitboxOnly: true });
     ferry2.group.add(totem2.group);
     totem2.group.position.set(0, 0, 0);
     b.pickers.push({ object: totem2.group, kind: 'both', ref: ferry2.tiles[0].object, mechanism: ferry2, act: 2 });

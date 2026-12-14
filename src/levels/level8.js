@@ -345,10 +345,10 @@ export const level8 = {
       color: 0xffd54f,
       railColor: 0x2c6e68
     });
-    b.decor(bargeTrack, { x: 0, y: 0.16, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'bargeTrack', soft: true, noFrame: true, act: 2 });
+    b.decor(bargeTrack, { x: 0, y: 0.165, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'bargeTrack', soft: true, noFrame: true, act: 2 });
 
     const moorSocket = holdPlate({ pal: gold, color: 0xffd557 });
-    b.decor(moorSocket, { x: 0, y: 0.17, z: 0, w: 0.88, h: 0.2, d: 0.88, name: 'moorSocket', soft: true, act: 2 });
+    b.decor(moorSocket, { x: 0, y: 0.195, z: 0, w: 0.88, h: 0.2, d: 0.88, name: 'moorSocket', soft: true, act: 2 });
 
     const water2 = water({ size: 36, deep: 0x165452, shallow: 0x76c7ba, opacity: 0.94 });
     water2.position.set(0, 0.15, 0);
@@ -367,7 +367,7 @@ export const level8 = {
     });
 
     b.decor(waterfallRibbon({ height: 3.45, width: 0.54, color: 0x76d6ca, foam: 0xf4fffd }),
-      { x: -4.2, y: 2.0, z: -5.5, w: 0.6, h: 3.45, d: 0.2, name: 'a2Fall', soft: true, noFrame: true, act: 2 });
+      { x: -4.0, y: 2.0, z: -5.42, w: 0.6, h: 3.45, d: 0.2, name: 'a2Fall', soft: true, noFrame: true, act: 2 });
 
     /* ============================================================ RUNTIME */
     let midUnlocked = false;

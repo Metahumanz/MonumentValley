@@ -53,8 +53,8 @@ export function dome({ radius = 0.7, height = 1.5, body = 0x000000, bodyPal = nu
   g.add(cap);
 
   // Decorative gold collar ring
-  const trimRing = solid(new THREE.CylinderGeometry(radius * 0.94, radius * 0.94, height * 0.03, 14), gPal);
-  trimRing.position.y = height * 0.37;
+  const trimRing = solid(new THREE.CylinderGeometry(radius * 0.995, radius * 0.995, height * 0.03, 14), gPal);
+  trimRing.position.y = height * 0.385;
   g.add(trimRing);
 
   // Faceted gold finial + double orb spire
@@ -153,13 +153,15 @@ export function archNiche({ width = 0.7, height = 1.1, pal, face = 'z+', tone = 
   const mat = new THREE.MeshBasicMaterial({
     color: pal.core.clone().multiplyScalar(1 - tone),
     transparent: true,
-    opacity: 0.9
+    opacity: 0.9,
+    depthWrite: false
   });
   const m = new THREE.Mesh(geom, mat);
-  if (face === 'z+') m.position.z = 0.006;
-  else if (face === 'z-') { m.rotation.y = Math.PI; m.position.z = -0.006; }
-  else if (face === 'x+') { m.rotation.y = Math.PI / 2; m.position.x = 0.006; }
-  else if (face === 'x-') { m.rotation.y = -Math.PI / 2; m.position.x = -0.006; }
+  m.renderOrder = 1;
+  if (face === 'z+') m.position.z = 0.012;
+  else if (face === 'z-') { m.rotation.y = Math.PI; m.position.z = -0.012; }
+  else if (face === 'x+') { m.rotation.y = Math.PI / 2; m.position.x = 0.012; }
+  else if (face === 'x-') { m.rotation.y = -Math.PI / 2; m.position.x = -0.012; }
   return m;
 }
 
@@ -278,16 +280,16 @@ export function pressurePlate({ color = 0xff7043, pal }) {
   const g = new THREE.Group();
   g.userData = { isButton: true, pressed: false };
   const ring = new THREE.Mesh(
-    facet(new THREE.CylinderGeometry(0.4, 0.44, 0.06, 16)),
+    facet(new THREE.CylinderGeometry(0.4, 0.44, 0.044, 16)),
     new THREE.MeshBasicMaterial({ color: pal ? pal.shade.getHex() : 0xbcaaa4 })
   );
-  ring.position.y = 0.03;
+  ring.position.y = 0.024;
   g.add(ring);
   const pad = new THREE.Mesh(
     facet(new THREE.CylinderGeometry(0.31, 0.33, 0.08, 16)),
     new THREE.MeshBasicMaterial({ color })
   );
-  pad.position.y = 0.08;
+  pad.position.y = 0.082;
   g.add(pad);
   g.userData.pad = pad;
   return g;
@@ -301,7 +303,7 @@ export function holdPlate({ color = 0xffb454, pal }) {
   const g = new THREE.Group();
   g.userData = { isButton: true, isHoldPlate: true, pressed: false };
   const outer = new THREE.Mesh(
-    facet(new THREE.CylinderGeometry(0.44, 0.46, 0.05, 8)),
+    facet(new THREE.CylinderGeometry(0.44, 0.46, 0.046, 8)),
     new THREE.MeshBasicMaterial({ color: pal ? pal.shade.getHex() : 0x8d6e63 })
   );
   outer.position.y = 0.025;
@@ -309,13 +311,14 @@ export function holdPlate({ color = 0xffb454, pal }) {
 
   const innerRing = new THREE.Mesh(
     new THREE.RingGeometry(0.32, 0.4, 8).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false })
   );
-  innerRing.position.y = 0.055;
+  innerRing.position.y = 0.056;
+  innerRing.renderOrder = 1;
   g.add(innerRing);
 
   const pad = new THREE.Mesh(
-    facet(new THREE.CylinderGeometry(0.28, 0.3, 0.1, 8)),
+    facet(new THREE.CylinderGeometry(0.28, 0.3, 0.08, 8)),
     new THREE.MeshBasicMaterial({ color })
   );
   pad.position.y = 0.09;
@@ -325,7 +328,7 @@ export function holdPlate({ color = 0xffb454, pal }) {
   g.userData.setPressed = (down) => {
     g.userData.pressed = down;
     new TWEEN.Tween(pad.position)
-      .to({ y: down ? 0.025 : 0.09 }, 160)
+      .to({ y: down ? 0.032 : 0.09 }, 160)
       .easing(TWEEN.Easing.Quadratic.Out)
       .start();
   };
@@ -355,22 +358,24 @@ export function portalDoor({ color = 0xffd54f, pal, back = 'z-', initialOpen = t
   // Dual concentric glowing floor threshold runes at tile center
   const sigil = new THREE.Mesh(
     new THREE.RingGeometry(0.22, 0.33, 24).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.92, depthWrite: false })
   );
-  sigil.position.y = 0.016;
+  sigil.position.y = 0.015;
+  sigil.renderOrder = 1;
   g.add(sigil);
 
   const innerSigil = new THREE.Mesh(
     new THREE.RingGeometry(0.11, 0.16, 8).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.65, depthWrite: false })
   );
-  innerSigil.position.y = 0.018;
+  innerSigil.position.y = 0.022;
+  innerSigil.renderOrder = 2;
   g.add(innerSigil);
 
   const frameGroup = new THREE.Group();
   const frameMat = pal ? pal.material : new THREE.MeshBasicMaterial({ color: 0x5d4037 });
   const voidMat = new THREE.MeshBasicMaterial({ color: 0x120e20 });
-  const glowMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 });
+  const glowMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, depthWrite: false });
   const shutterMat = new THREE.MeshBasicMaterial({ color: pal ? pal.shade.getHex() : 0x45355a });
   const shutterTrimMat = new THREE.MeshBasicMaterial({ color: 0x7a6988 });
 
@@ -424,7 +429,8 @@ export function portalDoor({ color = 0xffd54f, pal, back = 'z-', initialOpen = t
   archGlowShape.absarc(0, spring, iw, Math.PI, 0, true);
   const archGlowGeom = new THREE.ShapeGeometry(archGlowShape, 16);
   const archGlow = new THREE.Mesh(archGlowGeom, glowMat);
-  archGlow.position.z = 0.075;
+  archGlow.position.z = 0.078;
+  archGlow.renderOrder = 2;
   frameGroup.add(archGlow);
 
   if (back === 'z-') {
@@ -517,9 +523,10 @@ export function toggleCrystal({ colorA = 0xffd54f, colorB = 0x52e0d4, pal } = {}
 
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.26, 0.34, 8).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: colorA, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: colorA, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false })
   );
-  ring.position.y = 0.085;
+  ring.position.y = 0.089;
+  ring.renderOrder = 1;
   g.add(ring);
 
   const crystalMat = new THREE.MeshBasicMaterial({ color: colorA });
@@ -591,7 +598,7 @@ export function gearRing({ radius = 0.72, teeth = 10, color = 0xd9a84e, offColor
   g.add(ring);
   for (let i = 0; i < teeth; i++) {
     const a = (i / teeth) * Math.PI * 2;
-    const tooth = new THREE.Mesh(facet(new THREE.BoxGeometry(0.14, 0.08, 0.14)), mat);
+    const tooth = new THREE.Mesh(facet(new THREE.BoxGeometry(0.14, 0.068, 0.14)), mat);
     tooth.position.set(Math.cos(a) * (radius + 0.04), 0, Math.sin(a) * (radius + 0.04));
     tooth.rotation.y = -a;
     g.add(tooth);
@@ -650,9 +657,10 @@ export function couplingCollar({ radius = 0.54, color = 0xffd54f, offColor = 0x5
 
   const glowRing = new THREE.Mesh(
     new THREE.RingGeometry(radius * 0.85, radius * 1.15, 8).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.75, depthWrite: false })
   );
-  glowRing.position.y = 0.05;
+  glowRing.position.y = 0.056;
+  glowRing.renderOrder = 1;
   g.add(glowRing);
 
   let baseY = null;
@@ -717,9 +725,10 @@ export function goalAltar({ gem = 0xffd54f, pal, halo = 0xffffff }) {
 
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.22, 0.30, 28).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: gem, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+    new THREE.MeshBasicMaterial({ color: gem, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false })
   );
-  ring.position.y = 0.102;
+  ring.position.y = 0.106;
+  ring.renderOrder = 1;
   g.add(ring);
 
   // Subtle translucent light beam rising from the altar dais
@@ -850,59 +859,66 @@ export function girder({ pal, thickness = 0.7, w = 1, d = 1, inlay = true, ridea
     if (rideable) {
       const frame = new THREE.Mesh(
         new THREE.PlaneGeometry(w * 0.72, d * 0.72).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: pal.top, transparent: true, opacity: 0.88 })
+        new THREE.MeshBasicMaterial({ color: pal.top, transparent: true, opacity: 0.88, depthWrite: false })
       );
-      frame.position.y = 0.004;
+      frame.position.y = 0.005;
+      frame.renderOrder = 1;
       g.add(frame);
 
       // Luminous golden medallion indicating Ida can safely ride while active
       const medal = new THREE.Mesh(
         new THREE.RingGeometry(Math.min(w, d) * 0.20, Math.min(w, d) * 0.27, 24).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false })
       );
-      medal.position.y = 0.006;
+      medal.position.y = 0.011;
+      medal.renderOrder = 2;
       g.add(medal);
 
       const coreDot = new THREE.Mesh(
         new THREE.CircleGeometry(Math.min(w, d) * 0.095, 16).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: 0xfff3c4 })
+        new THREE.MeshBasicMaterial({ color: 0xfff3c4, transparent: true, opacity: 0.98, depthWrite: false })
       );
-      coreDot.position.y = 0.007;
+      coreDot.position.y = 0.015;
+      coreDot.renderOrder = 3;
       g.add(coreDot);
 
-      const studMat = new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.9 });
+      const studMat = new THREE.MeshBasicMaterial({ color: 0xffd54f, transparent: true, opacity: 0.9, depthWrite: false });
       const sx = w * 0.34, sz = d * 0.34;
       for (const [cx, cz] of [[-sx, -sz], [sx, -sz], [-sx, sz], [sx, sz]]) {
         const stud = new THREE.Mesh(new THREE.CircleGeometry(0.036, 8).rotateX(-Math.PI / 2), studMat);
-        stud.position.set(cx, 0.007, cz);
+        stud.position.set(cx, 0.015, cz);
+        stud.renderOrder = 3;
         g.add(stud);
       }
     } else {
       // Cool dark slate-iron structural deck indicating Ida must step off before moving
       const frame = new THREE.Mesh(
         new THREE.PlaneGeometry(w * 0.74, d * 0.74).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: pal.shade, transparent: true, opacity: 0.72 })
+        new THREE.MeshBasicMaterial({ color: pal.shade, transparent: true, opacity: 0.72, depthWrite: false })
       );
-      frame.position.y = 0.003;
+      frame.position.y = 0.005;
+      frame.renderOrder = 1;
       g.add(frame);
 
       const ironMat = new THREE.MeshBasicMaterial({ color: 0x445063 });
       const steelMat = new THREE.MeshBasicMaterial({ color: 0x8e9eb0 });
       const span = Math.min(w, d) * 0.56;
-      for (const ang of [Math.PI / 4, -Math.PI / 4]) {
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(span, 0.012, 0.065), ironMat);
-        bar.position.y = 0.006;
-        bar.rotation.y = ang;
+      const barAngles = [Math.PI / 4, -Math.PI / 4];
+      for (let bi = 0; bi < barAngles.length; bi++) {
+        const barH = bi === 0 ? 0.010 : 0.013;
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(span, barH, 0.065), ironMat);
+        bar.position.y = 0.001 + barH * 0.5;
+        bar.rotation.y = barAngles[bi];
         g.add(bar);
       }
-      const centerLock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.016, 0.16), steelMat);
-      centerLock.position.y = 0.008;
+      const centerLock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.018, 0.16), steelMat);
+      centerLock.position.y = 0.011;
       g.add(centerLock);
 
       const sx = w * 0.34, sz = d * 0.34;
       for (const [cx, cz] of [[-sx, -sz], [sx, -sz], [-sx, sz], [sx, sz]]) {
         const rivet = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.014, 0.065), steelMat);
-        rivet.position.set(cx, 0.007, cz);
+        rivet.position.set(cx, 0.009, cz);
         g.add(rivet);
       }
     }
@@ -1187,8 +1203,8 @@ export function armillaryRing({ radius = 1.6, color = 0xffd54f, accent = 0xc9a6f
 export function waterChannelTrack({ points = [], color = 0xffd54f, railColor = 0x2c6e68 } = {}) {
   const g = new THREE.Group();
   g.userData.isWaterDecor = true;
-  const railMat = new THREE.MeshBasicMaterial({ color: railColor, transparent: true, opacity: 0.72 });
-  const nodeMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+  const railMat = new THREE.MeshBasicMaterial({ color: railColor, transparent: true, opacity: 0.72, depthWrite: false });
+  const nodeMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
 
   for (let i = 0; i < points.length - 1; i++) {
     const a = points[i], b = points[i + 1];
@@ -1198,8 +1214,8 @@ export function waterChannelTrack({ points = [], color = 0xffd54f, railColor = 0
     const mid = a.clone().add(b).multiplyScalar(0.5);
     const angle = Math.atan2(dir.x, dir.z);
     for (const side of [-0.18, 0.18]) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.04, len), railMat);
-      beam.position.set(mid.x + Math.cos(angle) * side, mid.y, mid.z - Math.sin(angle) * side);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.024, len), railMat);
+      beam.position.set(mid.x + Math.cos(angle) * side, mid.y + 0.012, mid.z - Math.sin(angle) * side);
       beam.rotation.y = angle;
       g.add(beam);
     }
@@ -1207,7 +1223,8 @@ export function waterChannelTrack({ points = [], color = 0xffd54f, railColor = 0
 
   for (const pt of points) {
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.34, 8).rotateX(-Math.PI / 2), nodeMat);
-    ring.position.set(pt.x, pt.y + 0.025, pt.z);
+    ring.position.set(pt.x, pt.y + 0.022, pt.z);
+    ring.renderOrder = 1;
     g.add(ring);
   }
   return g;
@@ -1237,37 +1254,43 @@ export function waterfallRibbon({ height = 3.4, width = 0.58, color = 0x76d6ca, 
   const g = new THREE.Group();
   g.userData.isWaterDecor = true;
 
+  const sheetH = Math.max(0.2, height - 0.03);
   const sheetMat = new THREE.MeshBasicMaterial({
-    color, transparent: true, opacity: 0.72, side: THREE.DoubleSide
+    color, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false
   });
-  const sheet = new THREE.Mesh(new THREE.BoxGeometry(width, height, 0.14), sheetMat);
-  sheet.position.y = -height * 0.5;
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(width, sheetH, 0.10), sheetMat);
+  sheet.position.set(0, -0.03 - sheetH * 0.5, 0.01);
+  sheet.renderOrder = 1;
   g.add(sheet);
 
-  const lipMat = new THREE.MeshBasicMaterial({ color: foam, transparent: true, opacity: 0.88 });
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(width * 1.04, 0.08, 0.18), lipMat);
-  lip.position.y = -0.02;
+  const lipMat = new THREE.MeshBasicMaterial({ color: foam, transparent: true, opacity: 0.88, depthWrite: false });
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(width * 1.04, 0.07, 0.14), lipMat);
+  lip.position.set(0, -0.045, 0.02);
+  lip.renderOrder = 3;
   g.add(lip);
 
+  const bandHeight = Math.min(height * 0.14, 0.72);
   const bands = [];
   for (let i = 0; i < 4; i++) {
     const b = new THREE.Mesh(
-      new THREE.BoxGeometry(width * 0.72, height * 0.14, 0.17),
-      new THREE.MeshBasicMaterial({ color: foam, transparent: true, opacity: 0.55 })
+      new THREE.BoxGeometry(width * 0.72, bandHeight, 0.022),
+      new THREE.MeshBasicMaterial({ color: foam, transparent: true, opacity: 0.55, depthWrite: false })
     );
-    b.position.y = -(i / 4) * height;
+    b.position.set(0, -0.10 - bandHeight * 0.5 - (i / 4) * Math.max(0.1, height - bandHeight - 0.2), 0.074);
+    b.renderOrder = 2;
     g.add(b);
     bands.push({ mesh: b, phase: i / 4 });
   }
 
   const ripple = new THREE.Mesh(
     new THREE.RingGeometry(width * 0.35, width * 0.75, 16).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: foam, transparent: true, opacity: 0.65, side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: foam, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false })
   );
-  ripple.position.y = -height + 0.04;
+  ripple.position.y = -height + 0.05;
+  ripple.renderOrder = 2;
   g.add(ripple);
 
-  g.userData.waterfall = { bands, ripple, height };
+  g.userData.waterfall = { bands, ripple, height, bandHeight };
   return g;
 }
 
@@ -1329,7 +1352,7 @@ export function floatingObelisk({ height = 1.5, pal, gemColor = 0xffd54f } = {})
 
   const halo = new THREE.Mesh(
     new THREE.RingGeometry(0.32, 0.38, 16).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: gemColor, side: THREE.DoubleSide, transparent: true, opacity: 0.8 })
+    new THREE.MeshBasicMaterial({ color: gemColor, side: THREE.DoubleSide, transparent: true, opacity: 0.8, depthWrite: false })
   );
   g.add(halo);
 
@@ -1400,21 +1423,21 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
     new THREE.RingGeometry(radius - 0.32, radius + 0.36, 64).rotateX(-Math.PI / 2),
     haloMat
   );
-  halo.position.y = 0.002;
+  halo.position.y = 0.004;
   halo.renderOrder = 0;
 
   const track = new THREE.Mesh(
     new THREE.RingGeometry(radius - 0.10, radius + 0.10, 64).rotateX(-Math.PI / 2),
     trackMat
   );
-  track.position.y = 0.008;
+  track.position.y = 0.016;
   track.renderOrder = 1;
 
   const inner = new THREE.Mesh(
     new THREE.RingGeometry(radius - 0.42, radius - 0.36, 64).rotateX(-Math.PI / 2),
     innerMat
   );
-  inner.position.y = 0.006;
+  inner.position.y = 0.010;
   inner.renderOrder = 1;
 
   g.add(halo, track, inner);
@@ -1430,7 +1453,7 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
     const isHalf = deg % 45 === 0;
     const tick = new THREE.Mesh(isHalf || isCardinal ? majorTickGeo : minorTickGeo, tickMat);
     const rTick = radius - 0.22;
-    tick.position.set(Math.cos(a) * rTick, 0.012, Math.sin(a) * rTick);
+    tick.position.set(Math.cos(a) * rTick, 0.022, Math.sin(a) * rTick);
     tick.rotation.y = -a;
     tick.renderOrder = 1;
     g.add(tick);
@@ -1445,7 +1468,7 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2 + Math.PI / 4;
     const nodeGroup = new THREE.Group();
-    nodeGroup.position.set(Math.cos(a) * radius, 0.016, Math.sin(a) * radius);
+    nodeGroup.position.set(Math.cos(a) * radius, 0.032, Math.sin(a) * radius);
     nodeGroup.rotation.y = -a;
 
     const bezelMat = new THREE.MeshBasicMaterial({
@@ -1457,10 +1480,10 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
 
     const bezel = new THREE.Mesh(bezelGeo, bezelMat);
     const gem = new THREE.Mesh(gemGeo, gemMat);
-    gem.position.y = 0.003;
+    gem.position.y = 0.006;
 
     const chevron = new THREE.Mesh(chevGeo, bezelMat);
-    chevron.position.set(0.36, 0.002, 0);
+    chevron.position.set(0.36, 0.003, 0);
 
     nodeGroup.add(bezel, gem, chevron);
     nodeGroup.renderOrder = 2;
@@ -1477,7 +1500,7 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
   for (let i = 0; i < 4; i++) {
     const midA = (i * Math.PI) / 2;
     const arcGroup = new THREE.Group();
-    arcGroup.position.y = 0.014;
+    arcGroup.position.y = 0.026;
     arcGroup.rotation.y = -midA;
 
     const arcMesh = new THREE.Mesh(arcGeo, arcMat);
@@ -1487,7 +1510,7 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
     for (const sign of [-1, 1]) {
       const tipA = sign * (arcSpan / 2);
       const tip = new THREE.Mesh(arrowGeo, arcMat);
-      tip.position.set(Math.cos(tipA) * arcRadius, 0.002, Math.sin(tipA) * arcRadius);
+      tip.position.set(Math.cos(tipA) * arcRadius, 0.003, Math.sin(tipA) * arcRadius);
       tip.rotation.y = -tipA + (sign > 0 ? -Math.PI / 2 : Math.PI / 2);
       tip.renderOrder = 1;
       arcGroup.add(tip);
@@ -1510,20 +1533,23 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
 /** Inlaid golden diamond marker denoting a non-Euclidean optical seam endpoint. */
 export function opticalMarker({ color = 0xffd54f, accent = 0xfff5d6 } = {}) {
   const g = new THREE.Group();
-  const ringMat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+  const ringMat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false });
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 4).rotateX(-Math.PI / 2), ringMat);
-  ring.position.y = 0.008;
+  ring.position.y = 0.009;
+  ring.renderOrder = 1;
   g.add(ring);
 
-  const innerMat = new THREE.MeshBasicMaterial({ color: accent, side: THREE.DoubleSide });
+  const innerMat = new THREE.MeshBasicMaterial({ color: accent, side: THREE.DoubleSide, transparent: true, opacity: 0.98, depthWrite: false });
   const inner = new THREE.Mesh(new THREE.CircleGeometry(0.09, 4).rotateX(-Math.PI / 2), innerMat);
-  inner.position.y = 0.009;
+  inner.position.y = 0.016;
+  inner.renderOrder = 3;
   g.add(inner);
 
   const studGeo = new THREE.CircleGeometry(0.032, 8).rotateX(-Math.PI / 2);
   for (const [sx, sz] of [[-0.28, -0.28], [0.28, -0.28], [-0.28, 0.28], [0.28, 0.28]]) {
     const stud = new THREE.Mesh(studGeo, ringMat);
-    stud.position.set(sx, 0.008, sz);
+    stud.position.set(sx, 0.012, sz);
+    stud.renderOrder = 2;
     g.add(stud);
   }
   return g;

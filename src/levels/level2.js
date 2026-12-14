@@ -151,7 +151,7 @@ export const level2 = {
     act1.group.add(water1);
 
     b.decor(waterfallRibbon({ height: 1.72, width: 0.52, color: 0x7ff0dc, foam: 0xf4fffd }),
-      { x: 4.0, y: 0.0, z: 3.55, w: 0.6, h: 1.72, d: 0.2, name: 'a1Cascade', soft: true, noFrame: true, act: 1 });
+      { x: 4.0, y: 0.0, z: 3.57, w: 0.6, h: 1.72, d: 0.2, name: 'a1Cascade', soft: true, noFrame: true, act: 1 });
 
     /* ============================================================== ACT II */
     const act2 = b.createAct(2, { visible: false, hiddenY: -12 });

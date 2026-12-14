@@ -300,17 +300,26 @@ class MechanismBase {
     return this;
   }
 
-  /** Add a walkable girder as a child of the moving group. */
+  /** Add a walkable girder (or invisible hitbox for Totem tops) as a child of the moving group. */
   addTile(x, y, z, nodeId, pal, opts = {}) {
     const rideable = opts.rideable !== undefined ? opts.rideable : !this.noRiderMove;
-    const object = girder({
-      pal,
-      thickness: opts.thickness || 0.7,
-      w: opts.w || 0.86,
-      d: opts.d || 0.86,
-      inlay: opts.inlay !== false,
-      rideable
-    });
+    let object;
+    if (opts.hitboxOnly) {
+      const geom = new THREE.BoxGeometry(opts.w || 0.86, 0.12, opts.d || 0.86);
+      geom.translate(0, -0.06, 0);
+      object = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ visible: false }));
+      object.userData.rideable = rideable;
+      object.userData.walkable = true;
+    } else {
+      object = girder({
+        pal,
+        thickness: opts.thickness || 0.7,
+        w: opts.w || 0.86,
+        d: opts.d || 0.86,
+        inlay: opts.inlay !== false,
+        rideable
+      });
+    }
     object.position.set(x, y, z);
     object.userData.isTile = true;
     object.userData.tileId = nodeId;

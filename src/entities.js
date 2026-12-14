@@ -124,7 +124,7 @@ export class Ida {
       new THREE.RingGeometry(0.24, 0.285, 24).rotateX(-Math.PI / 2),
       presenceMat
     );
-    presenceRing.position.y = 0.018;
+    presenceRing.position.y = 0.024;
     presenceRing.renderOrder = 2;
     this.group.add(presenceRing);
     this.presenceRing = presenceRing;
@@ -584,9 +584,10 @@ export class Totem {
     // Flush golden sun-ring inlay on the top face
     const crownRing = new THREE.Mesh(
       new THREE.RingGeometry(0.20, 0.28, 20).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xffdf80, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: 0xffdf80, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false })
     );
-    crownRing.position.y = blockH / 2 + 0.004;
+    crownRing.position.y = blockH / 2 + 0.008;
+    crownRing.renderOrder = 1;
     top.add(crownRing);
 
     this.eyes = [];

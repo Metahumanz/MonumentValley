@@ -445,9 +445,10 @@ export const level10 = {
     [a3GE, a3GW].forEach(tile => {
       const rune = new THREE.Mesh(
         new THREE.RingGeometry(0.22, 0.32, 20).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false })
       );
-      rune.position.set(0, 0.008, 0);
+      rune.position.set(0, 0.019, 0);
+      rune.renderOrder = 4;
       tile.add(rune);
     });
     a3Gimbal.updateNodes();
@@ -466,7 +467,7 @@ export const level10 = {
       initialIndex: 0,
       act: 3
     }).attach(act3.group);
-    a3Barge.addTile(0, 0, 0, 'a3_barge_tile', gold, { thickness: 0.06, w: 0.84, d: 0.84 });
+    a3Barge.addTile(0, 0, 0, 'a3_barge_tile', gold, { thickness: 0.06, w: 0.84, d: 0.84, hitboxOnly: true });
     a3Barge.group.add(a3Totem.group);
     a3Totem.group.position.set(0, 0, 0);
     b.pickers.push({ object: a3Totem.group, kind: 'both', ref: a3Barge.tiles[0].object, mechanism: a3Barge, act: 3 });
@@ -542,7 +543,7 @@ export const level10 = {
     b.decor(goalAltar({ gem: 0xffd76b, pal: marble, halo: 0xfff4d0 }),
       { x: -7, y: 3, z: -15, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 3 });
     b.decor(contactShadow(0.9, 0.14),
-      { x: -7, y: 3.01, z: -15, w: 1.8, h: 0.02, d: 1.8, name: 'daisShadow', soft: true, act: 3 });
+      { x: -7, y: 3.006, z: -15, w: 1.8, h: 0.02, d: 1.8, name: 'daisShadow', soft: true, act: 3 });
     b.decor(dome({ radius: 0.44, height: 1.1, bodyPal: violet, gold: 0xffe08a }),
       { x: 6, y: 0, z: 2, w: 0.9, h: 1.6, d: 0.9, name: 'a3StartDome', act: 3 });
     b.decor(lantern({ color: 0xffe08a, post: 0.5 }),

@@ -165,11 +165,14 @@ export class Builder {
         });
       }
       if (object3D.userData.waterfall) {
-        const { bands, ripple, height: wh } = object3D.userData.waterfall;
+        const { bands, ripple, height: wh, bandHeight } = object3D.userData.waterfall;
+        const bh = bandHeight || Math.min(wh * 0.14, 0.72);
+        const topY = -0.10 - bh * 0.5;
+        const botY = Math.min(topY, -wh + 0.10 + bh * 0.5);
         this.animators.push(t => {
           for (const b of bands) {
             const p = (t * 0.55 + b.phase) % 1;
-            b.mesh.position.y = -p * (wh - 0.3) - 0.15;
+            b.mesh.position.y = topY + p * (botY - topY);
             b.mesh.material.opacity = Math.sin(p * Math.PI) * 0.6;
           }
           const rs = 0.82 + 0.28 * ((t * 1.4) % 1);
@@ -512,7 +515,7 @@ export class Terrain {
       for (const run of runs) {
         const h = run.top - run.bottom;
         if (h <= 1e-6) continue;
-        const g = new THREE.BoxGeometry(1.004, h, 1.004);
+        const g = new THREE.BoxGeometry(1.0, h, 1.0);
         g.translate(x, run.bottom + h / 2, z);
         const mesh = new THREE.Mesh(g, run.palette.material);
         mesh.name = `col_${x}_${run.bottom}_${z}`;
@@ -527,14 +530,30 @@ export class Terrain {
 
         // Non-colliding carved stone cornice & blind arch slit windows on tall shafts
         if (h >= 3.0) {
-          const hasEast = this.cells.has(`${x + 1}|${z}`);
-          const hasSouth = this.cells.has(`${x}|${z + 1}`);
-          if (!hasEast || !hasSouth) {
+          const hasNeighborAt = (nx, nz) => {
+            const nc = this.cells.get(`${nx}|${nz}`);
+            if (!nc) return false;
+            for (const ny of nc.keys()) {
+              if (ny >= run.top - 0.25) return true;
+            }
+            return false;
+          };
+          const openE = !hasNeighborAt(x + 1, z);
+          const openW = !hasNeighborAt(x - 1, z);
+          const openS = !hasNeighborAt(x, z + 1);
+          const openN = !hasNeighborAt(x, z - 1);
+          const hasEast = !openE;
+          const hasSouth = !openS;
+          if (openE || openW || openS || openN) {
+            const xMin = -0.5 + (openW ? -0.018 : 0.002);
+            const xMax = 0.5 + (openE ? 0.018 : -0.002);
+            const zMin = -0.5 + (openN ? -0.018 : 0.002);
+            const zMax = 0.5 + (openS ? 0.018 : -0.002);
             const cornice = new THREE.Mesh(
-              new THREE.BoxGeometry(1.035, 0.075, 1.035),
+              new THREE.BoxGeometry(xMax - xMin, 0.075, zMax - zMin),
               run.palette.material
             );
-            cornice.position.set(x, run.top - 0.14, z);
+            cornice.position.set(x + (xMin + xMax) * 0.5, run.top - 0.14, z + (zMin + zMax) * 0.5);
             this.group.add(cornice);
 
             if (!windowMaterials.has(run.palette)) {
@@ -545,26 +564,26 @@ export class Terrain {
             const slitMat = windowMaterials.get(run.palette);
             const winY = run.top - 1.15;
             if (!hasSouth && winY > run.bottom + 0.6) {
-              const slitZ = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 0.02), slitMat);
-              slitZ.position.set(x, winY, z + 0.503);
+              const slitZ = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 0.016), slitMat);
+              slitZ.position.set(x, winY, z + 0.506);
               this.group.add(slitZ);
               const archTopZ = new THREE.Mesh(
                 new THREE.CircleGeometry(0.09, 12, 0, Math.PI),
                 slitMat
               );
-              archTopZ.position.set(x, winY + 0.22, z + 0.514);
+              archTopZ.position.set(x, winY + 0.22, z + 0.517);
               this.group.add(archTopZ);
             }
             if (!hasEast && winY > run.bottom + 0.6) {
-              const slitX = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.44, 0.18), slitMat);
-              slitX.position.set(x + 0.503, winY, z);
+              const slitX = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.44, 0.18), slitMat);
+              slitX.position.set(x + 0.506, winY, z);
               this.group.add(slitX);
               const archTopX = new THREE.Mesh(
                 new THREE.CircleGeometry(0.09, 12, 0, Math.PI),
                 slitMat
               );
               archTopX.rotation.y = Math.PI / 2;
-              archTopX.position.set(x + 0.514, winY + 0.22, z);
+              archTopX.position.set(x + 0.517, winY + 0.22, z);
               this.group.add(archTopX);
             }
           }

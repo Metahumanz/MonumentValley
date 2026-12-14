@@ -151,9 +151,10 @@ export const level9 = {
     [gravA, gravB, xgA, xgB].forEach(tile => {
       const rune = new THREE.Mesh(
         new THREE.RingGeometry(0.22, 0.32, 20).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false })
       );
-      rune.position.set(0, 0.008, 0);
+      rune.position.set(0, 0.019, 0);
+      rune.renderOrder = 4;
       tile.add(rune);
     });
     mono.updateNodes();
@@ -332,9 +333,10 @@ export const level9 = {
     [cgW, cgE].forEach(tile => {
       const rune = new THREE.Mesh(
         new THREE.RingGeometry(0.22, 0.32, 20).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false })
       );
-      rune.position.set(0, 0.008, 0);
+      rune.position.set(0, 0.019, 0);
+      rune.renderOrder = 4;
       tile.add(rune);
     });
     crownGimbal.locked = true;
