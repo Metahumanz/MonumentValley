@@ -69,10 +69,6 @@ export class Screens {
     this.btnFinaleChapters = byId('btn-finale-chapters');
     this.btnFinaleRestart = byId('btn-finale-restart');
 
-    this.orbitControls = byId('orbit-controls');
-    this.btnOrbitLeft = byId('btn-orbit-left');
-    this.btnOrbitRight = byId('btn-orbit-right');
-
     this.hintDock = byId('hint-dock');
     this.btnHintToggle = byId('btn-hint-toggle');
     this.hintPanel = byId('hint-panel');
@@ -94,12 +90,15 @@ export class Screens {
     const bgFade = this.bgGradientFade;
     if (!bg) return;
     let midCss = botHex;
+    let glowCss = 'rgba(255, 255, 255, 0.22)';
     if (typeof THREE !== 'undefined' && THREE.Color) {
       const cTop = new THREE.Color(topHex);
       const cBot = new THREE.Color(botHex);
       midCss = `#${cTop.clone().lerp(cBot, 0.52).getHexString()}`;
+      const lum = cTop.r * 0.299 + cTop.g * 0.587 + cTop.b * 0.114;
+      glowCss = lum < 0.48 ? 'rgba(215, 198, 255, 0.16)' : 'rgba(255, 255, 255, 0.22)';
     }
-    const grad = `linear-gradient(172deg, ${topHex} 0%, ${midCss} 54%, ${botHex} 100%)`;
+    const grad = `radial-gradient(ellipse 68% 52% at 50% 24%, ${glowCss}, transparent 70%), linear-gradient(172deg, ${topHex} 0%, ${midCss} 54%, ${botHex} 100%)`;
     if (this._bgSwapTimer) {
       clearTimeout(this._bgSwapTimer);
       this._bgSwapTimer = null;
@@ -294,8 +293,6 @@ export class Screens {
       if (!this.game.isOnTitleScreen && !this.game.curtainActive) this.game.resumeTimer();
     });
     on(this.btnRestart, () => this.game.restartLevel());
-    on(this.btnOrbitLeft, () => this.game.orbitScene(-1));
-    on(this.btnOrbitRight, () => this.game.orbitScene(1));
 
     this.themeControls.bind();
 
@@ -317,8 +314,8 @@ export class Screens {
       this.win.addEventListener('levelChanged', (e) => {
         this.setHintExpanded(false);
         this.renderLevelGrid();
-        if (this.orbitControls) {
-          this.orbitControls.hidden = !(e.detail && e.detail.rotatable);
+        if (this.hintPanel) {
+          this.hintPanel.dataset.rotatable = e.detail && e.detail.rotatable ? 'true' : 'false';
         }
       });
       this.win.addEventListener('titleScreenShown', () => {

@@ -2,6 +2,7 @@
 
 import { Builder } from '../core/builder.js';
 import { setAtmosphere } from '../core/materials.js';
+import { buildScenicVista } from '../core/vista.js';
 import { getLevelById, levels } from '../levels/registry.js';
 import { ActDirector } from './ActDirector.js';
 import { FRUSTUM } from './CameraRig.js';
@@ -185,11 +186,44 @@ export class LevelFlow {
     this.builder.bindPortalPickers();
     if (this.levelRuntime.initialAct) this.setActImmediate(this.levelRuntime.initialAct);
     this.builder.graph.refresh();
+    const initView = { camDir: this.cameraRig.getCamDir(), orbitAngle: this.cameraRig.orbitAngle };
+    for (const m of this.builder.mechanisms) {
+      if (m.update) m.update(initView);
+    }
     this.builder._live = true;
 
     this.builder.group.traverse(o => {
       if (o.userData && o.userData.waterMat) this.builder.waterMeshes.push(o.userData.waterMat);
+      if (o.userData && o.userData.compassRing) this.builder.compassRings.push(o);
     });
+
+    const rotatable = this.isRotatable();
+    this.cameraRig.setRotatable(rotatable);
+    const vistaOpts = {
+      theme,
+      ambientMode: data.ambientMode,
+      rotatable,
+      getCamDir: () => this.cameraRig.getCamDir()
+    };
+    if (this.builder.acts.size > 0) {
+      for (const [actId, act] of this.builder.acts) {
+        const sea = act.group.children.find(c => c.userData && c.userData.isSea);
+        buildScenicVista(this.builder, {
+          ...vistaOpts,
+          act: actId,
+          parent: act.group,
+          waterY: sea ? sea.position.y : -3.5
+        });
+      }
+    } else {
+      const sea = this.builder.group.children.find(c => c.userData && c.userData.isSea);
+      buildScenicVista(this.builder, {
+        ...vistaOpts,
+        act: 0,
+        parent: this.builder.group,
+        waterY: sea ? sea.position.y : -3.5
+      });
+    }
 
     const problems = this.builder.validate();
     if (problems.length) {

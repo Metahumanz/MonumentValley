@@ -88,9 +88,38 @@ assert.equal(graph.findPath('start', 'arm_s'), null);
 corner.cancelDrag();
 assert.ok(graph.findPath('start', 'arm_s'));
 game.tapTile('start_b');
-assert.equal(game.input.canOperateMechanism(corner), false);
-game.spawnPulse(graph.pos('start'));
-assert.ok(game.tapRipple.visible && game.levelFlow.transients.children.length);
+assert.equal(game.input.canOperateMechanism(corner), true);
+settle();
+
+// Mid-walk mechanism adjustment: Ida must stop at the farthest reachable tile ('west_app')
+game.restartLevel();
+settle();
+const cornerMid = game.builder.mechanisms.find(m => m.id === 'corner_arm');
+cornerMid.step(2); // step 2 -> step 0 (connects west_app -> arm_w -> arm_c -> arm_s -> south_a)
+settle();
+assert.ok(game.builder.graph.findPath('start', 'south_a'));
+game.tapTile('south_a');
+for (let k = 0; k < 6 && game.ida.currentTileId !== 'start_b'; k++) {
+  TWEEN.update(TWEEN.now() + 90);
+}
+assert.equal(game.ida.isMoving, true);
+assert.equal(game.input.canOperateMechanism(cornerMid), true);
+cornerMid.step(1);
+settle();
+assert.equal(game.ida.currentTileId, 'west_app');
+assert.equal(game.ida.isMoving, false);
+
+// Stepping onto a non-rideable mechanism must lock it against mid-step operation
+cornerMid.step(-1);
+settle();
+game.tapTile('arm_w');
+assert.equal(game.ida.nextTileId, 'arm_w');
+assert.equal(game.input.canOperateMechanism(cornerMid), false);
+settle();
+
+game.tapTile('start_b');
+game.spawnPulse(game.builder.graph.pos('west_app'));
+assert.ok(game.ida.isMoving && game.tapRipple.visible && game.levelFlow.transients.children.length);
 game.restartLevel();
 assert.ok(!game.ida.isMoving && !game.tapRipple.visible);
 assert.equal(game.levelFlow.transients.children.length, 0);
@@ -125,6 +154,38 @@ for (const [width, height] of [[320, 568], [844, 390], [1440, 900]]) {
   assert.equal(game.stats.interactions, 0);
 }
 console.log('input ok: cancel, second pointer, right click, three viewport projections');
+
+// Check unified orbit zoom stability and on-screen framing across all 4 views of rotatable chapters
+game._handleResize(1280, 800);
+for (const rotId of [4, 5, 9, 10]) {
+  game.loadLevel(rotId, { showCurtain: false });
+  settle();
+  const acts = game.builder.acts.size ? [...game.builder.acts.keys()] : [0];
+  for (const act of acts) {
+    if (act) {
+      game.setActImmediate(act);
+      game.reframe(game.levelRuntime.frame || {}, 0);
+    }
+    const zooms = [];
+    for (let v = 0; v < 4; v++) {
+      if (v > 0) {
+        game.orbitScene(1);
+        settle();
+      }
+      game._onFrame(0, 0);
+      zooms.push(game.camera.zoom);
+      for (const node of game.builder.graph.nodes.values()) {
+        if (act && node.act && node.act !== act) continue;
+        if (node.position.y < (game.levelRuntime.frame?.floorY ?? -1)) continue;
+        const p = game.worldToScreen(node.position);
+        assert.ok(p.x > 0 && p.x < 1280 && p.y > 0 && p.y < 800, `Ch ${rotId} act ${act} view ${v}: ${node.id} offscreen (${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
+      }
+    }
+    const minZ = Math.min(...zooms), maxZ = Math.max(...zooms);
+    assert.ok(maxZ / minZ <= 1.05, `Ch ${rotId} act ${act}: zoom varied across views [${zooms.map(z => z.toFixed(3)).join(', ')}]`);
+  }
+}
+console.log('orbit zoom ok: constant scale across 4 views on chapters 4, 5, 9, 10');
 
 // The final chapter alone must not complete the whole journal.
 const order = [routes.length - 1, ...routes.slice(0, -1).map((_, i) => i)];

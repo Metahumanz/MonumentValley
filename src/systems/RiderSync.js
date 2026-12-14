@@ -87,10 +87,16 @@ export class RiderSync {
     const { builder, ida } = this.getContext();
     if (!builder || !ida) return;
     const tileId = ida.currentTileId;
+    const nextTileId = ida.nextTileId;
     for (const m of builder.mechanisms) {
       if (!m || !m.setRiderBlocked) continue;
-      const standingOnThis = !!(tileId && m.noRiderMove && m.tiles && m.tiles.some(t => t.id === tileId));
-      m.setRiderBlocked(standingOnThis, { animate });
+      const touchingThis = !!(
+        m.noRiderMove && m.tiles && (
+          (tileId && m.tiles.some(t => t.id === tileId)) ||
+          (nextTileId && m.tiles.some(t => t.id === nextTileId))
+        )
+      );
+      m.setRiderBlocked(touchingThis, { animate });
     }
   }
 }

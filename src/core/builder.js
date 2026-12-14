@@ -20,6 +20,7 @@ export class Builder {
     this.pickers = [];     // { object, kind, ref, mechanism }
     this.animators = [];   // (t) => void
     this.waterMeshes = [];
+    this.compassRings = [];
     this.portalDoors = []; // { object, x, y, z, parent, act, tileId }
     this.acts = new Map(); // actId -> { id, group, hiddenY, terrains, mechanisms }
     this.env = { baseY: -6 };

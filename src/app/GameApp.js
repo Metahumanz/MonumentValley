@@ -55,6 +55,7 @@ export class GameApp {
         modalOpen: !!this.screens?.levelSelectModal?.classList.contains('active'),
         rotatable: this.levelFlow ? this.levelFlow.isRotatable() : false,
         isOrbiting: this.cameraRig ? this.cameraRig.isOrbiting : false,
+        camDir: this.cameraRig ? this.cameraRig.getCamDir() : null,
         isOnTitleScreen: this.isOnTitleScreen,
         curtainActive: this.curtainActive
       }),
@@ -63,9 +64,13 @@ export class GameApp {
         onInteraction: () => this.stats.recordInteraction(),
         onHighlightTile: (pos, accent) => this._showHighlight(pos, accent),
         onClearHighlight: () => this._clearHighlight(),
-        onBeginOrbit: () => this.cameraRig.beginOrbit(),
+        onBeginOrbit: () => {
+          this.cameraRig.beginOrbit();
+          this.builder?.graph?.refresh();
+        },
         onDragOrbit: (deltaRad) => this.cameraRig.dragOrbitBy(deltaRad),
-        onEndOrbit: () => this.cameraRig.endOrbit({
+        onEndOrbit: (velocity = 0) => this.cameraRig.endOrbit({
+          velocity,
           builder: this.builder,
           activeAct: this.activeAct,
           frameOpts: (this.levelRuntime && this.levelRuntime.frame) || {},
@@ -283,8 +288,11 @@ export class GameApp {
     const builder = this.levelFlow.builder;
     const runtime = this.levelFlow.levelRuntime;
     if (builder) {
+      const viewInfo = this.cameraRig
+        ? { camDir: this.cameraRig.getCamDir(), orbitAngle: this.cameraRig.orbitAngle }
+        : null;
       for (const m of builder.mechanisms) {
-        if (m.update) m.update();
+        if (m.update) m.update(viewInfo);
       }
       for (const fn of builder.animators) {
         fn(t);
@@ -293,6 +301,43 @@ export class GameApp {
         wm.uniforms.uTime.value = t;
         if (wm.uniforms.uCenter) {
           wm.uniforms.uCenter.value.set(this.cameraRig.cameraTarget.x, this.cameraRig.cameraTarget.z);
+        }
+      }
+      if (builder.compassRings && builder.compassRings.length) {
+        const orbiting = !!(this.cameraRig && this.cameraRig.isOrbiting);
+        const hovering = !!(this.input && this.input.orbitHover);
+        const active = orbiting || hovering;
+        const alpha = 1 - Math.exp(-9.0 * Math.min(dt || 0.016, 0.05));
+        const orbitAngle = this.cameraRig ? this.cameraRig.orbitAngle : 0;
+        const nearestView = ((Math.round(orbitAngle / (Math.PI / 2)) % 4) + 4) % 4;
+        const breathe = 0.5 + 0.5 * Math.sin(t * 1.9);
+
+        for (const cr of builder.compassRings) {
+          if (!cr.visible) continue;
+          const data = cr.userData.compassRing;
+          if (!data) continue;
+          const targetTrackOp = active ? 0.96 : 0.80;
+          const targetArcOp = active ? 0.90 : (0.42 + breathe * 0.24);
+          const targetHaloOp = active ? 0.36 : (0.16 + breathe * 0.08);
+          data.trackMat.opacity += (targetTrackOp - data.trackMat.opacity) * alpha;
+          data.arcMat.opacity += (targetArcOp - data.arcMat.opacity) * alpha;
+          data.haloMat.opacity += (targetHaloOp - data.haloMat.opacity) * alpha;
+          if (data.innerMat) {
+            const targetInnerOp = active ? 0.72 : 0.50;
+            data.innerMat.opacity += (targetInnerOp - data.innerMat.opacity) * alpha;
+          }
+          for (let i = 0; i < data.detents.length; i++) {
+            const det = data.detents[i];
+            const isCur = i === nearestView;
+            const tScale = isCur ? (active ? 1.28 : 1.22) : 0.92;
+            const curS = det.group.scale.x;
+            const nextS = curS + (tScale - curS) * alpha;
+            det.group.scale.setScalar(nextS);
+            const tGemOp = isCur ? 1.0 : (active ? 0.68 : 0.55);
+            const tBezOp = isCur ? 0.98 : (active ? 0.72 : 0.55);
+            det.gemMat.opacity += (tGemOp - det.gemMat.opacity) * alpha;
+            det.bezelMat.opacity += (tBezOp - det.bezelMat.opacity) * alpha;
+          }
         }
       }
     }

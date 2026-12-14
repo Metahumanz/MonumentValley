@@ -1,0 +1,374 @@
+// Procedural Monument Valley scenic horizon vista:
+//   1. Distant mist-veiled architectural silhouettes (towers, viaducts, twin-spire pavilions, obelisks)
+//   2. Low-profile sea breakwaters & concentric horizon water ripples
+//   3. Stylized horizontal mist ribbon bands floating behind the skyline
+//   4. Pastel celestial disc / halo framing the upper sky silhouette
+//
+// On rotatable levels, clusters and mist bands smoothly fade to invisible whenever
+// they cross into the foreground hemisphere relative to the camera so the puzzle
+// monument is never occluded at any 90-degree viewpoint.
+
+import { facet } from './materials.js';
+
+function smoothstep(edge0, edge1, x) {
+  const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function makeVistaMaterial(color, opacity) {
+  return new THREE.MeshBasicMaterial({
+    color,
+    transparent: true,
+    opacity,
+    depthWrite: false
+  });
+}
+
+function buildSteppedMonolith(scale, matMain, matTrim, matCrown) {
+  const g = new THREE.Group();
+  const plinth = new THREE.Mesh(facet(new THREE.BoxGeometry(1.7 * scale, 1.4 * scale, 1.7 * scale)), matTrim);
+  plinth.position.y = 0.7 * scale;
+
+  const shaft = new THREE.Mesh(facet(new THREE.BoxGeometry(1.15 * scale, 4.2 * scale, 1.15 * scale)), matMain);
+  shaft.position.y = 3.5 * scale;
+
+  const collar = new THREE.Mesh(facet(new THREE.BoxGeometry(1.36 * scale, 0.36 * scale, 1.36 * scale)), matTrim);
+  collar.position.y = 5.6 * scale;
+
+  const crown = new THREE.Mesh(facet(new THREE.ConeGeometry(0.76 * scale, 1.9 * scale, 4)), matCrown);
+  crown.position.y = 6.72 * scale;
+  crown.rotation.y = Math.PI / 4;
+
+  g.add(plinth, shaft, collar, crown);
+  return g;
+}
+
+function buildViaductArcade(scale, matMain, matTrim) {
+  const g = new THREE.Group();
+  const pierXs = [-1.8 * scale, 0, 1.8 * scale];
+  const pierGeo = facet(new THREE.BoxGeometry(0.68 * scale, 3.6 * scale, 0.72 * scale));
+  for (const px of pierXs) {
+    const pier = new THREE.Mesh(pierGeo, matMain);
+    pier.position.set(px, 1.8 * scale, 0);
+    g.add(pier);
+  }
+  const lintel = new THREE.Mesh(facet(new THREE.BoxGeometry(4.5 * scale, 0.65 * scale, 0.80 * scale)), matTrim);
+  lintel.position.y = 3.85 * scale;
+  g.add(lintel);
+
+  const parapet = new THREE.Mesh(facet(new THREE.BoxGeometry(4.65 * scale, 0.24 * scale, 0.88 * scale)), matMain);
+  parapet.position.y = 4.30 * scale;
+  g.add(parapet);
+  return g;
+}
+
+function buildTwinSpirePavilion(scale, matMain, matTrim, matCrown) {
+  const g = new THREE.Group();
+  const podium = new THREE.Mesh(facet(new THREE.BoxGeometry(3.2 * scale, 1.8 * scale, 1.6 * scale)), matMain);
+  podium.position.y = 0.9 * scale;
+  g.add(podium);
+
+  const domeBase = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.78 * scale, 0.84 * scale, 1.0 * scale, 10)), matTrim);
+  domeBase.position.y = 2.3 * scale;
+  const domeTop = new THREE.Mesh(facet(new THREE.SphereGeometry(0.80 * scale, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55)), matCrown);
+  domeTop.position.y = 2.75 * scale;
+  g.add(domeBase, domeTop);
+
+  const spireGeo = facet(new THREE.CylinderGeometry(0.16 * scale, 0.28 * scale, 2.9 * scale, 6));
+  const tipGeo = facet(new THREE.ConeGeometry(0.19 * scale, 0.75 * scale, 6));
+  for (const sx of [-1.25 * scale, 1.25 * scale]) {
+    const spire = new THREE.Mesh(spireGeo, matMain);
+    spire.position.set(sx, 3.2 * scale, 0);
+    const tip = new THREE.Mesh(tipGeo, matCrown);
+    tip.position.set(sx, 5.0 * scale, 0);
+    g.add(spire, tip);
+  }
+  return g;
+}
+
+function buildLonelyObelisk(scale, matMain, matTrim, matCrown) {
+  const g = new THREE.Group();
+  const dais = new THREE.Mesh(facet(new THREE.BoxGeometry(1.8 * scale, 0.9 * scale, 1.8 * scale)), matTrim);
+  dais.position.y = 0.45 * scale;
+
+  const obelisk = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.24 * scale, 0.56 * scale, 4.4 * scale, 4)), matMain);
+  obelisk.position.y = 3.1 * scale;
+  obelisk.rotation.y = Math.PI / 4;
+
+  const gem = new THREE.Mesh(facet(new THREE.OctahedronGeometry(0.32 * scale, 0)), matCrown);
+  gem.position.y = 5.95 * scale;
+
+  g.add(dais, obelisk, gem);
+  return g;
+}
+
+/**
+ * Populate distant Monument Valley architectural silhouettes, sea breakwaters,
+ * drifting mist bands, and a soft celestial disc around an act or level root.
+ */
+export function buildScenicVista(builder, {
+  theme = {},
+  ambientMode = 'lydian',
+  rotatable = false,
+  waterY = -3.5,
+  act = 0,
+  parent = null,
+  getCamDir = null
+} = {}) {
+  if (!builder) return null;
+  const host = parent || (act && builder.acts.has(act) ? builder.acts.get(act).group : builder.group);
+  if (!host) return null;
+
+  // Compute playable XZ center and outer radius for this act
+  let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  for (const node of builder.graph.nodes.values()) {
+    if (act && node.act && node.act !== act) continue;
+    minX = Math.min(minX, node.position.x);
+    maxX = Math.max(maxX, node.position.x);
+    minZ = Math.min(minZ, node.position.z);
+    maxZ = Math.max(maxZ, node.position.z);
+  }
+  const cx = isFinite(minX) ? (minX + maxX) * 0.5 : 0;
+  const cz = isFinite(minZ) ? (minZ + maxZ) * 0.5 : 0;
+  let maxR = 0;
+  for (const node of builder.graph.nodes.values()) {
+    if (act && node.act && node.act !== act) continue;
+    const d = Math.hypot(node.position.x - cx, node.position.z - cz);
+    if (d > maxR) maxR = d;
+  }
+  const rPlay = THREE.MathUtils.clamp(maxR || 7, 5.5, 13.0);
+
+  // Derive soft aerial-perspective mist palette harmonized with sky & haze
+  const cTop = new THREE.Color(theme.skyTop || '#ffe9c9');
+  const cBot = new THREE.Color(theme.skyBottom || '#ffd9a8');
+  const cHaze = new THREE.Color(theme.haze || theme.skyBottom || '#ffd9a8');
+  const cAccent = new THREE.Color(theme.accent || '#c9663f');
+  const isDark = (cTop.r * 0.299 + cTop.g * 0.587 + cTop.b * 0.114) < 0.45;
+
+  const colMain = cHaze.clone().lerp(cAccent, isDark ? 0.28 : 0.22);
+  const colTrim = cBot.clone().lerp(cTop, 0.35).lerp(cAccent, 0.14);
+  const colCrown = cTop.clone().lerp(new THREE.Color(0xfff4d6), 0.42);
+  const colReef = cHaze.clone().lerp(cAccent, 0.18);
+  const colMist = cTop.clone().lerp(new THREE.Color(0xffffff), isDark ? 0.22 : 0.55);
+
+  const vista = new THREE.Group();
+  vista.name = `ScenicVista_${act}`;
+  vista.userData.noFrame = true;
+  vista.userData.pickDisabled = true;
+  if (act) vista.userData.act = act;
+  host.add(vista);
+
+  const fadeables = [];
+
+  // ---- 1. Distant Mist-Veiled Silhouette Landmarks ----
+  const landmarkAngles = rotatable
+    ? Array.from({ length: 8 }, (_, i) => (i * Math.PI) / 4 + 0.22)
+    : [0.88, 1.06, 1.24, 1.42, 1.56, 1.72].map(f => f * Math.PI);
+
+  landmarkAngles.forEach((az, idx) => {
+    const dist = rPlay + 9.5 + (idx % 3) * 2.2;
+    const dx = Math.cos(az);
+    const dz = Math.sin(az);
+    const baseOp = 0.50 + (idx % 3) * 0.08;
+    const scale = 0.78 + (idx % 3) * 0.16;
+
+    const matMain = makeVistaMaterial(colMain, baseOp);
+    const matTrim = makeVistaMaterial(colTrim, baseOp * 0.92);
+    const matCrown = makeVistaMaterial(colCrown, Math.min(0.84, baseOp * 1.12));
+    [matMain, matTrim, matCrown].forEach(m => { m.side = THREE.DoubleSide; });
+
+    const kind = idx % 4;
+    let landmark;
+    if (kind === 0) landmark = buildSteppedMonolith(scale, matMain, matTrim, matCrown);
+    else if (kind === 1) landmark = buildViaductArcade(scale, matMain, matTrim);
+    else if (kind === 2) landmark = buildTwinSpirePavilion(scale, matMain, matTrim, matCrown);
+    else landmark = buildLonelyObelisk(scale, matMain, matTrim, matCrown);
+
+    landmark.position.set(cx + dx * dist, waterY - 0.5, cz + dz * dist);
+    landmark.rotation.y = -az + Math.PI / 2;
+    landmark.traverse(o => {
+      if (o.isMesh) {
+        o.renderOrder = -2;
+        o.userData.noFrame = true;
+      }
+    });
+    vista.add(landmark);
+
+    if (rotatable) {
+      fadeables.push({
+        group: landmark,
+        dirX: dx,
+        dirZ: dz,
+        mats: [
+          { mat: matMain, baseOp },
+          { mat: matTrim, baseOp: baseOp * 0.92 },
+          { mat: matCrown, baseOp: Math.min(0.84, baseOp * 1.12) }
+        ]
+      });
+    }
+  });
+
+  // ---- 2. Low-Profile Sea Breakwaters & Concentric Horizon Ripples ----
+  const reefMat = makeVistaMaterial(colReef, 0.54);
+  const rippleMat = makeVistaMaterial(colCrown, 0.24);
+  rippleMat.side = THREE.DoubleSide;
+
+  for (let i = 0; i < 6; i++) {
+    const az = (i * Math.PI) / 3 + 0.48;
+    const dist = rPlay + 5.4 + (i % 2) * 2.4;
+    const reef = new THREE.Group();
+    const w = 1.4 + (i % 3) * 0.5;
+    const h = 0.35 + (i % 2) * 0.22;
+    const base = new THREE.Mesh(facet(new THREE.BoxGeometry(w, h, w * 0.82)), reefMat);
+    base.position.y = h * 0.5;
+    base.renderOrder = -2;
+    reef.add(base);
+    if (i % 2 === 0) {
+      const top = new THREE.Mesh(facet(new THREE.BoxGeometry(w * 0.55, 0.24, w * 0.52)), reefMat);
+      top.position.y = h + 0.12;
+      top.renderOrder = -2;
+      reef.add(top);
+    }
+    reef.position.set(cx + Math.cos(az) * dist, waterY, cz + Math.sin(az) * dist);
+    reef.rotation.y = az * 0.7;
+    vista.add(reef);
+  }
+
+  for (let i = 0; i < 3; i++) {
+    const rr = rPlay + 4.8 + i * 3.1;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(rr, rr + 0.09, 56).rotateX(-Math.PI / 2),
+      rippleMat
+    );
+    ring.position.set(cx, waterY + 0.015, cz);
+    ring.renderOrder = -2;
+    vista.add(ring);
+  }
+
+  // ---- 3. Stylized Monument Valley Mist Bands ----
+  const mistBands = [];
+  const mistCount = 5;
+  for (let i = 0; i < mistCount; i++) {
+    const az = rotatable
+      ? (i * Math.PI * 2) / mistCount + 0.35
+      : Math.PI * (0.92 + i * 0.19);
+    const dist = rPlay + 11.2 + (i % 2) * 2.8;
+    const dx = Math.cos(az);
+    const dz = Math.sin(az);
+    const baseOp = 0.16 + (i % 3) * 0.035;
+    const bandMat = new THREE.MeshBasicMaterial({
+      color: colMist,
+      transparent: true,
+      opacity: baseOp,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const w = 6.2 + (i % 3) * 1.4;
+    const h = 0.44 + (i % 2) * 0.18;
+    const band = new THREE.Mesh(new THREE.PlaneGeometry(w, h), bandMat);
+    const baseY = waterY + 3.2 + (i % 3) * 1.65;
+    band.position.set(cx + dx * dist, baseY, cz + dz * dist);
+    band.renderOrder = -3;
+    vista.add(band);
+    mistBands.push({
+      mesh: band,
+      mat: bandMat,
+      baseOp,
+      baseX: cx + dx * dist,
+      baseZ: cz + dz * dist,
+      baseY,
+      dirX: dx,
+      dirZ: dz,
+      phase: i * 1.37
+    });
+  }
+
+  // ---- 4. Celestial Disc / Sun-Moon Halo ----
+  const discColor = (isDark || ambientMode === 'celestial' || ambientMode === 'mystic')
+    ? 0xf4ecff
+    : 0xfff5dc;
+  const discMat = new THREE.MeshBasicMaterial({
+    color: discColor,
+    transparent: true,
+    opacity: isDark ? 0.28 : 0.32,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: discColor,
+    transparent: true,
+    opacity: isDark ? 0.14 : 0.18,
+    depthWrite: false,
+    side: THREE.DoubleSide
+  });
+  const celestial = new THREE.Group();
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(1.55, 32), discMat);
+  const halo = new THREE.Mesh(new THREE.RingGeometry(1.92, 2.12, 40), haloMat);
+  disc.renderOrder = -4;
+  halo.renderOrder = -4;
+  celestial.add(disc, halo);
+  const celRadius = rPlay + 16.5;
+  celestial.position.set(cx - celRadius * Math.SQRT1_2, waterY + 8.6, cz - celRadius * Math.SQRT1_2);
+  vista.add(celestial);
+
+  // ---- Animator: orient mist/celestial toward camera & fade foreground clusters ----
+  builder.animators.push((t) => {
+    if (!vista.visible) return;
+    if (act && builder.graph && builder.graph.activeAct && builder.graph.activeAct !== act) return;
+
+    const camDir = typeof getCamDir === 'function'
+      ? getCamDir()
+      : new THREE.Vector3(1, 1, 1).normalize();
+    const lenXZ = Math.hypot(camDir.x, camDir.z) || 1;
+    const camX = camDir.x / lenXZ;
+    const camZ = camDir.z / lenXZ;
+
+    if (rotatable) {
+      for (const item of fadeables) {
+        const dot = item.dirX * camX + item.dirZ * camZ;
+        if (dot >= 0.04) {
+          item.group.visible = false;
+        } else {
+          const fade = smoothstep(0.04, -0.32, dot);
+          item.group.visible = fade > 0.02;
+          if (item.group.visible) {
+            for (const entry of item.mats) {
+              entry.mat.opacity = entry.baseOp * fade;
+            }
+          }
+        }
+      }
+    }
+
+    const driftRightX = camZ;
+    const driftRightZ = -camX;
+    for (const b of mistBands) {
+      if (rotatable) {
+        const dot = b.dirX * camX + b.dirZ * camZ;
+        if (dot >= 0.04) {
+          b.mesh.visible = false;
+          continue;
+        }
+        const fade = smoothstep(0.04, -0.30, dot);
+        b.mesh.visible = fade > 0.02;
+        b.mat.opacity = b.baseOp * fade;
+      }
+      const shift = Math.sin(t * 0.14 + b.phase) * 0.65;
+      b.mesh.position.set(
+        b.baseX + driftRightX * shift,
+        b.baseY + Math.cos(t * 0.18 + b.phase) * 0.08,
+        b.baseZ + driftRightZ * shift
+      );
+      b.mesh.lookAt(b.mesh.position.x + camDir.x, b.mesh.position.y + camDir.y, b.mesh.position.z + camDir.z);
+    }
+
+    celestial.position.set(
+      cx - camX * celRadius,
+      waterY + 8.6 + Math.sin(t * 0.25) * 0.12,
+      cz - camZ * celRadius
+    );
+    celestial.lookAt(celestial.position.x + camDir.x, celestial.position.y + camDir.y, celestial.position.z + camDir.z);
+  });
+
+  return vista;
+}

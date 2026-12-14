@@ -36,6 +36,8 @@ class MechanismBase {
     this._lockTween = null;
     this._capTween = null;
     this._lockCap = null;
+    this._handleStateScale = 1;
+    this._handleTargetScale = 1;
     this.handle = null;
     this.onChange = null;
   }
@@ -167,6 +169,25 @@ class MechanismBase {
     }
   }
 
+  setHandleState(state = 'idle') {
+    this._handleTargetScale = state === 'drag' ? 1.12 : (state === 'hover' ? 1.07 : 1.0);
+  }
+
+  _updateHandleScale() {
+    if (!this.handle) return;
+    if (this._handleHidden || this._lockTween || !this.handle.visible) {
+      this._handleStateScale = 1;
+      return;
+    }
+    const diff = this._handleTargetScale - this._handleStateScale;
+    if (Math.abs(diff) < 0.002) {
+      this._handleStateScale = this._handleTargetScale;
+    } else {
+      this._handleStateScale += diff * 0.25;
+    }
+    this.handle.scale.setScalar(this._handleStateScale);
+  }
+
   // A moving deck and its engaged counterweight are both unavailable to walkers.
   get inTransit() {
     return this.isBusy || this.moving || this.dragging || this.coupledPartners.some(
@@ -174,15 +195,18 @@ class MechanismBase {
     );
   }
 
-  /** True if Ida is standing on this mechanism (or a coupled partner) when disallowed. */
-  isBlockedByRider(idaTileId, idaIsMoving = false) {
-    if (!idaTileId) return false;
-    if (this.tiles.some(t => t.id === idaTileId) && (this.noRiderMove || idaIsMoving)) {
+  /** True if Ida is standing on or stepping onto this mechanism (or a coupled partner) when disallowed. */
+  isBlockedByRider(idaTileId, idaIsMoving = false, idaNextTileId = null) {
+    const touches = (m) => !!(
+      (idaTileId && m.tiles.some(t => t.id === idaTileId)) ||
+      (idaNextTileId && m.tiles.some(t => t.id === idaNextTileId))
+    );
+    if (touches(this) && (this.noRiderMove || idaIsMoving)) {
       return true;
     }
     for (const cp of this.coupledPartners) {
       if (cp.isEnabled && !cp.isEnabled()) continue;
-      if (cp.partner && cp.partner.tiles.some(t => t.id === idaTileId) &&
+      if (cp.partner && touches(cp.partner) &&
           (cp.partner.noRiderMove || idaIsMoving)) {
         return true;
       }
@@ -399,10 +423,12 @@ export class Rotator extends MechanismBase {
             opts.dialY !== undefined ? opts.dialY : -0.45,
             opts.dialZ !== undefined ? opts.dialZ : 0.45
           );
+      this._baseDialPos = dialPos.clone();
 
       const root = new THREE.Group();
       faceCamera(root, dialPos);
       spin.add(root);
+      this._dialRoot = root;
 
       const face = new THREE.Group();
       root.add(face);
@@ -430,7 +456,7 @@ export class Rotator extends MechanismBase {
         new THREE.RingGeometry(radius * 0.24, radius * 0.34, 8),
         new THREE.MeshBasicMaterial({ color: 0x6f7f94, side: THREE.DoubleSide })
       );
-      capRing.position.z = 0.05;
+      capRing.position.z = 0.052;
       lockCap.add(capRing);
       lockCap.visible = false;
       lockCap.scale.setScalar(0.001);
@@ -450,6 +476,7 @@ export class Rotator extends MechanismBase {
     this.dragDelta = 0;
     this._lastNotch = Math.round(this.dragAnchor / this.snapAngle);
     this.isBusy = true;
+    this.b.graph.refresh();
     sound.playRotate();
   }
 
@@ -460,7 +487,7 @@ export class Rotator extends MechanismBase {
     const nextAngle = this.dragAnchor + this.dragDelta;
     this.group.rotation[this.axis] = nextAngle;
 
-    const notch = Math.round(nextAngle / (this.snapAngle * 0.5));
+    const notch = Math.round(nextAngle / this.snapAngle);
     if (notch !== this._lastNotch) {
       this._lastNotch = notch;
       sound.playRotate();
@@ -468,16 +495,25 @@ export class Rotator extends MechanismBase {
     this.notify();
   }
 
-  endDrag() {
+  endDrag(velocity = 0) {
     if (!this.dragging) return;
     this.dragging = false;
     const current = this.dragAnchor + this.dragDelta;
-    const rawIdx = Math.round(current / this.snapAngle);
+    const anchorIdx = Math.round(this.dragAnchor / this.snapAngle);
+    const velBoost = THREE.MathUtils.clamp(velocity * 0.075, -this.snapAngle * 0.32, this.snapAngle * 0.32);
+    const effDelta = this.dragDelta + velBoost;
+    let rawIdx;
+    if (Math.abs(effDelta) >= this.snapAngle * 0.25 && Math.abs(effDelta) < this.snapAngle * 0.5) {
+      rawIdx = anchorIdx + Math.sign(effDelta);
+    } else {
+      rawIdx = Math.round((this.dragAnchor + effDelta) / this.snapAngle);
+    }
     const targetAngle = rawIdx * this.snapAngle;
     const idx = ((rawIdx % this.steps) + this.steps) % this.steps;
 
     this.stepIndex = idx;
-    this._tweenTo(targetAngle, 220, () => {
+    const dur = THREE.MathUtils.clamp((Math.abs(targetAngle - current) / this.snapAngle) * 220, 110, 230);
+    this._tweenTo(targetAngle, dur, () => {
       this.dragDelta = 0;
     });
   }
@@ -529,11 +565,47 @@ export class Rotator extends MechanismBase {
       .start();
   }
 
-  update() {
+  update(viewInfo = null) {
+    this._updateHandleScale();
+    const orbitAngle = viewInfo && viewInfo.orbitAngle !== undefined ? viewInfo.orbitAngle : 0;
+    const camDir = (viewInfo && viewInfo.camDir) ? viewInfo.camDir : ISO_DIR;
+
     if (this.spin && this.axis === 'y') {
-      this.spin.rotation.y = -this.group.rotation.y;
-    }
-    if (this.dialFace) {
+      this.spin.rotation.y = -this.group.rotation.y - orbitAngle;
+      if (this.dialFace) {
+        this.dialFace.rotation.z = this.group.rotation.y;
+      }
+    } else if (this.spin && this.axis === 'z') {
+      this.spin.rotation.z = -this.group.rotation.z;
+      const signZ = camDir.z >= 0 ? 1 : -1;
+      if (this._dialRoot && this._baseDialPos) {
+        const magZ = Math.abs(this._baseDialPos.z);
+        this._dialRoot.position.set(
+          this._baseDialPos.x,
+          this._baseDialPos.y,
+          signZ > 0 ? magZ : -(magZ + 0.43)
+        );
+        this._dialRoot.lookAt(this._dialRoot.position.clone().add(camDir));
+      }
+      if (this.dialFace) {
+        this.dialFace.rotation.z = signZ * this.group.rotation.z;
+      }
+    } else if (this.spin && this.axis === 'x') {
+      this.spin.rotation.x = -this.group.rotation.x;
+      const signX = camDir.x >= 0 ? 1 : -1;
+      if (this._dialRoot && this._baseDialPos) {
+        const magX = Math.abs(this._baseDialPos.x);
+        this._dialRoot.position.set(
+          signX > 0 ? magX : -(magX + 0.43),
+          this._baseDialPos.y,
+          this._baseDialPos.z
+        );
+        this._dialRoot.lookAt(this._dialRoot.position.clone().add(camDir));
+      }
+      if (this.dialFace) {
+        this.dialFace.rotation.z = signX * this.group.rotation.x;
+      }
+    } else if (this.dialFace) {
       this.dialFace.rotation.z = this.group.rotation[this.axis];
     }
   }
@@ -567,12 +639,14 @@ export class Elevator extends MechanismBase {
         rideable: !this.noRiderMove
       });
       const off = opts.handleOffset || {};
-      h.position.set(
-        off.x !== undefined ? off.x : 0,
-        off.y !== undefined ? off.y : 0,
-        off.z !== undefined ? off.z : 0.52
-      );
+      const ox = off.x !== undefined ? off.x : 0;
+      const oy = off.y !== undefined ? off.y : 0;
+      const oz = off.z !== undefined ? off.z : 0.52;
+      h.position.set(ox, oy, oz);
       if (off.rotY) h.rotation.y = off.rotY;
+      this._handleBaseOffset = { x: ox, y: oy, z: oz, rotY: off.rotY || 0 };
+      const radXZ = Math.hypot(ox, oz);
+      this._compactHandle = this.axis === 'y' && radXZ > 0.1 && radXZ < 0.8;
       this.group.add(h);
       this.handle = h;
 
@@ -613,29 +687,61 @@ export class Elevator extends MechanismBase {
     this.isBusy = true;
     this.dragDelta = 0;
     this.dragAnchor = this.group.position[this.axis];
+    this._lastStopTick = this.index;
+    this.b.graph.refresh();
     sound.playRotate();
   }
 
   dragBy(delta) {
     if (this.locked || !this.dragging) return;
     const lo = Math.min(...this.positions), hi = Math.max(...this.positions);
-    const over = (hi - lo) * 0.12;
-    const next = THREE.MathUtils.clamp(this.dragAnchor + delta, lo - over, hi + over);
+    let next = this.dragAnchor + delta;
+    if (next < lo) next = lo - ((lo - next) / (1 + (lo - next) * 3.2)) * 0.35;
+    else if (next > hi) next = hi + ((next - hi) / (1 + (next - hi) * 3.2)) * 0.35;
     this.group.position[this.axis] = next;
+
+    let nearIdx = 0, nearD = Infinity;
+    this.positions.forEach((p, i) => {
+      const d = Math.abs(p - next);
+      if (d < nearD) { nearD = d; nearIdx = i; }
+    });
+    if (nearIdx !== this._lastStopTick) {
+      this._lastStopTick = nearIdx;
+      sound.playRotate();
+    }
     this.notify();
   }
 
-  endDrag() {
+  endDrag(velocity = 0) {
     if (!this.dragging) return;
     this.dragging = false;
     const cur = this.group.position[this.axis];
+    const proj = cur + THREE.MathUtils.clamp(velocity * 0.08, -0.55, 0.55);
     let best = 0, bestD = Infinity;
     this.positions.forEach((p, i) => {
-      const d = Math.abs(p - cur);
+      const d = Math.abs(p - proj);
       if (d < bestD) { bestD = d; best = i; }
     });
+    let anchorIdx = 0, anchorD = Infinity;
+    this.positions.forEach((p, i) => {
+      const d = Math.abs(p - this.dragAnchor);
+      if (d < anchorD) { anchorD = d; anchorIdx = i; }
+    });
+    if (best === anchorIdx) {
+      const effDelta = (cur - this.dragAnchor) + THREE.MathUtils.clamp(velocity * 0.08, -0.45, 0.45);
+      for (const cand of [anchorIdx - 1, anchorIdx + 1]) {
+        if (cand < 0 || cand >= this.positions.length) continue;
+        const seg = this.positions[cand] - this.positions[anchorIdx];
+        if (Math.abs(seg) > 1e-4 && effDelta * seg > 0 && Math.abs(effDelta) >= Math.abs(seg) * 0.32) {
+          best = cand;
+          break;
+        }
+      }
+    }
     this.index = best;
-    this._moveTo(this.positions[best], 200);
+    const span = Math.max(Math.abs(this.positions[best] - cur), 0.01);
+    const dur = THREE.MathUtils.clamp(span * 150, 110, 230);
+    this._moveTo(this.positions[best], dur, TWEEN.Easing.Cubic.Out);
   }
 
   cancelDrag() {
@@ -655,7 +761,7 @@ export class Elevator extends MechanismBase {
     this._moveTo(this.positions[this.index], 380);
   }
 
-  _moveTo(target, duration) {
+  _moveTo(target, duration, easing = TWEEN.Easing.Cubic.InOut) {
     this.moving = true;
     const from = this.group.position[this.axis];
     const obj = { v: from };
@@ -663,7 +769,7 @@ export class Elevator extends MechanismBase {
     sound.playRotate();
     new TWEEN.Tween(obj)
       .to({ v: target }, duration)
-      .easing(TWEEN.Easing.Cubic.InOut)
+      .easing(easing)
       .onUpdate(() => {
         this.group.position[axis] = obj.v;
         this.notify();
@@ -679,7 +785,59 @@ export class Elevator extends MechanismBase {
       .start();
   }
 
-  update() {}
+  update(viewInfo = null) {
+    this._updateHandleScale();
+    if (this._compactHandle && this.handle && viewInfo && viewInfo.camDir) {
+      const base = this._handleBaseOffset;
+      const r = Math.hypot(base.x, base.z);
+      const gx = this.group.position.x;
+      const gy = this.group.position.y;
+      const gz = this.group.position.z;
+      const baseNx = Math.abs(base.x) >= Math.abs(base.z) ? Math.sign(base.x) : 0;
+      const baseNz = baseNx === 0 ? Math.sign(base.z) : 0;
+      const faces = [
+        { nx: 1, nz: 0, rotY: Math.PI / 2 },
+        { nx: 0, nz: 1, rotY: 0 },
+        { nx: -1, nz: 0, rotY: -Math.PI / 2 },
+        { nx: 0, nz: -1, rotY: Math.PI }
+      ];
+      let bestFace = null;
+      let bestScore = -Infinity;
+      for (const f of faces) {
+        const tx = gx + f.nx;
+        const ty = gy - 0.18;
+        const tz = gz + f.nz;
+        let blocked = false;
+        if (this.b && this.b.solids) {
+          for (const s of this.b.solids) {
+            if (s.soft || s.isFlatDecal || s.isTrigger) continue;
+            if (this.act && s.act && s.act !== this.act) continue;
+            if (tx > s.min.x + 0.05 && tx < s.max.x - 0.05 &&
+                tz > s.min.z + 0.05 && tz < s.max.z - 0.05 &&
+                ty > s.min.y + 0.05 && ty < s.max.y - 0.05) {
+              blocked = true;
+              break;
+            }
+          }
+        }
+        if (blocked) continue;
+        const isBase = f.nx === baseNx && f.nz === baseNz;
+        const score = f.nx * viewInfo.camDir.x + f.nz * viewInfo.camDir.z + (isBase ? 0.05 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          bestFace = f;
+        }
+      }
+      if (bestFace) {
+        this.handle.position.set(bestFace.nx * r, base.y, bestFace.nz * r);
+        this.handle.rotation.y = bestFace.rotY;
+        if (this._lockCap) {
+          this._lockCap.position.copy(this.handle.position);
+          this._lockCap.rotation.y = bestFace.rotY;
+        }
+      }
+    }
+  }
 }
 
 /* ----------------------------------------------------------------- ferry */
@@ -748,7 +906,21 @@ export class Ferry extends MechanismBase {
     this.isBusy = true;
     this.dragAnchor = this.group.position.clone();
     this._arcPos = this._cumLens[this.index] || 0;
+    this._lastStationTick = this.index;
+    this.b.graph.refresh();
     sound.playTotemMove();
+  }
+
+  _checkStationTick(u) {
+    let nearIdx = 0, nearD = Infinity;
+    for (let i = 0; i < this._cumLens.length; i++) {
+      const d = Math.abs(this._cumLens[i] - u);
+      if (d < nearD) { nearD = d; nearIdx = i; }
+    }
+    if (nearIdx !== this._lastStationTick) {
+      this._lastStationTick = nearIdx;
+      sound.playRotate();
+    }
   }
 
   dragBy(delta) {
@@ -762,64 +934,109 @@ export class Ferry extends MechanismBase {
 
     this._arcPos = t * this._totalLen;
     this.group.position.copy(this._posAtArc(this._arcPos));
+    this._checkStationTick(this._arcPos);
     this.notify();
   }
 
   dragByScreen(stepDx, stepDy, worldToScreen) {
-    if (this.locked || !this.dragging || this.stations.length < 2) return;
-    const u = THREE.MathUtils.clamp(this._arcPos, 0, this._totalLen);
-    let segIdx = 0;
-    for (let i = 0; i < this._segLens.length; i++) {
-      if (u <= this._cumLens[i + 1] + 1e-5) { segIdx = i; break; }
+    if (this.locked || !this.dragging || this.stations.length < 2) return 0;
+    let remDx = stepDx;
+    let remDy = stepDy;
+    let totalMoved = 0;
+
+    for (let iter = 0; iter < 2; iter++) {
+      if (Math.hypot(remDx, remDy) < 0.05) break;
+      const u = THREE.MathUtils.clamp(this._arcPos, 0, this._totalLen);
+      let segIdx = 0;
+      for (let i = 0; i < this._segLens.length; i++) {
+        if (u <= this._cumLens[i + 1] + 1e-5) { segIdx = i; break; }
+      }
+
+      const candidates = [segIdx];
+      if (Math.abs(u - this._cumLens[segIdx]) < 0.38 && segIdx > 0) candidates.push(segIdx - 1);
+      if (Math.abs(u - this._cumLens[segIdx + 1]) < 0.38 && segIdx + 1 < this._segLens.length) candidates.push(segIdx + 1);
+
+      let bestSeg = -1, bestDelta = 0, bestScore = 0, bestSx = 0, bestSy = 0;
+      const curWorld = this._posAtArc(u);
+      const p0 = worldToScreen(curWorld);
+      for (const s of candidates) {
+        const dir = this.stations[s + 1].clone().sub(this.stations[s]);
+        const len = dir.length();
+        if (len < 1e-4) continue;
+        dir.divideScalar(len);
+        const p1 = worldToScreen(curWorld.clone().add(dir));
+        const sx = p1.x - p0.x, sy = p1.y - p0.y;
+        const slSq = sx * sx + sy * sy;
+        if (slSq < 1) continue;
+        const worldDelta = (remDx * sx + remDy * sy) / slSq;
+        if ((worldDelta > 0 && u >= this._cumLens[s + 1] - 1e-4) ||
+            (worldDelta < 0 && u <= this._cumLens[s] + 1e-4)) {
+          continue;
+        }
+        const score = Math.abs(remDx * sx + remDy * sy) / Math.sqrt(slSq);
+        if (score > bestScore) {
+          bestScore = score;
+          bestDelta = worldDelta;
+          bestSeg = s;
+          bestSx = sx;
+          bestSy = sy;
+        }
+      }
+
+      if (bestSeg < 0 || Math.abs(bestDelta) <= 1e-5) break;
+      const segStart = this._cumLens[bestSeg];
+      const segEnd = this._cumLens[bestSeg + 1];
+      const clampedNext = THREE.MathUtils.clamp(u + bestDelta, segStart, segEnd);
+      const consumed = clampedNext - u;
+      this._arcPos = clampedNext;
+      totalMoved += consumed;
+
+      if (Math.abs(consumed) < Math.abs(bestDelta) - 1e-4) {
+        remDx -= consumed * bestSx;
+        remDy -= consumed * bestSy;
+      } else {
+        break;
+      }
     }
 
-    const candidates = [segIdx];
-    if (Math.abs(u - this._cumLens[segIdx]) < 0.15 && segIdx > 0) candidates.push(segIdx - 1);
-    if (Math.abs(u - this._cumLens[segIdx + 1]) < 0.15 && segIdx + 1 < this._segLens.length) candidates.push(segIdx + 1);
-
-    let bestDelta = 0, bestScore = 0;
-    const curWorld = this._posAtArc(u);
-    const p0 = worldToScreen(curWorld);
-    for (const s of candidates) {
-      const dir = this.stations[s + 1].clone().sub(this.stations[s]);
-      const len = dir.length();
-      if (len < 1e-4) continue;
-      dir.divideScalar(len);
-      const p1 = worldToScreen(curWorld.clone().add(dir));
-      const sx = p1.x - p0.x, sy = p1.y - p0.y;
-      const slSq = sx * sx + sy * sy;
-      if (slSq < 1) continue;
-      const worldDelta = (stepDx * sx + stepDy * sy) / slSq;
-      const nextU = u + worldDelta;
-      if ((worldDelta > 0 && u >= this._cumLens[s + 1] - 1e-4) ||
-          (worldDelta < 0 && u <= this._cumLens[s] + 1e-4)) {
-        continue;
-      }
-      const score = Math.abs(stepDx * sx + stepDy * sy) / Math.sqrt(slSq);
-      if (score > bestScore && nextU >= -0.05 && nextU <= this._totalLen + 0.05) {
-        bestScore = score;
-        bestDelta = worldDelta;
-      }
-    }
-
-    if (Math.abs(bestDelta) > 1e-5) {
-      this._arcPos = THREE.MathUtils.clamp(u + bestDelta, 0, this._totalLen);
+    if (Math.abs(totalMoved) > 1e-5) {
       this.group.position.copy(this._posAtArc(this._arcPos));
+      this._checkStationTick(this._arcPos);
       this.notify();
     }
+    return totalMoved;
   }
 
-  endDrag() {
+  endDrag(velocity = 0) {
     if (!this.dragging) return;
     this.dragging = false;
     this.isBusy = false;
-    const cur = this.group.position;
+    const projArc = THREE.MathUtils.clamp(
+      this._arcPos + THREE.MathUtils.clamp(velocity * 0.08, -0.65, 0.65),
+      0,
+      this._totalLen
+    );
+    const projPos = this._posAtArc(projArc);
     let best = 0, bestD = Infinity;
     this.stations.forEach((s, i) => {
-      const d = s.distanceToSquared(cur);
+      const d = s.distanceToSquared(projPos);
       if (d < bestD) { bestD = d; best = i; }
     });
-    this.goTo(best, 240, null, true);
+    if (best === this.index) {
+      const anchorArc = this._cumLens[this.index] || 0;
+      const effArc = (this._arcPos - anchorArc) + THREE.MathUtils.clamp(velocity * 0.08, -0.55, 0.55);
+      for (const cand of [this.index - 1, this.index + 1]) {
+        if (cand < 0 || cand >= this.stations.length) continue;
+        const seg = (this._cumLens[cand] || 0) - anchorArc;
+        if (Math.abs(seg) > 1e-4 && effArc * seg > 0 && Math.abs(effArc) >= Math.abs(seg) * 0.32) {
+          best = cand;
+          break;
+        }
+      }
+    }
+    const dist = this.stations[best].distanceTo(this.group.position);
+    const dur = THREE.MathUtils.clamp(dist * 150, 120, 260);
+    this.goTo(best, dur, null, true, TWEEN.Easing.Cubic.Out);
   }
 
   cancelDrag() {
@@ -837,7 +1054,7 @@ export class Ferry extends MechanismBase {
     this.goTo(next, 560);
   }
 
-  goTo(i, duration = 640, done, force = false) {
+  goTo(i, duration = 640, done, force = false, easing = TWEEN.Easing.Cubic.InOut) {
     if (this.moving || (!force && i === this.index)) {
       if (done) done();
       return;
@@ -852,7 +1069,7 @@ export class Ferry extends MechanismBase {
       const targetArc = this._cumLens[i];
       new TWEEN.Tween(obj)
         .to({ u: targetArc }, duration)
-        .easing(TWEEN.Easing.Cubic.InOut)
+        .easing(easing)
         .onUpdate(() => {
           this._arcPos = obj.u;
           this.group.position.copy(this._posAtArc(obj.u));
@@ -876,7 +1093,7 @@ export class Ferry extends MechanismBase {
     const obj = { t: 0 };
     new TWEEN.Tween(obj)
       .to({ t: 1 }, duration)
-      .easing(TWEEN.Easing.Cubic.InOut)
+      .easing(easing)
       .onUpdate(() => {
         this.group.position.lerpVectors(from, target, obj.t);
         this._arcPos = THREE.MathUtils.lerp(this._cumLens[this.index] || 0, this._cumLens[i] || 0, obj.t);
@@ -896,7 +1113,59 @@ export class Ferry extends MechanismBase {
   }
 
   toggle(done) { this.goTo((this.index + 1) % this.stations.length, 640, done); }
-  update() {}
+  update(viewInfo = null) {
+    this._updateHandleScale();
+    if (this._compactHandle && this.handle && viewInfo && viewInfo.camDir) {
+      const base = this._handleBaseOffset;
+      const r = Math.hypot(base.x, base.z);
+      const gx = this.group.position.x;
+      const gy = this.group.position.y;
+      const gz = this.group.position.z;
+      const baseNx = Math.abs(base.x) >= Math.abs(base.z) ? Math.sign(base.x) : 0;
+      const baseNz = baseNx === 0 ? Math.sign(base.z) : 0;
+      const faces = [
+        { nx: 1, nz: 0, rotY: Math.PI / 2 },
+        { nx: 0, nz: 1, rotY: 0 },
+        { nx: -1, nz: 0, rotY: -Math.PI / 2 },
+        { nx: 0, nz: -1, rotY: Math.PI }
+      ];
+      let bestFace = null;
+      let bestScore = -Infinity;
+      for (const f of faces) {
+        const tx = gx + f.nx;
+        const ty = gy - 0.18;
+        const tz = gz + f.nz;
+        let blocked = false;
+        if (this.b && this.b.solids) {
+          for (const s of this.b.solids) {
+            if (s.soft || s.isFlatDecal || s.isTrigger) continue;
+            if (this.act && s.act && s.act !== this.act) continue;
+            if (tx > s.min.x + 0.05 && tx < s.max.x - 0.05 &&
+                tz > s.min.z + 0.05 && tz < s.max.z - 0.05 &&
+                ty > s.min.y + 0.05 && ty < s.max.y - 0.05) {
+              blocked = true;
+              break;
+            }
+          }
+        }
+        if (blocked) continue;
+        const isBase = f.nx === baseNx && f.nz === baseNz;
+        const score = f.nx * viewInfo.camDir.x + f.nz * viewInfo.camDir.z + (isBase ? 0.05 : 0);
+        if (score > bestScore) {
+          bestScore = score;
+          bestFace = f;
+        }
+      }
+      if (bestFace) {
+        this.handle.position.set(bestFace.nx * r, base.y, bestFace.nz * r);
+        this.handle.rotation.y = bestFace.rotY;
+        if (this._lockCap) {
+          this._lockCap.position.copy(this.handle.position);
+          this._lockCap.rotation.y = bestFace.rotY;
+        }
+      }
+    }
+  }
 }
 
 /* ---------------------------------------------------------- hinged bridge */

@@ -29,8 +29,12 @@ export class ActDirector {
       });
       if (active) {
         act.group.updateMatrixWorld(true);
+        const viewInfo = { camDir: this.cameraRig.getCamDir(), orbitAngle: this.cameraRig.orbitAngle };
         for (const t of act.terrains) t.syncNodes();
-        for (const m of act.mechanisms) m.updateNodes();
+        for (const m of act.mechanisms) {
+          m.updateNodes();
+          if (m.update) m.update(viewInfo);
+        }
       }
     }
     builder.graph.setActiveAct(this.flow.activeAct);
@@ -93,7 +97,7 @@ export class ActDirector {
 
       this.cameraRig.resetOrbit();
       const slideRight = this.cameraRig.getCamRight();
-      const { target: targetCam, zoom: targetZoom } = this.cameraRig.computeFrame(curBuilder, this.flow.activeAct, frameOpts);
+      const { target: targetCam, zoom: targetZoom } = this.cameraRig.computeStableFrame(curBuilder, this.flow.activeAct, frameOpts);
       this.cameraRig.cameraZoom = targetZoom;
 
       const aspect = this.cameraRig.getAspect();

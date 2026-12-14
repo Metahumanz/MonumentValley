@@ -133,6 +133,8 @@ export class Ida {
     this.gown = skirt;
     this.body = this.group;
     this.currentTileId = null;
+    this.nextTileId = null;
+    this._isCrossingIllusion = false;
   }
 
   stopImmediate() {
@@ -142,6 +144,8 @@ export class Ida {
     this._activeTweens = [];
     this._pendingRequest = null;
     this.isMoving = false;
+    this.nextTileId = null;
+    this._isCrossingIllusion = false;
     this._greeting = false;
     this._celebrating = false;
     this.group.scale.setScalar(IDA_SCALE);
@@ -273,13 +277,20 @@ export class Ida {
 
     const finish = (completedAll) => {
       this.isMoving = false;
+      this.nextTileId = null;
+      this._isCrossingIllusion = false;
       this._activeTweens = [];
       this.gown.scale.set(1, 1, 1);
       this.gown.position.y = 0.22;
+      if (this.legL && this.legR) {
+        this.legL.position.z = 0;
+        this.legR.position.z = 0;
+      }
       if (this.headGroup) {
         this.headGroup.position.y = 0.65;
         this.headGroup.rotation.set(0, 0, 0);
       }
+      this.hatRig.rotation.x = -0.06;
       this.group.rotation.z = 0;
       this.shadow.scale.set(1, 1, 1);
       this.shadow.material.opacity = 0.26;
@@ -314,8 +325,16 @@ export class Ida {
       const curStep = steps[i];
       const nextStep = steps[i + 1];
 
-      // Verify connection still holds in case a mechanism moved mid-walk
+      // Verify connection still holds in case a mechanism or scene view changed mid-walk
       if (graph && !graph.isLinked(curStep.id, nextStep.id)) {
+        const goalId = steps[steps.length - 1].id;
+        const reroute = graph.findPath(curStep.id, goalId);
+        if (reroute && reroute.length >= 2) {
+          steps = reroute.map(id => ({ id, position: graph.pos(id).clone() }));
+          i = 0;
+          advance();
+          return;
+        }
         finish(false);
         return;
       }
@@ -325,6 +344,8 @@ export class Ida {
 
       // Handle Portal Doorway transition (physically walk INTO doorway A -> emerge OUT OF doorway B)
       if (graph && graph.isPortal && graph.isPortal(curStep.id, nextStep.id)) {
+        this.nextTileId = nextStep.id;
+        this._isCrossingIllusion = false;
         sound.playPortal();
         const metaA = graph.getPortalMeta ? graph.getPortalMeta(curStep.id) : null;
         const metaB = graph.getPortalMeta ? graph.getPortalMeta(nextStep.id) : null;
@@ -357,6 +378,8 @@ export class Ida {
               .onComplete(() => {
                 this.group.position.copy(to);
                 this.group.scale.setScalar(IDA_SCALE);
+                this._isCrossingIllusion = false;
+                this.nextTileId = null;
                 i++;
                 this.currentTileId = steps[i].id;
                 if (onEnter) onEnter(steps[i], steps[i - 1].id);
@@ -383,6 +406,8 @@ export class Ida {
       const isIllusion = Math.abs(k) >= 0.9 && Math.abs(Math.abs(visDx) + Math.abs(visDz) - 1) < 0.18;
 
       const visDy = isIllusion ? rawDy - k : rawDy;
+      this.nextTileId = nextStep.id;
+      this._isCrossingIllusion = isIllusion;
 
       // Walk in the foreground depth plane across an illusion seam so Ida is
       // never occluded by the foreground cliff face in the Z-buffer.
@@ -454,6 +479,8 @@ export class Ida {
         })
         .onComplete(() => {
           this.group.position.copy(to);
+          this._isCrossingIllusion = false;
+          this.nextTileId = null;
           i++;
           this.currentTileId = steps[i].id;
           if (onEnter) onEnter(steps[i], steps[i - 1].id);

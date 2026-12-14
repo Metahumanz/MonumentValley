@@ -90,14 +90,6 @@
     </header>
 
     <footer class="game-footer">
-      <div id="orbit-controls" class="orbit-controls" hidden aria-label="旋转视角">
-        <button id="btn-orbit-left" class="icon-btn orbit-btn" type="button" title="向左旋转视角" aria-label="向左旋转视角">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>
-        </button>
-        <button id="btn-orbit-right" class="icon-btn orbit-btn" type="button" title="向右旋转视角" aria-label="向右旋转视角">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg>
-        </button>
-      </div>
       <div id="hint-dock" class="hint-dock">
         <button id="btn-hint-toggle" class="hint-trigger" type="button" aria-expanded="false" aria-controls="hint-panel" title="操作提示">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.8.8c0 1.6-2.3 2-2.3 3.2"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>
@@ -106,7 +98,9 @@
         <div id="hint-panel" class="hint-panel" role="region" aria-label="操作提示">
           <span class="hint-item"><b>点击石块或石门</b> 移动</span>
           <span class="hint-dot">·</span>
-          <span class="hint-item"><b>拖动或点击手柄</b> 操控机关（<span class="legend-gold">●</span> 可随行 · <span class="legend-iron">■</span> 站立时收起）</span>
+          <span class="hint-item"><b>拖动圆盘、滑块或图腾</b> 操控机关（<span class="legend-gold">●</span> 可随行 · <span class="legend-iron">■</span> 站立时收起）</span>
+          <span class="hint-dot hint-orbit-only">·</span>
+          <span class="hint-item hint-orbit-only"><b>拖动水环或空白处</b> 旋转场景</span>
           <span class="hint-dot hint-kbd-only">·</span>
           <span class="hint-item hint-kbd-only"><kbd>R</kbd> 重来 <kbd>M</kbd> 静音 <kbd>Esc</kbd> 选关</span>
         </div>

@@ -340,7 +340,7 @@ async function run() {
     }
     assert(walked, `Expected Ida to walk to ${walkTarget.targetId} and record _levelSteps >= 1`);
 
-    // e. Mechanism interaction on Level 1 via real CDP pointer drag
+    // e. Mechanism interaction on Level 1: click must NOT trigger; real CDP drag must rotate
     const handleTarget = await cdp.evalJs(`(() => {
       const g = window.gameInstance;
       for (const p of g.builder.pickers) {
@@ -350,12 +350,26 @@ async function run() {
         const wp = new THREE.Vector3();
         p.object.getWorldPosition(wp);
         const sc = g.worldToScreen(wp);
-        return { id: m.id, x: sc.x, y: sc.y };
+        return { id: m.id, x: sc.x, y: sc.y, stepBefore: m.stepIndex };
       }
       return null;
     })()`);
     assert(handleTarget !== null, 'Expected an unlocked visible mechanism handle in Level 1');
 
+    // Click without dragging must not trigger mechanism
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: handleTarget.x, y: handleTarget.y });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: handleTarget.x, y: handleTarget.y, button: 'left', clickCount: 1 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: handleTarget.x, y: handleTarget.y, button: 'left', clickCount: 1 });
+    await delay(150);
+    const afterClick = await cdp.evalJs(`(() => {
+      const g = window.gameInstance;
+      const m = g.builder.mechanisms.find(x => x.id === '${handleTarget.id}');
+      return { step: m?.stepIndex, interactions: g._levelInteractions };
+    })()`);
+    assert(afterClick.step === handleTarget.stepBefore, `Expected click-only NOT to trigger ${handleTarget.id}, got step ${afterClick.step}`);
+    assert(afterClick.interactions === 0, `Expected 0 interactions after click-only on handle, got ${afterClick.interactions}`);
+
+    // Drag handle to rotate mechanism
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: handleTarget.x, y: handleTarget.y });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: handleTarget.x, y: handleTarget.y, button: 'left', clickCount: 1 });
     for (let step = 1; step <= 6; step++) {
@@ -375,8 +389,13 @@ async function run() {
       clickCount: 1
     });
     await delay(500);
-    const mechInteractions = await cdp.evalJs('window.gameInstance._levelInteractions');
-    assert(mechInteractions >= 1, `Expected _levelInteractions >= 1 after dragging mechanism, got ${mechInteractions}`);
+    const afterDrag = await cdp.evalJs(`(() => {
+      const g = window.gameInstance;
+      const m = g.builder.mechanisms.find(x => x.id === '${handleTarget.id}');
+      return { step: m?.stepIndex, interactions: g._levelInteractions };
+    })()`);
+    assert(afterDrag.step !== handleTarget.stepBefore, `Expected ${handleTarget.id} stepIndex to change after drag (stayed ${afterDrag.step})`);
+    assert(afterDrag.interactions >= 1, `Expected _levelInteractions >= 1 after dragging mechanism, got ${afterDrag.interactions}`);
 
     // f. Act transition + rapid level switch safety
     const rapidCheck = await cdp.evalJs(`(() => {
@@ -399,46 +418,63 @@ async function run() {
     assert(postRapid.levelId === 3, `Expected Level 3 to remain loaded after interrupted transition, got ${postRapid.levelId}`);
     assert(postRapid.activeAct === 0, `Expected Level 3 activeAct === 0, got ${postRapid.activeAct}`);
 
-    // g. Scene rotation UI + real CDP click & route unlock + walk-across-seam on Chapter 4 (hidden on Chapter 1)
+    // g. Diegetic scene rotation (no orbit buttons) + stable zoom + dial orientation + walk-across-seam on Chapter 4
     const orbitCheck = await cdp.evalJs(`(() => {
       const g = window.gameInstance;
       g.loadLevel(1, { showCurtain: false });
-      const ch1Hidden = document.getElementById('orbit-controls')?.hidden === true;
+      const noButtons = document.getElementById('orbit-controls') === null;
+      const ch1HintRot = document.getElementById('hint-panel')?.dataset.rotatable;
       g.loadLevel(4, { showCurtain: false });
-      const ctrl = document.getElementById('orbit-controls');
-      const btn = document.getElementById('btn-orbit-right');
-      const rect = btn ? btn.getBoundingClientRect() : null;
+      const ch4HintRot = document.getElementById('hint-panel')?.dataset.rotatable;
       const blockedInView0 = g.builder.graph.findPath('start', 'a') === null;
       return {
-        ch1Hidden,
-        ch4Visible: ctrl?.hidden === false,
+        noButtons,
+        ch1HintRot,
+        ch4HintRot,
         viewBefore: g.cameraRig.viewIndex,
-        blockedInView0,
-        x: rect ? rect.left + rect.width / 2 : 0,
-        y: rect ? rect.top + rect.height / 2 : 0
+        zoomBefore: g.camera.zoom,
+        blockedInView0
       };
     })()`);
-    assert(orbitCheck.ch1Hidden === true, 'Expected #orbit-controls hidden on Chapter 1');
-    assert(orbitCheck.ch4Visible === true, 'Expected #orbit-controls visible on Chapter 4');
+    assert(orbitCheck.noButtons === true, 'Expected #orbit-controls buttons to be removed');
+    assert(orbitCheck.ch1HintRot === 'false', 'Expected hint-panel data-rotatable="false" on Chapter 1');
+    assert(orbitCheck.ch4HintRot === 'true', 'Expected hint-panel data-rotatable="true" on Chapter 4');
     assert(orbitCheck.viewBefore === 0, 'Expected Chapter 4 initial viewIndex === 0');
     assert(orbitCheck.blockedInView0 === true, 'Expected Chapter 4 route start->a blocked in View 0');
-    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: orbitCheck.x, y: orbitCheck.y });
-    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: orbitCheck.x, y: orbitCheck.y, button: 'left', clickCount: 1 });
-    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: orbitCheck.x, y: orbitCheck.y, button: 'left', clickCount: 1 });
+    await delay(550);
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 220, y: 420 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 220, y: 420, button: 'left', clickCount: 1 });
+    for (let step = 1; step <= 10; step++) {
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseMoved',
+        x: 220 + step * 20,
+        y: 420,
+        buttons: 1
+      });
+      await delay(20);
+    }
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 420, y: 420, button: 'left', clickCount: 1 });
     await delay(750);
     const orbitAfter = await cdp.evalJs(`(() => {
       const g = window.gameInstance;
       const posA = g.builder.graph.pos('a');
       const sc = posA ? g.worldToScreen(posA) : { x: 0, y: 0 };
+      const topArm = g.builder.mechanisms.find(m => m.id === 'top_arm');
       return {
         viewAfter: g.cameraRig.viewIndex,
+        zoomAfter: g.camera.zoom,
         unblockedInView1: g.builder.graph.findPath('start', 'a') !== null,
+        topArmSpinY: topArm && topArm.spin ? topArm.spin.rotation.y : 0,
         ax: sc.x,
         ay: sc.y
       };
     })()`);
-    assert(orbitAfter.viewAfter === 1, `Expected Chapter 4 viewIndex === 1 after clicking #btn-orbit-right, got ${orbitAfter.viewAfter}`);
+    assert(orbitAfter.viewAfter === 1, `Expected Chapter 4 viewIndex === 1 after dragging scene, got ${orbitAfter.viewAfter}`);
     assert(orbitAfter.unblockedInView1 === true, 'Expected Chapter 4 route start->a unblocked after rotating to View 1');
+    assert(Math.abs(orbitAfter.zoomAfter - orbitCheck.zoomBefore) / orbitCheck.zoomBefore < 0.05,
+      `Expected constant zoom on View 0 -> View 1 (${orbitCheck.zoomBefore.toFixed(3)} vs ${orbitAfter.zoomAfter.toFixed(3)})`);
+    assert(Math.abs(orbitAfter.topArmSpinY + Math.PI / 2) < 0.05,
+      `Expected top_arm dial spin.rotation.y to orient toward View 1 (-pi/2), got ${orbitAfter.topArmSpinY}`);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: orbitAfter.ax, y: orbitAfter.ay });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: orbitAfter.ax, y: orbitAfter.ay, button: 'left', clickCount: 1 });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: orbitAfter.ax, y: orbitAfter.ay, button: 'left', clickCount: 1 });

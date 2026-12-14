@@ -786,12 +786,18 @@ const WATER_FRAG = `
     float ripple = (w1 + w2 + w3 + w4 * 0.5) / 3.5;
     float band = smoothstep(0.10, 0.85, ripple);
     float glint = smoothstep(0.68, 0.92, ripple);
+    float sheenBand = smoothstep(0.55, 0.96, sin((vWorld.x - vWorld.z) * 0.28 + uTime * 0.14));
+
     vec3 col = mix(uDeep, uShallow, band * 0.56 + 0.14);
-    col = mix(col, min(uShallow * 1.16, vec3(1.0)), glint * 0.42);
+    col = mix(col, min(uShallow * 1.18, vec3(1.0)), glint * 0.38 + sheenBand * 0.10);
+
     vec2 rel = vWorld.xz - uCenter;
-    float d = length(rel) * 0.055;
+    float dist = length(rel);
+    float radialGlow = exp(-dist * 0.085) * 0.24;
+    col = mix(col, min(uShallow * 1.12, vec3(1.0)), radialGlow);
+    float d = dist * 0.055;
     col = mix(col, uShallow, clamp(d, 0.0, 0.36));
-    float farBlend = smoothstep(22.0, 96.0, length(rel)) * 0.62;
+    float farBlend = smoothstep(16.0, 72.0, dist) * 0.72;
     col = mix(col, uHorizon, farBlend);
     gl_FragColor = vec4(col, uOpacity);
   }
@@ -915,13 +921,19 @@ export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f
 
   if (rideable) {
     const drumPal = makePalette(dialColor, { plain: true, aoStrength: 0.06 });
+    const backingPal = makePalette(0x523628, { plain: true, aoStrength: 0.06 });
     const brassPal = goldPalette(trimColor);
+
+    const backing = solid(new THREE.CylinderGeometry(radius * 0.66, radius * 0.72, 0.12, 20), backingPal);
+    backing.rotation.x = Math.PI / 2;
+    backing.position.z = -0.05;
+    g.add(backing);
 
     const plate = solid(new THREE.CylinderGeometry(radius * 0.6, radius * 0.6, 0.14, 20), drumPal);
     plate.rotation.x = Math.PI / 2;
     g.add(plate);
 
-    const innerBoss = solid(new THREE.CylinderGeometry(radius * 0.42, radius * 0.46, 0.17, 16), drumPal);
+    const innerBoss = solid(new THREE.CylinderGeometry(radius * 0.42, radius * 0.46, 0.16, 16), drumPal);
     innerBoss.rotation.x = Math.PI / 2;
     g.add(innerBoss);
 
@@ -929,36 +941,45 @@ export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f
       new THREE.RingGeometry(radius * 0.68, radius * 0.94, 28),
       new THREE.MeshBasicMaterial({ color: trimColor, side: THREE.DoubleSide })
     );
-    trim.position.z = 0.068;
+    trim.position.z = 0.078;
     g.add(trim);
 
-    const hub = solid(new THREE.CylinderGeometry(radius * 0.24, radius * 0.26, 0.2, 12), brassPal);
+    const bezel = solid(new THREE.TorusGeometry(radius * 0.80, 0.028, 8, 28), brassPal);
+    bezel.position.z = 0.072;
+    g.add(bezel);
+
+    const hub = solid(new THREE.CylinderGeometry(radius * 0.24, radius * 0.26, 0.19, 12), brassPal);
     hub.rotation.x = Math.PI / 2;
-    hub.position.z = 0.05;
+    hub.position.z = 0.06;
     g.add(hub);
 
     const jewel = new THREE.Mesh(
       new THREE.CircleGeometry(radius * 0.13, 16),
-      new THREE.MeshBasicMaterial({ color: 0xfff3c4 })
+      new THREE.MeshBasicMaterial({ color: 0xfff3c4, side: THREE.DoubleSide })
     );
-    jewel.position.z = 0.155;
+    jewel.position.z = 0.162;
     g.add(jewel);
 
     for (let i = 0; i < spokes; i++) {
       const a = (i / spokes) * Math.PI * 2;
       const armLen = radius * 1.15;
       const spoke = solid(new THREE.CylinderGeometry(0.036, 0.048, armLen, 8), brassPal);
-      spoke.position.set(Math.cos(a) * armLen * 0.5, Math.sin(a) * armLen * 0.5, 0.06);
+      spoke.position.set(Math.cos(a) * armLen * 0.5, Math.sin(a) * armLen * 0.5, 0.076);
       spoke.rotation.z = a - Math.PI / 2;
       g.add(spoke);
 
-      const knob = solid(new THREE.SphereGeometry(0.068, 10, 8), drumPal);
-      knob.position.set(Math.cos(a) * armLen, Math.sin(a) * armLen, 0.06);
+      const knob = solid(new THREE.SphereGeometry(0.068, 12, 10), drumPal);
+      knob.position.set(Math.cos(a) * armLen, Math.sin(a) * armLen, 0.076);
       g.add(knob);
     }
   } else {
     const ironPal = makePalette(0x3e4959, { plain: true, aoStrength: 0.06 });
     const steelPal = makePalette(0x8e9eb0, { plain: true, aoStrength: 0.05 });
+
+    const backing = solid(new THREE.CylinderGeometry(radius * 0.66, radius * 0.72, 0.12, 8), ironPal);
+    backing.rotation.x = Math.PI / 2;
+    backing.position.z = -0.05;
+    g.add(backing);
 
     const plate = solid(new THREE.CylinderGeometry(radius * 0.62, radius * 0.64, 0.14, 8), ironPal);
     plate.rotation.x = Math.PI / 2;
@@ -968,24 +989,24 @@ export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f
       new THREE.RingGeometry(radius * 0.68, radius * 0.90, 8),
       new THREE.MeshBasicMaterial({ color: 0x8e9eb0, side: THREE.DoubleSide })
     );
-    rim.position.z = 0.065;
+    rim.position.z = 0.078;
     g.add(rim);
 
-    const nut = solid(new THREE.CylinderGeometry(radius * 0.22, radius * 0.22, 0.2, 6), steelPal);
+    const nut = solid(new THREE.CylinderGeometry(radius * 0.22, radius * 0.22, 0.19, 6), steelPal);
     nut.rotation.x = Math.PI / 2;
-    nut.position.z = 0.05;
+    nut.position.z = 0.06;
     g.add(nut);
 
     for (let i = 0; i < spokes; i++) {
       const a = (i / spokes) * Math.PI * 2;
       const armLen = radius * 1.12;
       const spoke = solid(new THREE.BoxGeometry(0.085, armLen, 0.075), steelPal);
-      spoke.position.set(Math.cos(a) * armLen * 0.5, Math.sin(a) * armLen * 0.5, 0.06);
+      spoke.position.set(Math.cos(a) * armLen * 0.5, Math.sin(a) * armLen * 0.5, 0.076);
       spoke.rotation.z = a - Math.PI / 2;
       g.add(spoke);
 
       const cap = solid(new THREE.BoxGeometry(0.115, 0.115, 0.10), ironPal);
-      cap.position.set(Math.cos(a) * armLen, Math.sin(a) * armLen, 0.06);
+      cap.position.set(Math.cos(a) * armLen, Math.sin(a) * armLen, 0.076);
       cap.rotation.z = a;
       g.add(cap);
     }
@@ -1348,27 +1369,141 @@ export function opticalLens({ pal, color = 0x52647c, litColor = 0xfff2ac, rimCol
   return g;
 }
 
-/** Subtle submerged brass compass dial signaling that the monument can be orbited 90°. */
+/**
+ * Monument Valley astrolabe / turntable ring signaling that the monument can be orbited 90°.
+ * Renders crisp concentric brass tracks, radial degree ticks, 4 cardinal 90° detent gems,
+ * and curved rotation arcs with arrow tips.
+ */
 export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff } = {}) {
   const g = new THREE.Group();
   g.userData.isWaterDecor = true;
-  const ringMat = new THREE.MeshBasicMaterial({
-    color, transparent: true, opacity: 0.30, side: THREE.DoubleSide, depthWrite: false
+  const col = new THREE.Color(color);
+  const acc = new THREE.Color(accent);
+
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: col, transparent: true, opacity: 0.20, side: THREE.DoubleSide, depthWrite: false
+  });
+  const trackMat = new THREE.MeshBasicMaterial({
+    color: col, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false
+  });
+  const innerMat = new THREE.MeshBasicMaterial({
+    color: acc, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false
   });
   const tickMat = new THREE.MeshBasicMaterial({
-    color: accent, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false
+    color: col, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false
   });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.06, radius + 0.06, 48).rotateX(-Math.PI / 2), ringMat);
-  const inner = new THREE.Mesh(new THREE.RingGeometry(radius - 0.24, radius - 0.21, 48).rotateX(-Math.PI / 2), ringMat);
-  g.add(ring, inner);
+  const arcMat = new THREE.MeshBasicMaterial({
+    color: acc, transparent: true, opacity: 0.54, side: THREE.DoubleSide, depthWrite: false
+  });
+
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(radius - 0.32, radius + 0.36, 64).rotateX(-Math.PI / 2),
+    haloMat
+  );
+  halo.position.y = 0.002;
+  halo.renderOrder = 0;
+
+  const track = new THREE.Mesh(
+    new THREE.RingGeometry(radius - 0.10, radius + 0.10, 64).rotateX(-Math.PI / 2),
+    trackMat
+  );
+  track.position.y = 0.008;
+  track.renderOrder = 1;
+
+  const inner = new THREE.Mesh(
+    new THREE.RingGeometry(radius - 0.42, radius - 0.36, 64).rotateX(-Math.PI / 2),
+    innerMat
+  );
+  inner.position.y = 0.006;
+  inner.renderOrder = 1;
+
+  g.add(halo, track, inner);
+
+  // 36 radial degree tick marks (every 10°; slightly longer/thicker every 45°)
+  const minorTickGeo = new THREE.PlaneGeometry(0.18, 0.032).rotateX(-Math.PI / 2);
+  const majorTickGeo = new THREE.PlaneGeometry(0.28, 0.055).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 36; i++) {
+    const deg = i * 10;
+    const isCardinal = deg % 90 === 45 || (deg - 45) % 90 === 0;
+    if (deg === 45 || deg === 135 || deg === 225 || deg === 315) continue;
+    const a = (deg * Math.PI) / 180;
+    const isHalf = deg % 45 === 0;
+    const tick = new THREE.Mesh(isHalf || isCardinal ? majorTickGeo : minorTickGeo, tickMat);
+    const rTick = radius - 0.22;
+    tick.position.set(Math.cos(a) * rTick, 0.012, Math.sin(a) * rTick);
+    tick.rotation.y = -a;
+    tick.renderOrder = 1;
+    g.add(tick);
+  }
+
+  // 4 prominent cardinal 90° detent nodes matching Views 0..3 (azimuth = i*π/2 + π/4)
+  const bezelGeo = new THREE.RingGeometry(0.24, 0.34, 4).rotateX(-Math.PI / 2);
+  const gemGeo = new THREE.CircleGeometry(0.18, 4).rotateX(-Math.PI / 2);
+  const chevGeo = new THREE.CircleGeometry(0.12, 3).rotateX(-Math.PI / 2);
+  const detents = [];
 
   for (let i = 0; i < 4; i++) {
     const a = (i * Math.PI) / 2 + Math.PI / 4;
-    const diamond = new THREE.Mesh(new THREE.CircleGeometry(0.18, 4).rotateX(-Math.PI / 2), tickMat);
-    diamond.position.set(Math.cos(a) * radius, 0.01, Math.sin(a) * radius);
-    diamond.rotation.y = -a;
-    g.add(diamond);
+    const nodeGroup = new THREE.Group();
+    nodeGroup.position.set(Math.cos(a) * radius, 0.016, Math.sin(a) * radius);
+    nodeGroup.rotation.y = -a;
+
+    const bezelMat = new THREE.MeshBasicMaterial({
+      color: col, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false
+    });
+    const gemMat = new THREE.MeshBasicMaterial({
+      color: acc, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false
+    });
+
+    const bezel = new THREE.Mesh(bezelGeo, bezelMat);
+    const gem = new THREE.Mesh(gemGeo, gemMat);
+    gem.position.y = 0.003;
+
+    const chevron = new THREE.Mesh(chevGeo, bezelMat);
+    chevron.position.set(0.36, 0.002, 0);
+
+    nodeGroup.add(bezel, gem, chevron);
+    nodeGroup.renderOrder = 2;
+    g.add(nodeGroup);
+    detents.push({ group: nodeGroup, gemMat, bezelMat, baseColor: col, accentColor: acc });
   }
+
+  // 4 curved directional rotation arcs midway between cardinal detents (at i * π/2)
+  const arcSpan = (34 * Math.PI) / 180;
+  const arcRadius = radius + 0.30;
+  const arcGeo = new THREE.RingGeometry(arcRadius - 0.045, arcRadius + 0.045, 24, 1, -arcSpan / 2, arcSpan).rotateX(-Math.PI / 2);
+  const arrowGeo = new THREE.CircleGeometry(0.11, 3).rotateX(-Math.PI / 2);
+
+  for (let i = 0; i < 4; i++) {
+    const midA = (i * Math.PI) / 2;
+    const arcGroup = new THREE.Group();
+    arcGroup.position.y = 0.014;
+    arcGroup.rotation.y = -midA;
+
+    const arcMesh = new THREE.Mesh(arcGeo, arcMat);
+    arcMesh.renderOrder = 1;
+    arcGroup.add(arcMesh);
+
+    for (const sign of [-1, 1]) {
+      const tipA = sign * (arcSpan / 2);
+      const tip = new THREE.Mesh(arrowGeo, arcMat);
+      tip.position.set(Math.cos(tipA) * arcRadius, 0.002, Math.sin(tipA) * arcRadius);
+      tip.rotation.y = -tipA + (sign > 0 ? -Math.PI / 2 : Math.PI / 2);
+      tip.renderOrder = 1;
+      arcGroup.add(tip);
+    }
+    g.add(arcGroup);
+  }
+
+  g.userData.compassRing = {
+    trackMat,
+    innerMat,
+    haloMat,
+    tickMat,
+    arcMat,
+    detents,
+    baseRadius: radius
+  };
   return g;
 }
 

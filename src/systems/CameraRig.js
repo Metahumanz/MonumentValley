@@ -45,7 +45,7 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle 
     g.updateMatrixWorld(true);
   }
 
-  let minR = Infinity, maxR = -Infinity, minU = Infinity, maxU = -Infinity;
+  let minR = Infinity, maxR = -Infinity, minU = Infinity, maxU = -Infinity, minD = Infinity, maxD = -Infinity;
   const v = new THREE.Vector3();
   const floorY = opts.floorY !== undefined ? opts.floorY : -Infinity;
 
@@ -62,11 +62,13 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle 
             v.fromBufferAttribute(pos, i);
             v.applyMatrix4(o.matrixWorld);
             if (v.y < floorY) continue;
-            const r = v.dot(right), u = v.dot(up);
+            const r = v.dot(right), u = v.dot(up), d = v.dot(dir);
             if (r < minR) minR = r;
             if (r > maxR) maxR = r;
             if (u < minU) minU = u;
             if (u > maxU) maxU = u;
+            if (d < minD) minD = d;
+            if (d > maxD) maxD = d;
           }
         }
         return;
@@ -85,16 +87,17 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle 
     return { target: new THREE.Vector3(0, 0, 0), zoom: FRUSTUM };
   }
 
-  const basePad = opts.padding || 1.4;
+  const basePad = opts.padding || 1.22;
   const safeAspect = aspect > 0 ? aspect : 1;
-  const pad = safeAspect < 0.85 ? Math.min(basePad, 1.14) : basePad;
-  const w = Math.max((maxR - minR) * pad, 6);
-  const h = Math.max((maxU - minU) * pad, 4.6);
+  const pad = safeAspect < 0.85 ? Math.min(basePad, 1.12) : basePad;
+  const w = Math.max((maxR - minR) * pad, 7.2);
+  const h = Math.max((maxU - minU) * pad, 5.8);
   const zoom = Math.min((FRUSTUM * safeAspect) / w, FRUSTUM / h);
 
   const cR = (minR + maxR) / 2;
   const cU = (minU + maxU) / 2;
-  const target = right.clone().multiplyScalar(cR).addScaledVector(up, cU);
+  const cD = isFinite(minD) ? (minD + maxD) / 2 : 0;
+  const target = right.clone().multiplyScalar(cR).addScaledVector(up, cU).addScaledVector(dir, cD);
   return { target, zoom: zoom <= 0 ? FRUSTUM : FRUSTUM / zoom };
 }
 
@@ -117,6 +120,7 @@ export class CameraRig {
 
     this.orbitAngle = 0;
     this.viewIndex = 0;
+    this.rotatable = false;
     this.isOrbiting = false;
     this._orbitTween = null;
     this._orbitAnchor = 0;
@@ -135,6 +139,7 @@ export class CameraRig {
 
   setAspect(aspect) { if (aspect > 0) this.aspect = aspect; }
   getAspect() { return this.aspect; }
+  setRotatable(flag) { this.rotatable = !!flag; }
   getCamDir() { return getCamDir(this.orbitAngle); }
   getCamRight() { return getCamRight(this.orbitAngle); }
   getViewSigns() { return VIEW_SIGNS[this.viewIndex] || VIEW_SIGNS[0]; }
@@ -155,9 +160,25 @@ export class CameraRig {
     return computeFrame(builder.group, { activeAct, aspect: this.aspect, orbitAngle, opts });
   }
 
+  computeStableFrame(builder, activeAct = 0, opts = {}, orbitAngle = this.orbitAngle) {
+    if (!builder || !builder.group) return { target: new THREE.Vector3(0, 0, 0), zoom: FRUSTUM };
+    if (!this.rotatable) {
+      return this.computeFrame(builder, activeAct, opts, orbitAngle);
+    }
+    const rotPad = opts.padding ? Math.min(opts.padding, 1.18) : 1.16;
+    const stableOpts = { ...opts, padding: rotPad };
+    let unifiedZoom = 0;
+    for (let v = 0; v < 4; v++) {
+      const f = this.computeFrame(builder, activeAct, stableOpts, v * (Math.PI / 2));
+      if (f.zoom > unifiedZoom) unifiedZoom = f.zoom;
+    }
+    const cur = this.computeFrame(builder, activeAct, stableOpts, orbitAngle);
+    return { target: cur.target, zoom: unifiedZoom || cur.zoom };
+  }
+
   frameLevel(builder, activeAct = 0, opts = {}) {
     if (!builder) return null;
-    const { target, zoom } = this.computeFrame(builder, activeAct, opts);
+    const { target, zoom } = this.computeStableFrame(builder, activeAct, opts);
     this.cameraTarget.copy(target);
     this.cameraZoom = zoom;
     return { target, zoom };
@@ -199,7 +220,7 @@ export class CameraRig {
     const fromTarget = this.cameraTarget.clone();
     const fromZoom = this.camera.zoom;
     const nextView = ((Math.round(targetAngle / (Math.PI / 2)) % 4) + 4) % 4;
-    const framed = builder ? this.computeFrame(builder, activeAct, frameOpts, targetAngle) : { target: fromTarget, zoom: this.cameraZoom };
+    const framed = builder ? this.computeStableFrame(builder, activeAct, frameOpts, targetAngle) : { target: fromTarget, zoom: this.cameraZoom };
     const toTarget = framed.target;
     const toZoom = FRUSTUM / (framed.zoom || FRUSTUM);
     const changed = nextView !== this.viewIndex;
@@ -238,7 +259,17 @@ export class CameraRig {
   }
 
   endOrbit(opts = {}) {
-    const targetAngle = Math.round(this.orbitAngle / (Math.PI / 2)) * (Math.PI / 2);
+    const velocity = opts.velocity || 0;
+    const deltaFromAnchor = this.orbitAngle - this._orbitAnchor;
+    const velBoost = THREE.MathUtils.clamp(velocity * 0.08, -Math.PI * 0.22, Math.PI * 0.22);
+    const eff = deltaFromAnchor + velBoost;
+    const quarter = Math.PI / 2;
+    let targetAngle;
+    if (Math.abs(eff) >= Math.PI * 0.14 && Math.abs(eff) < Math.PI * 0.25) {
+      targetAngle = this._orbitAnchor + Math.sign(eff) * quarter;
+    } else {
+      targetAngle = Math.round((this._orbitAnchor + eff) / quarter) * quarter;
+    }
     this._tweenOrbitTo(targetAngle, { ...opts, duration: 280 });
   }
 
@@ -291,7 +322,7 @@ export class CameraRig {
 
   reframe(builder, activeAct = 0, opts = {}, duration = 850) {
     if (!builder) return;
-    const { target, zoom } = this.computeFrame(builder, activeAct, opts);
+    const { target, zoom } = this.computeStableFrame(builder, activeAct, opts);
     this.cameraZoom = zoom;
     this.flyCameraTo(target, zoom, duration);
   }
