@@ -1,36 +1,13 @@
-// Level lifecycle, walking orchestration, victory, and subtree disposal.
+// Level lifecycle, walking orchestration, orbit viewpoint sync, victory, and subtree disposal.
 
 import { Builder } from '../core/builder.js';
 import { setAtmosphere } from '../core/materials.js';
 import { getLevelById, levels } from '../levels/registry.js';
 import { ActDirector } from './ActDirector.js';
-import { CAM_DIR, FRUSTUM } from './CameraRig.js';
+import { FRUSTUM } from './CameraRig.js';
+import { TransientEffects, disposeSubtree } from './Effects.js';
 
-/**
- * Dispose all geometries, non-shared materials, and attached textures under a Three.js root.
- */
-export function disposeSubtree(root, { keep = new Set() } = {}) {
-  if (!root) return;
-  const geos = new Set();
-  const mats = new Set();
-  const texs = new Set();
-
-  root.traverse((o) => {
-    if (o.geometry) geos.add(o.geometry);
-    const list = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-    for (const m of list) {
-      if (!m || keep.has(m) || (m.userData && m.userData.shared)) continue;
-      mats.add(m);
-      for (const k of ['map', 'normalMap', 'alphaMap']) {
-        if (m[k]) texs.add(m[k]);
-      }
-    }
-  });
-
-  geos.forEach(g => g.dispose());
-  mats.forEach(m => m.dispose());
-  texs.forEach(t => t.dispose());
-}
+export { disposeSubtree };
 
 /**
  * Narrow, frozen LevelContext exposed to level modules.
@@ -40,15 +17,16 @@ export function createLevelContext({ effects, cameraRig, acts }) {
     spawnPulse: effects.spawnPulse,
     reframe: cameraRig.reframe,
     shiftAtmosphere: cameraRig.shiftAtmosphere,
-    transitionAct: acts.transition
+    transitionAct: acts.transition,
+    getViewIndex: cameraRig.getViewIndex
   });
 }
 
 export class LevelFlow {
   constructor({ scene, ida, cameraRig, picker, input, runStats, effects = {}, callbacks = {}, sound } = {}) {
     Object.assign(this, { scene, ida, cameraRig, picker, input, runStats, effects, callbacks, sound });
-    this.transients = new THREE.Group();
-    this.scene.add(this.transients);
+    this._fx = new TransientEffects({ scene });
+    this.transients = this._fx.group;
     this.builder = null;
     this.currentLevel = null;
     this.currentLevelIndex = 0;
@@ -56,47 +34,17 @@ export class LevelFlow {
     this.activeAct = 0;
     this.clipReport = [];
     this._levelGen = 0;
-    this._announceTimers = [];
     this.victoryFired = false;
     this.victoryTimer = null;
     this.actDirector = new ActDirector({ flow: this, ida, cameraRig, picker, input, effects, callbacks, sound });
   }
 
   clearAnnounceTimers() {
-    if (this._announceTimers.length) {
-      this._announceTimers.forEach(t => clearTimeout(t));
-      this._announceTimers = [];
-    }
+    this._fx.clearTimers();
   }
 
-  spawnPulse(worldPos, color = 0xffd54f, { radius = 0.52, faceCam = false, duration = 640 } = {}) {
-    if (!worldPos || !this.scene) return;
-    const geom = new THREE.RingGeometry(radius * 0.68, radius, 28);
-    if (!faceCam) geom.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false
-    });
-    const mesh = new THREE.Mesh(geom, mat);
-    mesh.position.copy(worldPos);
-    if (!faceCam) mesh.position.y += 0.03;
-    else mesh.lookAt(worldPos.clone().add(CAM_DIR));
-    mesh.renderOrder = 4;
-    this.transients.add(mesh);
-
-    const obj = { s: 0.38, op: 0.88 };
-    new TWEEN.Tween(obj)
-      .to({ s: 2.25, op: 0 }, duration)
-      .easing(TWEEN.Easing.Cubic.Out)
-      .onUpdate(() => {
-        mesh.scale.setScalar(obj.s);
-        mat.opacity = obj.op;
-      })
-      .onComplete(() => {
-        this.transients.remove(mesh);
-        geom.dispose();
-        mat.dispose();
-      })
-      .start();
+  spawnPulse(worldPos, color = 0xffd54f, opts = {}) {
+    this._fx.spawnPulse(worldPos, color, { ...opts, camDir: this.cameraRig.getCamDir() });
   }
 
   announceIda({ rings = 3, pillar = true } = {}) {
@@ -108,64 +56,29 @@ export class LevelFlow {
     this.ida.greet();
 
     for (let i = 0; i < rings; i++) {
-      const t = setTimeout(() => {
+      this._fx.schedule(() => {
         if (gen !== this._levelGen || this.callbacks.isOnTitleScreen()) return;
         const p = this.ida ? this.ida.group.position : pos;
         this.spawnPulse(p, i === 0 ? 0xfff4d6 : accent, { radius: 0.58, duration: 900 });
       }, i * 280);
-      this._announceTimers.push(t);
     }
 
-    if (pillar) {
-      const geom = new THREE.CylinderGeometry(0.32, 0.16, 2.2, 16, 1, true);
-      const mat = new THREE.MeshBasicMaterial({
-        color: 0xfff8e6,
-        transparent: true,
-        opacity: 0.28,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide
-      });
-      const beam = new THREE.Mesh(geom, mat);
-      beam.position.copy(pos);
-      beam.position.y += 1.1;
-      beam.renderOrder = 4;
-      this.transients.add(beam);
-
-      const obj = { op: 0.28, s: 1.0 };
-      new TWEEN.Tween(obj)
-        .to({ op: 0, s: 1.35 }, 1400)
-        .easing(TWEEN.Easing.Cubic.Out)
-        .onUpdate(() => {
-          mat.opacity = obj.op;
-          beam.scale.set(obj.s, 1, obj.s);
-        })
-        .onComplete(() => {
-          this.transients.remove(beam);
-          geom.dispose();
-          mat.dispose();
-        })
-        .start();
-    }
+    if (pillar) this._fx.spawnArrivalPillar(pos);
   }
 
   scheduleAnnounce(delayMs) {
     const gen = this._levelGen;
-    const t = setTimeout(() => {
+    this._fx.schedule(() => {
       if (gen === this._levelGen && !this.callbacks.isOnTitleScreen() && !this.callbacks.isCurtainActive()) {
         this.announceIda();
       }
     }, delayMs);
-    this._announceTimers.push(t);
   }
 
   orientIdaToStart(nodeId) {
     if (!this.ida || !this.builder || !nodeId) return;
     const node = this.builder.graph.nodes.get(nodeId);
-    if (!node) {
-      this.ida.group.rotation.set(0, Math.PI / 4, 0);
-      return;
-    }
+    if (!node) { this.ida.group.rotation.set(0, Math.PI / 4, 0); return; }
     for (const nbId of node.neighbors) {
       if (this.builder.graph.isPortal(nodeId, nbId)) continue;
       const nb = this.builder.graph.nodes.get(nbId);
@@ -180,13 +93,36 @@ export class LevelFlow {
     this.ida.group.rotation.set(0, Math.PI / 4, 0);
   }
 
-  setActImmediate(actId) {
-    this.actDirector.setActImmediate(actId);
+  isRotatable() {
+    return !!(this.levelRuntime && this.levelRuntime.rotatable);
   }
 
-  transitionAct(opts) {
-    this.actDirector.transitionAct(opts);
+  onOrbitSettled(changed) {
+    if (!this.builder) return;
+    this.builder.graph.refresh();
+    this.sound?.playRotateSnap();
+    if (!changed) return;
+
+    const graph = this.builder.graph;
+    const pulsed = new Set();
+    let count = 0;
+    for (const [id, node] of graph.nodes) {
+      if (!graph.isNodeActive(node)) continue;
+      for (const nbId of node.neighbors) {
+        if (graph.isPortal(id, nbId) || !graph.isLinked(id, nbId)) continue;
+        const nb = graph.nodes.get(nbId);
+        if (!nb || Math.abs(node.position.y - nb.position.y) < 0.9) continue;
+        const key = id < nbId ? `${id}|${nbId}` : `${nbId}|${id}`;
+        if (pulsed.has(key)) continue;
+        pulsed.add(key);
+        this.spawnPulse(nb.position, 0xffd54f, { radius: 0.48, duration: 520 });
+        if (++count >= 2) return;
+      }
+    }
   }
+
+  setActImmediate(actId) { this.actDirector.setActImmediate(actId); }
+  transitionAct(opts) { this.actDirector.transitionAct(opts); }
 
   loadLevel(levelId, { showCurtain = undefined, isTitleShowcase = false, autoCloseMs = 0 } = {}) {
     if (!levels.some(l => l.id === levelId)) return;
@@ -195,6 +131,7 @@ export class LevelFlow {
     const gen = ++this._levelGen;
     if (!isTitleShowcase) this.callbacks.setOnTitleScreen(false);
     this.callbacks.closeResultModals();
+    this.cameraRig.resetOrbit();
 
     this.builder = new Builder();
     const data = getLevelById(levelId);
@@ -222,7 +159,8 @@ export class LevelFlow {
       },
       cameraRig: {
         reframe: (opts, duration) => this.cameraRig.reframe(this.builder, this.activeAct, opts, duration),
-        shiftAtmosphere: (opts) => this.cameraRig.shiftAtmosphere(opts, this.currentLevel)
+        shiftAtmosphere: (opts) => this.cameraRig.shiftAtmosphere(opts, this.currentLevel),
+        getViewIndex: () => this.cameraRig.getSettledViewIndex()
       },
       acts: {
         transition: (opts) => this.transitionAct(opts)
@@ -235,16 +173,12 @@ export class LevelFlow {
     this.levelRuntime = data.build(this.builder, ctx) || {};
     this.builder.terrains.forEach(t => t.build());
     this.builder.bindPortalPickers();
-    if (this.levelRuntime.initialAct) {
-      this.setActImmediate(this.levelRuntime.initialAct);
-    }
+    if (this.levelRuntime.initialAct) this.setActImmediate(this.levelRuntime.initialAct);
     this.builder.graph.refresh();
     this.builder._live = true;
 
     this.builder.group.traverse(o => {
-      if (o.userData && o.userData.waterMat) {
-        this.builder.waterMeshes.push(o.userData.waterMat);
-      }
+      if (o.userData && o.userData.waterMat) this.builder.waterMeshes.push(o.userData.waterMat);
     });
 
     const problems = this.builder.validate();
@@ -275,13 +209,9 @@ export class LevelFlow {
     const settleTarget = this.cameraRig.cameraTarget.clone();
     const settleZoom = this.cameraRig.cameraZoom;
     this.cameraRig.flyCameraTo(settleTarget, settleZoom * 1.05, 0);
-    if (gen === this._levelGen) {
-      this.cameraRig.flyCameraTo(settleTarget, settleZoom, 520);
-    }
+    if (gen === this._levelGen) this.cameraRig.flyCameraTo(settleTarget, settleZoom, 520);
 
-    if (this.sound) {
-      this.sound.startAmbient(data.ambientFreq || 146.83, data.ambientMode || 'lydian');
-    }
+    this.sound?.startAmbient(data.ambientFreq || 146.83, data.ambientMode || 'lydian');
 
     const hasCurtainDom = this.callbacks.hasCurtainDom();
     const shouldShowCurtain = showCurtain !== undefined
@@ -300,14 +230,18 @@ export class LevelFlow {
       this.scheduleAnnounce(140);
     }
 
-    this.callbacks.emit('levelChanged', { levelId, total: levels.length });
+    this.callbacks.emit('levelChanged', {
+      levelId,
+      total: levels.length,
+      rotatable: this.isRotatable()
+    });
   }
 
   teardownLevel() {
     this._levelGen++;
     this.activeAct = 0;
     this.callbacks.dismissCurtain({ silent: true });
-    this.clearAnnounceTimers();
+    this._fx.clearTimers();
     if (this.victoryTimer) {
       clearTimeout(this.victoryTimer);
       this.victoryTimer = null;
@@ -318,8 +252,7 @@ export class LevelFlow {
     this.cameraRig.stopTween();
     if (this.ida) this.ida.stopImmediate();
     TWEEN.removeAll();
-    disposeSubtree(this.transients);
-    this.transients.clear();
+    this._fx.clearAll();
     this.effects.resetFeedback?.();
 
     if (this.levelRuntime && this.levelRuntime.destroy) this.levelRuntime.destroy();
@@ -336,16 +269,16 @@ export class LevelFlow {
     this.picker.invalidateCache();
     this.levelRuntime = null;
     this.input.resetPointerState();
-    if (this.effects.clearHighlight) this.effects.clearHighlight();
+    this.effects.clearHighlight?.();
   }
 
   tapTile(nodeId) {
     if (!nodeId || !this.builder) return;
-    if (this.victoryFired || this.callbacks.isInputLocked()) return;
+    if (this.victoryFired || this.callbacks.isInputLocked() || this.cameraRig.isOrbiting) return;
 
     const graph = this.builder.graph;
     if (!graph.has(nodeId)) {
-      if (this.sound) this.sound.playDenied();
+      this.sound?.playDenied();
       return;
     }
 
@@ -353,7 +286,7 @@ export class LevelFlow {
     const portalTarget = graph.getPortalTarget(nodeId);
 
     const runWalk = (pathIds) => {
-      if (this.effects.spawnTapRipple) this.effects.spawnTapRipple(nodeId);
+      this.effects.spawnTapRipple?.(nodeId);
       const steps = pathIds.map(id => ({ id, position: graph.pos(id).clone() }));
       this.ida.walkPath(
         steps,
@@ -361,16 +294,17 @@ export class LevelFlow {
           this.ida.currentTileId = step.id;
           if (prevId && prevId !== step.id) {
             this.runStats.recordStep();
-            if (this.levelRuntime.onLeaveNode) this.levelRuntime.onLeaveNode(prevId, step.id);
+            this.levelRuntime.onLeaveNode?.(prevId, step.id);
           }
-          if (this.levelRuntime.onEnterNode) this.levelRuntime.onEnterNode(step.id, prevId);
+          this.levelRuntime.onEnterNode?.(step.id, prevId);
         },
         () => {
           if (this.ida.currentTileId === this.levelRuntime.goalNodeId) {
             this.triggerVictory();
           }
         },
-        graph
+        graph,
+        () => this.cameraRig.getViewSigns()
       );
     };
 
@@ -381,15 +315,14 @@ export class LevelFlow {
 
     let path = graph.findPath(fromId, nodeId);
     if (!path || path.length < 2) {
-      if (this.sound) this.sound.playDenied();
-      if (this.effects.pulseHighlight) this.effects.pulseHighlight(nodeId);
+      this.sound?.playDenied();
+      this.effects.pulseHighlight?.(nodeId);
       return;
     }
 
     if (portalTarget && !graph.isPortal(path[path.length - 2], nodeId)) {
       path = [...path, portalTarget];
     }
-
     runWalk(path);
   }
 

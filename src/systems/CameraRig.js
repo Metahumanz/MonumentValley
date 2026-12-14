@@ -1,20 +1,41 @@
-// Isometric camera framing, smooth camera transitions, and atmosphere/sky coordination.
+// Isometric camera framing, 90-degree scene orbit, smooth transitions, and atmosphere/sky coordination.
 
-import { setAtmosphere, updateCameraPosition } from '../core/materials.js';
+import { setAtmosphere, updateCameraBasis, updateCameraPosition } from '../core/materials.js';
 import { dustMotes } from '../core/props.js';
 
 export const FRUSTUM = 14;
 export const CAM_DIR = new THREE.Vector3(1, 1, 1).normalize();
 export const CAM_RIGHT = new THREE.Vector3(1, 0, -1).normalize();
+export const VIEW_SIGNS = Object.freeze([
+  Object.freeze({ sx: 1, sz: 1 }),
+  Object.freeze({ sx: -1, sz: 1 }),
+  Object.freeze({ sx: -1, sz: -1 }),
+  Object.freeze({ sx: 1, sz: -1 })
+]);
+
+export function getViewDirXZ(orbitAngle = 0) {
+  const az = Math.PI / 4 + orbitAngle;
+  return { sx: Math.SQRT2 * Math.cos(az), sz: Math.SQRT2 * Math.sin(az) };
+}
+
+export function getCamDir(orbitAngle = 0) {
+  const { sx, sz } = getViewDirXZ(orbitAngle);
+  return new THREE.Vector3(sx, 1, sz).normalize();
+}
+
+export function getCamRight(orbitAngle = 0) {
+  const { sx, sz } = getViewDirXZ(orbitAngle);
+  return new THREE.Vector3(sz, 0, -sx).normalize();
+}
 
 /**
  * Pure framing calculation: compute ideal isometric target & zoom from a level group.
  */
-export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, opts = {} } = {}) {
+export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle = 0, opts = {} } = {}) {
   if (!rootGroup) return { target: new THREE.Vector3(0, 0, 0), zoom: FRUSTUM };
 
-  const dir = CAM_DIR.clone();
-  const right = new THREE.Vector3(1, 0, -1).normalize();
+  const dir = getCamDir(orbitAngle);
+  const right = getCamRight(orbitAngle);
   const up = new THREE.Vector3().crossVectors(dir, right).normalize();
 
   const landed = Array.isArray(opts.landed) ? opts.landed.filter(Boolean) : [];
@@ -94,10 +115,14 @@ export class CameraRig {
     this._titleBaseTarget = new THREE.Vector3(0, 1, 0);
     this._camTween = null;
 
-    this.camera.position.copy(CAM_DIR).multiplyScalar(80);
-    this.camera.lookAt(0, 0, 0);
+    this.orbitAngle = 0;
+    this.viewIndex = 0;
+    this.isOrbiting = false;
+    this._orbitTween = null;
+    this._orbitAnchor = 0;
 
-    // Depth cue motes & night-sky starfield shared across levels
+    this._syncCameraPose();
+
     this.motes = dustMotes(84, 64, 16, 0xffffff);
     this.motes.position.y = 1;
     this.scene.add(this.motes);
@@ -108,19 +133,25 @@ export class CameraRig {
     this.scene.add(this.starfield);
   }
 
-  setAspect(aspect) {
-    if (aspect > 0) this.aspect = aspect;
+  setAspect(aspect) { if (aspect > 0) this.aspect = aspect; }
+  getAspect() { return this.aspect; }
+  getCamDir() { return getCamDir(this.orbitAngle); }
+  getCamRight() { return getCamRight(this.orbitAngle); }
+  getViewSigns() { return VIEW_SIGNS[this.viewIndex] || VIEW_SIGNS[0]; }
+  getSettledViewIndex() { return this.isOrbiting ? -1 : this.viewIndex; }
+
+  _syncCameraPose() {
+    const dir = this.getCamDir();
+    const { sx, sz } = getViewDirXZ(this.orbitAngle);
+    this.camera.position.copy(this.cameraTarget).addScaledVector(dir, 80);
+    this.camera.lookAt(this.cameraTarget);
+    updateCameraPosition(this.camera);
+    updateCameraBasis(sx, sz, sz, -sx);
   }
 
-  getAspect() {
-    return this.aspect;
-  }
-
-  computeFrame(builder, activeAct = 0, opts = {}) {
-    if (!builder || !builder.group) {
-      return { target: new THREE.Vector3(0, 0, 0), zoom: FRUSTUM };
-    }
-    return computeFrame(builder.group, { activeAct, aspect: this.aspect, opts });
+  computeFrame(builder, activeAct = 0, opts = {}, orbitAngle = this.orbitAngle) {
+    if (!builder || !builder.group) return { target: new THREE.Vector3(0, 0, 0), zoom: FRUSTUM };
+    return computeFrame(builder.group, { activeAct, aspect: this.aspect, orbitAngle, opts });
   }
 
   frameLevel(builder, activeAct = 0, opts = {}) {
@@ -132,19 +163,96 @@ export class CameraRig {
   }
 
   stopTween() {
-    if (this._camTween) {
-      this._camTween.stop();
-      this._camTween = null;
-    }
+    if (this._camTween) { this._camTween.stop(); this._camTween = null; }
+    if (this._orbitTween) { this._orbitTween.stop(); this._orbitTween = null; }
   }
 
   saveTitleBaseTarget() {
     this._titleBaseTarget.copy(this.cameraTarget);
   }
 
+  resetOrbit() {
+    if (this._orbitTween) { this._orbitTween.stop(); this._orbitTween = null; }
+    this.orbitAngle = 0;
+    this.viewIndex = 0;
+    this.isOrbiting = false;
+    this._orbitAnchor = 0;
+    this._syncCameraPose();
+  }
+
+  beginOrbit() {
+    this.stopTween();
+    this.isOrbiting = true;
+    this._orbitAnchor = this.orbitAngle;
+  }
+
+  dragOrbitBy(deltaRadians) {
+    if (!this.isOrbiting) return;
+    this.orbitAngle = this._orbitAnchor + deltaRadians;
+    this._syncCameraPose();
+  }
+
+  _tweenOrbitTo(targetAngle, { builder = null, activeAct = 0, frameOpts = {}, duration = 360, onSettled = null } = {}) {
+    if (this._orbitTween) { this._orbitTween.stop(); this._orbitTween = null; }
+    const fromAngle = this.orbitAngle;
+    const fromTarget = this.cameraTarget.clone();
+    const fromZoom = this.camera.zoom;
+    const nextView = ((Math.round(targetAngle / (Math.PI / 2)) % 4) + 4) % 4;
+    const framed = builder ? this.computeFrame(builder, activeAct, frameOpts, targetAngle) : { target: fromTarget, zoom: this.cameraZoom };
+    const toTarget = framed.target;
+    const toZoom = FRUSTUM / (framed.zoom || FRUSTUM);
+    const changed = nextView !== this.viewIndex;
+    const prevOrbiting = this.isOrbiting;
+    this.isOrbiting = true;
+
+    const finish = () => {
+      this._orbitTween = null;
+      this.orbitAngle = nextView * (Math.PI / 2);
+      this.viewIndex = nextView;
+      this.cameraTarget.copy(toTarget);
+      this.cameraZoom = framed.zoom || FRUSTUM;
+      this.camera.zoom = toZoom;
+      this.camera.updateProjectionMatrix();
+      this.isOrbiting = false;
+      this._syncCameraPose();
+      onSettled?.(changed || prevOrbiting);
+    };
+
+    if (duration <= 0) { finish(); return; }
+    const o = { t: 0 };
+    const curTarget = new THREE.Vector3();
+    this._orbitTween = new TWEEN.Tween(o)
+      .to({ t: 1 }, duration)
+      .easing(TWEEN.Easing.Cubic.Out)
+      .onUpdate(() => {
+        this.orbitAngle = THREE.MathUtils.lerp(fromAngle, targetAngle, o.t);
+        curTarget.lerpVectors(fromTarget, toTarget, o.t);
+        this.cameraTarget.copy(curTarget);
+        this.camera.zoom = THREE.MathUtils.lerp(fromZoom, toZoom, o.t);
+        this.camera.updateProjectionMatrix();
+        this._syncCameraPose();
+      })
+      .onComplete(finish)
+      .start();
+  }
+
+  endOrbit(opts = {}) {
+    const targetAngle = Math.round(this.orbitAngle / (Math.PI / 2)) * (Math.PI / 2);
+    this._tweenOrbitTo(targetAngle, { ...opts, duration: 280 });
+  }
+
+  cancelOrbit(opts = {}) {
+    this._tweenOrbitTo(this._orbitAnchor, { ...opts, duration: 240, onSettled: () => opts.onSettled?.(false) });
+  }
+
+  stepOrbit(deltaSteps, opts = {}) {
+    if (this.isOrbiting) return;
+    const targetAngle = this.viewIndex * (Math.PI / 2) + deltaSteps * (Math.PI / 2);
+    this._tweenOrbitTo(targetAngle, { ...opts, duration: 480 });
+  }
+
   flyCameraTo(target, zoom, duration = 650) {
     this.stopTween();
-
     const fromTarget = this.cameraTarget.clone();
     const fromZoom = this.camera.zoom;
     const toTarget = target.clone();
@@ -152,11 +260,9 @@ export class CameraRig {
 
     if (duration <= 0) {
       this.cameraTarget.copy(toTarget);
-      this.camera.position.copy(toTarget).addScaledVector(CAM_DIR, 80);
-      this.camera.lookAt(toTarget);
       this.camera.zoom = toZoom;
       this.camera.updateProjectionMatrix();
-      updateCameraPosition(this.camera);
+      this._syncCameraPose();
       return;
     }
 
@@ -168,19 +274,16 @@ export class CameraRig {
       .onUpdate(() => {
         curTarget.lerpVectors(fromTarget, toTarget, o.t);
         this.cameraTarget.copy(curTarget);
-        this.camera.position.copy(curTarget).addScaledVector(CAM_DIR, 80);
-        this.camera.lookAt(curTarget);
         this.camera.zoom = THREE.MathUtils.lerp(fromZoom, toZoom, o.t);
         this.camera.updateProjectionMatrix();
+        this._syncCameraPose();
       })
       .onComplete(() => {
         this._camTween = null;
         this.cameraTarget.copy(toTarget);
-        this.camera.position.copy(toTarget).addScaledVector(CAM_DIR, 80);
-        this.camera.lookAt(toTarget);
         this.camera.zoom = toZoom;
         this.camera.updateProjectionMatrix();
-        updateCameraPosition(this.camera);
+        this._syncCameraPose();
       })
       .start();
   }
@@ -202,8 +305,7 @@ export class CameraRig {
     this.camera.bottom = -FRUSTUM / 2;
     this.camera.updateProjectionMatrix();
     if (builder && levelRuntime) {
-      const frameOpts = levelRuntime.frame || {};
-      this.frameLevel(builder, activeAct, frameOpts);
+      this.frameLevel(builder, activeAct, levelRuntime.frame || {});
       this.flyCameraTo(this.cameraTarget, this.cameraZoom, 0);
       this.saveTitleBaseTarget();
     }
@@ -212,9 +314,7 @@ export class CameraRig {
   applySkyAndMotes({ skyTop, skyBottom, accent, ambientMode } = {}, currentLevel = null) {
     const topHex = skyTop || '#ffe9c9';
     const botHex = skyBottom || '#ffd9a8';
-    if (this.onSkyChange) {
-      this.onSkyChange(topHex, botHex);
-    }
+    if (this.onSkyChange) this.onSkyChange(topHex, botHex);
     if (this.motes && this.motes.userData.motes) {
       const moteTint = new THREE.Color(0xffffff).lerp(new THREE.Color(accent || botHex), 0.28);
       this.motes.userData.motes.uniforms.uColor.value.copy(moteTint);
@@ -238,10 +338,7 @@ export class CameraRig {
       }, currentLevel);
     }
     if (haze !== undefined || skyBottom !== undefined || hazeAmount !== undefined) {
-      setAtmosphere({
-        color: haze || skyBottom,
-        amount: hazeAmount
-      });
+      setAtmosphere({ color: haze || skyBottom, amount: hazeAmount });
     }
     if ((ambientFreq !== undefined || ambientMode !== undefined) && this.sound) {
       this.sound.startAmbient(
@@ -252,18 +349,16 @@ export class CameraRig {
   }
 
   update(t, { isOnTitleScreen = false } = {}) {
-    if (this.motes && this.motes.userData.motes) {
-      this.motes.userData.motes.uniforms.uTime.value = t;
-    }
+    if (this.motes && this.motes.userData.motes) this.motes.userData.motes.uniforms.uTime.value = t;
     if (this.starfield && this.starfield.visible && this.starfield.userData.motes) {
       this.starfield.userData.motes.uniforms.uTime.value = t * 0.6;
     }
-    if (isOnTitleScreen && !this._camTween) {
-      const drift = CAM_RIGHT.clone().multiplyScalar(Math.sin(t * 0.35) * 0.28);
+    if (isOnTitleScreen && !this._camTween && !this._orbitTween) {
+      const drift = this.getCamRight().multiplyScalar(Math.sin(t * 0.35) * 0.28);
       this.cameraTarget.copy(this._titleBaseTarget).add(drift);
-      this.camera.position.copy(this.cameraTarget).addScaledVector(CAM_DIR, 80);
-      this.camera.lookAt(this.cameraTarget);
+      this._syncCameraPose();
+    } else {
+      updateCameraPosition(this.camera);
     }
-    updateCameraPosition(this.camera);
   }
 }

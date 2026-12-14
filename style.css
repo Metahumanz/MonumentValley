@@ -1055,6 +1055,37 @@ body, html {
 
 .level-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 256px), 1fr)); }
 .level-card { text-align: left; font: inherit; touch-action: pan-y; }
+.level-card.locked {
+  opacity: 0.48;
+  cursor: not-allowed;
+  border-left-color: var(--mv-border-strong);
+}
+.level-card.locked:hover {
+  background: var(--mv-surface-soft);
+  border-color: var(--mv-border);
+  transform: none;
+}
+.level-card-lock {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--mv-text-muted);
+  padding: 4px;
+  flex-shrink: 0;
+}
+.orbit-controls {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 10px;
+  pointer-events: auto;
+}
+.orbit-controls[hidden] {
+  display: none;
+}
+.orbit-btn {
+  border-radius: 999px;
+}
 @media (max-width: 480px) {
   .modal-content { padding: 16px; max-height: 87dvh; }
   .level-card { gap: 8px; padding: 10px 8px; }

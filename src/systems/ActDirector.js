@@ -1,6 +1,6 @@
 // Multi-act visibility switching and isometric slide transitions.
 
-import { CAM_RIGHT, FRUSTUM } from './CameraRig.js';
+import { FRUSTUM } from './CameraRig.js';
 
 export class ActDirector {
   constructor({ flow, ida, cameraRig, picker, input, effects = {}, callbacks = {}, sound } = {}) {
@@ -91,6 +91,8 @@ export class ActDirector {
       for (const m of next.mechanisms) m.updateNodes();
       curBuilder.graph.refresh();
 
+      this.cameraRig.resetOrbit();
+      const slideRight = this.cameraRig.getCamRight();
       const { target: targetCam, zoom: targetZoom } = this.cameraRig.computeFrame(curBuilder, this.flow.activeAct, frameOpts);
       this.cameraRig.cameraZoom = targetZoom;
 
@@ -117,7 +119,7 @@ export class ActDirector {
 
       if (prevSea && nextSea) nextSea.visible = false;
 
-      next.group.position.copy(CAM_RIGHT).multiplyScalar(slideDist);
+      next.group.position.copy(slideRight).multiplyScalar(slideDist);
       next.group.updateMatrixWorld(true);
 
       const entryPos = curBuilder.graph.pos(entryNodeId);
@@ -141,9 +143,9 @@ export class ActDirector {
         .onUpdate(() => {
           if (gen !== this.flow._levelGen) return;
           if (prev) {
-            prev.group.position.copy(CAM_RIGHT).multiplyScalar(-slideDist * slideObj.p);
+            prev.group.position.copy(slideRight).multiplyScalar(-slideDist * slideObj.p);
           }
-          next.group.position.copy(CAM_RIGHT).multiplyScalar(slideDist * (1 - slideObj.p));
+          next.group.position.copy(slideRight).multiplyScalar(slideDist * (1 - slideObj.p));
 
           if (prevSea && prevSeaSaved) {
             prevSea.position.x = prevSeaSaved.x - (prev ? prev.group.position.x : 0);

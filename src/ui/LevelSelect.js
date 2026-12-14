@@ -21,12 +21,18 @@ export class LevelSelect {
     levelGrid.innerHTML = '';
     this.levels.forEach(lvl => {
       const stat = summary.levels.find(x => x.id === lvl.id);
-      const timeBadge = stat && stat.cleared
-        ? `<span class="level-card-time">${formatDuration(stat.timeMs)}</span>`
-        : '';
+      const unlocked = summary.journeyCompleted || lvl.id <= (summary.maxUnlockedLevelId ?? this.levels.length);
+      const statusBadge = !unlocked
+        ? '<span class="level-card-lock" aria-label="未解锁"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>'
+        : (stat && stat.cleared ? `<span class="level-card-time">${formatDuration(stat.timeMs)}</span>` : '');
       const card = this.doc.createElement('button');
       card.type = 'button';
       card.className = 'level-card';
+      if (!unlocked) {
+        card.classList.add('locked');
+        card.disabled = true;
+        card.setAttribute('aria-disabled', 'true');
+      }
       if (!isOnTitleScreen && lvl.id === currentLevelId) card.classList.add('current');
       card.style.setProperty('--accent', lvl.theme.accent);
       card.innerHTML = `
@@ -35,10 +41,10 @@ export class LevelSelect {
           <h4>${lvl.title}</h4>
           <p>${lvl.subtitle}</p>
         </div>
-        ${timeBadge}
+        ${statusBadge}
       `;
       card.addEventListener('click', () => {
-        if (onSelectLevel) onSelectLevel(lvl.id);
+        if (unlocked && onSelectLevel) onSelectLevel(lvl.id);
       });
       levelGrid.appendChild(card);
     });

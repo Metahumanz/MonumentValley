@@ -53,6 +53,8 @@ export class GameApp {
         currentLevel: this.levelFlow ? this.levelFlow.currentLevel : null,
         inputLocked: this.inputLocked,
         modalOpen: !!this.screens?.levelSelectModal?.classList.contains('active'),
+        rotatable: this.levelFlow ? this.levelFlow.isRotatable() : false,
+        isOrbiting: this.cameraRig ? this.cameraRig.isOrbiting : false,
         isOnTitleScreen: this.isOnTitleScreen,
         curtainActive: this.curtainActive
       }),
@@ -61,12 +63,26 @@ export class GameApp {
         onInteraction: () => this.stats.recordInteraction(),
         onHighlightTile: (pos, accent) => this._showHighlight(pos, accent),
         onClearHighlight: () => this._clearHighlight(),
+        onBeginOrbit: () => this.cameraRig.beginOrbit(),
+        onDragOrbit: (deltaRad) => this.cameraRig.dragOrbitBy(deltaRad),
+        onEndOrbit: () => this.cameraRig.endOrbit({
+          builder: this.builder,
+          activeAct: this.activeAct,
+          frameOpts: (this.levelRuntime && this.levelRuntime.frame) || {},
+          onSettled: (changed) => this.levelFlow.onOrbitSettled(changed)
+        }),
+        onCancelOrbit: () => this.cameraRig.cancelOrbit({
+          builder: this.builder,
+          activeAct: this.activeAct,
+          frameOpts: (this.levelRuntime && this.levelRuntime.frame) || {},
+          onSettled: () => {}
+        }),
         onResize: (w, h) => this._handleResize(w, h),
         onRestart: () => this.restartLevel(),
         onToggleMute: () => { if (this.screens) this.screens.toggleMute(); },
         onEscape: () => { if (this.screens) this.screens.handleEscape({ isOnTitleScreen: this.isOnTitleScreen, curtainActive: this.curtainActive }); },
         onConfirm: () => { if (this.screens) this.screens.handleConfirm({ isOnTitleScreen: this.isOnTitleScreen, curtainActive: this.curtainActive }); },
-        onJumpLevel: (id) => this.loadLevel(id)
+        onJumpLevel: (id) => { if (this.isLevelUnlocked(id)) this.loadLevel(id); }
       },
       sound,
       win: this._viewport
@@ -360,6 +376,17 @@ export class GameApp {
   getCurrentLevelElapsedMs() { return this.stats.getElapsedMs(); }
   resetRunStats() { this.stats.reset(); }
   getRunSummary() { return this.stats.getSummary(); }
+  isLevelUnlocked(levelId) { return this.stats.isLevelUnlocked(levelId); }
+
+  orbitScene(deltaSteps) {
+    if (!this.levelFlow.isRotatable() || this.inputLocked || this.ida.isMoving || this.cameraRig.isOrbiting) return;
+    this.cameraRig.stepOrbit(deltaSteps, {
+      builder: this.builder,
+      activeAct: this.activeAct,
+      frameOpts: (this.levelRuntime && this.levelRuntime.frame) || {},
+      onSettled: (changed) => this.levelFlow.onOrbitSettled(changed)
+    });
+  }
 
   loadLevel(levelId, opts = {}) { this.levelFlow.loadLevel(levelId, opts); }
   teardownLevel() { this.levelFlow.teardownLevel(); }

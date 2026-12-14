@@ -1347,3 +1347,27 @@ export function opticalLens({ pal, color = 0x52647c, litColor = 0xfff2ac, rimCol
   };
   return g;
 }
+
+/** Subtle submerged brass compass dial signaling that the monument can be orbited 90°. */
+export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff } = {}) {
+  const g = new THREE.Group();
+  g.userData.isWaterDecor = true;
+  const ringMat = new THREE.MeshBasicMaterial({
+    color, transparent: true, opacity: 0.30, side: THREE.DoubleSide, depthWrite: false
+  });
+  const tickMat = new THREE.MeshBasicMaterial({
+    color: accent, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false
+  });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.06, radius + 0.06, 48).rotateX(-Math.PI / 2), ringMat);
+  const inner = new THREE.Mesh(new THREE.RingGeometry(radius - 0.24, radius - 0.21, 48).rotateX(-Math.PI / 2), ringMat);
+  g.add(ring, inner);
+
+  for (let i = 0; i < 4; i++) {
+    const a = (i * Math.PI) / 2 + Math.PI / 4;
+    const diamond = new THREE.Mesh(new THREE.CircleGeometry(0.18, 4).rotateX(-Math.PI / 2), tickMat);
+    diamond.position.set(Math.cos(a) * radius, 0.01, Math.sin(a) * radius);
+    diamond.rotation.y = -a;
+    g.add(diamond);
+  }
+  return g;
+}

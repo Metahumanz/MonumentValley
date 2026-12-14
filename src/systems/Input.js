@@ -1,12 +1,14 @@
 // Explicit pointer gesture state machine and keyboard bindings.
 
+import { applyMechanismDrag } from './DragMath.js';
 import { RiderSync } from './RiderSync.js';
 
 export const PointerState = Object.freeze({
   IDLE: 'idle',
   PRESSED: 'pressed',
   DRAG_MECH: 'drag-mech',
-  BLOCKED_PRESS: 'blocked-press'
+  BLOCKED_PRESS: 'blocked-press',
+  ORBIT_SCENE: 'orbit-scene'
 });
 
 export class InputController {
@@ -47,7 +49,7 @@ export class InputController {
       el.addEventListener('pointercancel', (e) => this.onPointerCancel(e));
       el.addEventListener('pointerleave', () => {
         this.hoveredPicker = null;
-        if (this.callbacks.onClearHighlight) this.callbacks.onClearHighlight();
+        this.callbacks.onClearHighlight?.();
         this.setCanvasCursor('default');
       });
       el.addEventListener('touchmove', (e) => { e.preventDefault(); }, { passive: false });
@@ -100,7 +102,7 @@ export class InputController {
     if (ctx.inputLocked) return;
     if (this.gesture && this.gesture.pointerId !== e.pointerId) return;
 
-    if (this.sound) this.sound.init();
+    this.sound?.init();
     this.picker.updatePointer(e.clientX, e.clientY);
     const isTouch = e.pointerType === 'touch';
     const hit = this.picker.pick({
@@ -127,7 +129,8 @@ export class InputController {
       centerScreen: null,
       accumAngle: 0,
       prevPointerAngle: null,
-      pendingTap: null
+      pendingTap: null,
+      orbitScene: false
     };
 
     const kind = hit ? hit.picker.kind : null;
@@ -144,8 +147,7 @@ export class InputController {
           mech.group.getWorldPosition(wp);
           const sc = this.picker.worldToScreen(wp);
           gesture.centerScreen = sc;
-          const distFromCenter = Math.hypot(e.clientX - sc.x, e.clientY - sc.y);
-          if (distFromCenter > (isTouch ? 14 : 18)) {
+          if (Math.hypot(e.clientX - sc.x, e.clientY - sc.y) > (isTouch ? 14 : 18)) {
             gesture.prevPointerAngle = Math.atan2(e.clientY - sc.y, e.clientX - sc.x);
           }
           e.preventDefault();
@@ -159,59 +161,15 @@ export class InputController {
       gesture.pendingTap = hit.picker.ref;
       this.state = PointerState.PRESSED;
     } else {
+      if (!hit && ctx.rotatable && !ctx.ida?.isMoving && !ctx.isOrbiting) {
+        gesture.orbitScene = true;
+      }
       this.state = PointerState.PRESSED;
     }
 
     this.gesture = gesture;
     if (this.domElement && this.domElement.setPointerCapture) {
       try { this.domElement.setPointerCapture(e.pointerId); } catch (_) {}
-    }
-  }
-
-  _applyMechanismDrag(mech, e, dx, dy) {
-    const g = this.gesture;
-    if (mech.dragMode === 'rotate') {
-      const sc = g.centerScreen;
-      const dist = sc ? Math.hypot(e.clientX - sc.x, e.clientY - sc.y) : 0;
-      const minRadius = g.isTouch ? 14 : 26;
-      if (sc && dist > minRadius) {
-        const curAngle = Math.atan2(e.clientY - sc.y, e.clientX - sc.x);
-        if (g.prevPointerAngle === null) {
-          g.prevPointerAngle = curAngle;
-        } else {
-          let dAngle = curAngle - g.prevPointerAngle;
-          while (dAngle > Math.PI) dAngle -= Math.PI * 2;
-          while (dAngle < -Math.PI) dAngle += Math.PI * 2;
-          g.prevPointerAngle = curAngle;
-          // In isometric view (+1,+1,+1), clockwise screen rotation corresponds to -Y world rotation
-          g.accumAngle += dAngle * -1;
-          mech.dragBy(g.accumAngle);
-        }
-      } else {
-        mech.dragBy((dx - dy * 0.5) * (Math.PI / 135));
-      }
-    } else if (mech.piecewise && mech.dragByScreen) {
-      const stepDx = e.clientX - g.lastX;
-      const stepDy = e.clientY - g.lastY;
-      g.lastX = e.clientX;
-      g.lastY = e.clientY;
-      mech.dragByScreen(stepDx, stepDy, v => this.picker.worldToScreen(v));
-    } else {
-      // Project the mechanism's 3D translation axis onto screen pixels for 1:1 tracking
-      const axis = mech.worldAxis || new THREE.Vector3(0, 1, 0);
-      const wp = new THREE.Vector3();
-      mech.group.getWorldPosition(wp);
-      const p0 = this.picker.worldToScreen(wp);
-      const p1 = this.picker.worldToScreen(wp.clone().add(axis));
-      const sx = p1.x - p0.x;
-      const sy = p1.y - p0.y;
-      const screenLenSq = sx * sx + sy * sy;
-      if (screenLenSq > 1) {
-        const worldDelta = (dx * sx + dy * sy) / screenLenSq;
-        mech.dragBy(worldDelta);
-      } else {
-        mech.dragBy(-dy * 0.015);
-      }
     }
   }
 
@@ -242,11 +200,25 @@ export class InputController {
       if (this.state !== PointerState.DRAG_MECH && Math.hypot(dx, dy) > dragThreshold) {
         this.gesture.moved = true;
         this.state = PointerState.DRAG_MECH;
-        if (mech.beginDrag) mech.beginDrag();
+        mech.beginDrag?.();
       }
-
       if (this.state === PointerState.DRAG_MECH) {
-        this._applyMechanismDrag(mech, e, dx, dy);
+        applyMechanismDrag(mech, this.gesture, e, dx, dy, this.picker);
+        this.setCanvasCursor('grabbing');
+      }
+      return;
+    }
+
+    if (this.gesture && this.gesture.orbitScene) {
+      const dx = e.clientX - this.gesture.startX;
+      const dy = e.clientY - this.gesture.startY;
+      if (this.state !== PointerState.ORBIT_SCENE && Math.hypot(dx, dy) > dragThreshold) {
+        this.gesture.moved = true;
+        this.state = PointerState.ORBIT_SCENE;
+        this.callbacks.onBeginOrbit?.();
+      }
+      if (this.state === PointerState.ORBIT_SCENE) {
+        this.callbacks.onDragOrbit?.(-dx * 0.0075);
         this.setCanvasCursor('grabbing');
       }
       return;
@@ -259,7 +231,7 @@ export class InputController {
 
     const ctx = this.getContext();
     if (ctx.inputLocked) {
-      if (this.callbacks.onClearHighlight) this.callbacks.onClearHighlight();
+      this.callbacks.onClearHighlight?.();
       this.setCanvasCursor('default');
       return;
     }
@@ -274,9 +246,7 @@ export class InputController {
     });
     this.hoveredPicker = hit ? hit.picker : null;
 
-    if (hit && hit.picker.mechanism) {
-      this.setActiveMechanism(hit.picker.mechanism);
-    }
+    if (hit && hit.picker.mechanism) this.setActiveMechanism(hit.picker.mechanism);
 
     let hoveringTile = false;
     if (hit && ctx.builder && (hit.picker.kind === 'tile' || hit.picker.kind === 'both' || hit.picker.kind === 'portal')) {
@@ -285,12 +255,12 @@ export class InputController {
       if (pos) {
         hoveringTile = true;
         const accent = (ctx.currentLevel && ctx.currentLevel.theme && ctx.currentLevel.theme.accent) || 0xffffff;
-        if (this.callbacks.onHighlightTile) this.callbacks.onHighlightTile(pos, accent);
-      } else if (this.callbacks.onClearHighlight) {
-        this.callbacks.onClearHighlight();
+        this.callbacks.onHighlightTile?.(pos, accent);
+      } else {
+        this.callbacks.onClearHighlight?.();
       }
-    } else if (this.callbacks.onClearHighlight) {
-      this.callbacks.onClearHighlight();
+    } else {
+      this.callbacks.onClearHighlight?.();
     }
 
     if (hit && (hit.picker.kind === 'handle' || hit.picker.kind === 'both') && hit.picker.mechanism && !hit.picker.mechanism.locked) {
@@ -301,6 +271,8 @@ export class InputController {
       }
     } else if (hoveringTile) {
       this.setCanvasCursor('pointer');
+    } else if (!hit && ctx.rotatable && !ctx.ida?.isMoving) {
+      this.setCanvasCursor('grab');
     } else {
       this.setCanvasCursor('default');
     }
@@ -317,8 +289,11 @@ export class InputController {
 
     this._releaseCapture(e);
     this.setCanvasCursor('default');
-    if (d.isTouch && this.callbacks.onClearHighlight) {
-      this.callbacks.onClearHighlight();
+    if (d.isTouch) this.callbacks.onClearHighlight?.();
+
+    if (prevState === PointerState.ORBIT_SCENE) {
+      this.callbacks.onEndOrbit?.();
+      return;
     }
 
     const ctx = this.getContext();
@@ -331,7 +306,7 @@ export class InputController {
           d.blockedMechanism.shakeDenied();
           return;
         }
-        if (this.callbacks.onTapTile) this.callbacks.onTapTile(tapId);
+        this.callbacks.onTapTile?.(tapId);
       }
       return;
     }
@@ -341,30 +316,30 @@ export class InputController {
       if (prevState !== PointerState.DRAG_MECH && !d.moved) {
         if (isHandle) {
           if (d.mechanism.step) {
-            if (this.callbacks.onInteraction) this.callbacks.onInteraction();
+            this.callbacks.onInteraction?.();
             d.mechanism.step(1);
           }
         } else if (d.pendingTap) {
           const tileId = d.pendingTap.userData && d.pendingTap.userData.tileId;
           if (tileId) {
             if (ctx.ida && tileId === ctx.ida.currentTileId && d.mechanism.step) {
-              if (this.callbacks.onInteraction) this.callbacks.onInteraction();
+              this.callbacks.onInteraction?.();
               d.mechanism.step(1);
             } else {
               const path = ctx.builder && ctx.ida ? ctx.builder.graph.findPath(ctx.ida.currentTileId, tileId) : null;
               if (path && path.length >= 2) {
-                if (this.callbacks.onTapTile) this.callbacks.onTapTile(tileId);
+                this.callbacks.onTapTile?.(tileId);
               } else if (!d.mechanism.handle && d.mechanism.step) {
-                if (this.callbacks.onInteraction) this.callbacks.onInteraction();
+                this.callbacks.onInteraction?.();
                 d.mechanism.step(1);
-              } else if (this.callbacks.onTapTile) {
-                this.callbacks.onTapTile(tileId);
+              } else {
+                this.callbacks.onTapTile?.(tileId);
               }
             }
           }
         }
       } else if (d.mechanism.endDrag) {
-        if (this.callbacks.onInteraction) this.callbacks.onInteraction();
+        this.callbacks.onInteraction?.();
         d.mechanism.endDrag();
       }
       return;
@@ -373,14 +348,12 @@ export class InputController {
     if (d.moved) return;
 
     if (d.picker && d.picker.kind === 'handle' && d.picker.ref && d.picker.ref.step) {
-      if (this.callbacks.onInteraction) this.callbacks.onInteraction();
+      this.callbacks.onInteraction?.();
       d.picker.ref.step(1);
       return;
     }
 
-    if (d.pendingTap && this.callbacks.onTapTile) {
-      this.callbacks.onTapTile(d.pendingTap.userData.tileId);
-    }
+    if (d.pendingTap) this.callbacks.onTapTile?.(d.pendingTap.userData.tileId);
   }
 
   onPointerCancel(e) {
@@ -394,8 +367,11 @@ export class InputController {
 
     this._releaseCapture(e);
     this.setCanvasCursor('default');
-    if (d.isTouch && this.callbacks.onClearHighlight) {
-      this.callbacks.onClearHighlight();
+    if (d.isTouch) this.callbacks.onClearHighlight?.();
+
+    if (prevState === PointerState.ORBIT_SCENE) {
+      this.callbacks.onCancelOrbit?.();
+      return;
     }
     if (prevState === PointerState.DRAG_MECH) {
       d.mechanism?.cancelDrag?.();
@@ -428,9 +404,9 @@ export class InputController {
     if (e.key === '0') { this.callbacks.onJumpLevel?.(10); return; }
 
     switch (e.key) {
-      case 'r': case 'R': this.callbacks.onRestart && this.callbacks.onRestart(); break;
-      case 'm': case 'M': this.callbacks.onToggleMute && this.callbacks.onToggleMute(); break;
-      case 'Escape': this.callbacks.onEscape && this.callbacks.onEscape(); break;
+      case 'r': case 'R': this.callbacks.onRestart?.(); break;
+      case 'm': case 'M': this.callbacks.onToggleMute?.(); break;
+      case 'Escape': this.callbacks.onEscape?.(); break;
       default: break;
     }
   }

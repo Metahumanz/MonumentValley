@@ -224,21 +224,26 @@ async function run() {
     }
     assert(ready, 'Game failed to initialize on title screen');
 
-    // a. Title screen state
+    // a. Title screen state + sequential chapter lock check
     const titleState = await cdp.evalJs(`(() => {
       const g = window.gameInstance;
       const bg = document.getElementById('bg-gradient');
+      const cards = [...document.querySelectorAll('#level-grid .level-card')];
       return {
         isOnTitle: g.isOnTitleScreen,
         titleActive: document.getElementById('title-screen')?.classList.contains('active'),
         hudHidden: document.getElementById('ui-overlay')?.classList.contains('hidden-hud'),
-        bgStyle: bg ? bg.style.background : ''
+        bgStyle: bg ? bg.style.background : '',
+        card1Locked: cards[0]?.classList.contains('locked'),
+        card2Locked: cards[1]?.classList.contains('locked') && cards[1]?.disabled
       };
     })()`);
     assert(titleState.isOnTitle === true, 'Expected isOnTitleScreen === true');
     assert(titleState.titleActive === true, 'Expected #title-screen to have .active');
     assert(titleState.hudHidden === true, 'Expected #ui-overlay to have .hidden-hud');
     assert(titleState.bgStyle && titleState.bgStyle.includes('gradient'), 'Expected #bg-gradient background');
+    assert(titleState.card1Locked === false, 'Expected chapter 1 unlocked on fresh start');
+    assert(titleState.card2Locked === true, 'Expected chapter 2 locked on fresh start');
 
     // b. Journey start + curtain
     const curtainShown = await cdp.evalJs(`(() => {
@@ -394,7 +399,34 @@ async function run() {
     assert(postRapid.levelId === 3, `Expected Level 3 to remain loaded after interrupted transition, got ${postRapid.levelId}`);
     assert(postRapid.activeAct === 0, `Expected Level 3 activeAct === 0, got ${postRapid.activeAct}`);
 
-    // g. CustomEvents contract
+    // g. Scene rotation UI + real CDP click on Chapter 4 (hidden on Chapter 1)
+    const orbitCheck = await cdp.evalJs(`(() => {
+      const g = window.gameInstance;
+      g.loadLevel(1, { showCurtain: false });
+      const ch1Hidden = document.getElementById('orbit-controls')?.hidden === true;
+      g.loadLevel(4, { showCurtain: false });
+      const ctrl = document.getElementById('orbit-controls');
+      const btn = document.getElementById('btn-orbit-right');
+      const rect = btn ? btn.getBoundingClientRect() : null;
+      return {
+        ch1Hidden,
+        ch4Visible: ctrl?.hidden === false,
+        viewBefore: g.cameraRig.viewIndex,
+        x: rect ? rect.left + rect.width / 2 : 0,
+        y: rect ? rect.top + rect.height / 2 : 0
+      };
+    })()`);
+    assert(orbitCheck.ch1Hidden === true, 'Expected #orbit-controls hidden on Chapter 1');
+    assert(orbitCheck.ch4Visible === true, 'Expected #orbit-controls visible on Chapter 4');
+    assert(orbitCheck.viewBefore === 0, 'Expected Chapter 4 initial viewIndex === 0');
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: orbitCheck.x, y: orbitCheck.y });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: orbitCheck.x, y: orbitCheck.y, button: 'left', clickCount: 1 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: orbitCheck.x, y: orbitCheck.y, button: 'left', clickCount: 1 });
+    await delay(700);
+    const viewAfter = await cdp.evalJs('window.gameInstance.cameraRig.viewIndex');
+    assert(viewAfter === 1, `Expected Chapter 4 viewIndex === 1 after clicking #btn-orbit-right, got ${viewAfter}`);
+
+    // h. CustomEvents contract
     const eventsResult = await cdp.evalJs(`(() => {
       const g = window.gameInstance;
       const seen = { levelChanged: null, titleScreenShown: null };
@@ -411,20 +443,20 @@ async function run() {
     assert(eventsResult.levelChanged && eventsResult.levelChanged.levelId === 1 && eventsResult.levelChanged.total === 10, 'Expected levelChanged detail { levelId: 1, total: 10 }');
     assert(eventsResult.titleScreenShown && eventsResult.titleScreenShown.summary && Array.isArray(eventsResult.titleScreenShown.summary.levels), 'Expected titleScreenShown detail.summary.levels');
 
-    // h. Frozen 4-method LevelContext contract
+    // i. Frozen 5-method LevelContext contract
     const ctxCheck = await cdp.evalJs(`(async () => {
       const { createLevelContext } = await import('/src/systems/LevelFlow.js');
       const ctx = createLevelContext({
         effects: { spawnPulse: () => {} },
-        cameraRig: { reframe: () => {}, shiftAtmosphere: () => {} },
+        cameraRig: { reframe: () => {}, shiftAtmosphere: () => {}, getViewIndex: () => 0 },
         acts: { transition: () => {} }
       });
       return { frozen: Object.isFrozen(ctx), keys: Object.keys(ctx) };
     })()`);
     assert(ctxCheck.frozen === true, 'Expected createLevelContext to return a frozen object');
     assert(
-      JSON.stringify(ctxCheck.keys) === JSON.stringify(['spawnPulse', 'reframe', 'shiftAtmosphere', 'transitionAct']),
-      `Expected exact 4 LevelContext keys, got ${JSON.stringify(ctxCheck.keys)}`
+      JSON.stringify(ctxCheck.keys) === JSON.stringify(['spawnPulse', 'reframe', 'shiftAtmosphere', 'transitionAct', 'getViewIndex']),
+      `Expected exact 5 LevelContext keys, got ${JSON.stringify(ctxCheck.keys)}`
     );
 
     assert(consoleErrors.length === 0, `Console errors observed: ${consoleErrors.join('; ')}`);

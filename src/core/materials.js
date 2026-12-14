@@ -13,6 +13,8 @@
 
 const shared = {
   uCamPos: { value: new THREE.Vector3() },
+  uCamDirXZ: { value: new THREE.Vector2(1, 1) },
+  uCamRightXZ: { value: new THREE.Vector2(1, -1) },
   uFogColor: { value: new THREE.Color(0xffffff) },
   uFogNear: { value: 64.0 },
   uFogFar: { value: 120.0 },
@@ -26,6 +28,11 @@ export function updateSharedTime(t) {
 
 export function updateCameraPosition(camera) {
   shared.uCamPos.value.copy(camera.position);
+}
+
+export function updateCameraBasis(dirX, dirZ, rightX, rightZ) {
+  shared.uCamDirXZ.value.set(dirX, dirZ);
+  shared.uCamRightXZ.value.set(rightX, rightZ);
 }
 
 export function getSharedAtmosphere() {
@@ -66,6 +73,8 @@ const FRAG = /* glsl */`
   uniform float uAoHeight;
   uniform float uAoStrength;
   uniform float uDetail;
+  uniform vec2 uCamDirXZ;
+  uniform vec2 uCamRightXZ;
   varying vec3 vWorldNormal;
   varying vec3 vWorldPos;
   varying float vDepth;
@@ -76,10 +85,9 @@ const FRAG = /* glsl */`
     vec3 col;
     if (ax.y >= ax.x && ax.y >= ax.z) {
       col = n.y > 0.0 ? uTop : uCore;
-    } else if (ax.x >= ax.z) {
-      col = n.x > 0.0 ? uLit : uShade;
     } else {
-      col = n.z > 0.0 ? uShade : uLit;
+      vec2 horiz = ax.x >= ax.z ? vec2(sign(n.x), 0.0) : vec2(0.0, sign(n.z));
+      col = dot(horiz, uCamRightXZ) >= 0.0 ? uLit : uShade;
     }
 
     // Architectural stone paving, inlaid tile frames, and ashlar course lines
@@ -105,8 +113,8 @@ const FRAG = /* glsl */`
     }
 
     // Screen-ray-invariant vertical ambient-occlusion gradient so isometric
-    // optical-illusion seams (offset along (1,1,1)) have zero colour delta.
-    float isoY = vWorldPos.y - 0.5 * (vWorldPos.x + vWorldPos.z);
+    // optical-illusion seams (offset along (sx, 1, sz)) have zero colour delta.
+    float isoY = vWorldPos.y - 0.5 * (uCamDirXZ.x * vWorldPos.x + uCamDirXZ.y * vWorldPos.z);
     float h = clamp((isoY - uAoBase) / max(uAoHeight, 0.001), 0.0, 1.0);
     col *= mix(1.0 - uAoStrength, 1.0, h * h * (3.0 - 2.0 * h));
 
@@ -156,6 +164,8 @@ export function makePalette(baseHex, opts = {}) {
       uAoStrength: { value: pal.aoStrength },
       uDetail: { value: pal.plain ? 0.0 : 1.0 },
       uCamPos: shared.uCamPos,
+      uCamDirXZ: shared.uCamDirXZ,
+      uCamRightXZ: shared.uCamRightXZ,
       uFogColor: shared.uFogColor,
       uFogNear: shared.uFogNear,
       uFogFar: shared.uFogFar,

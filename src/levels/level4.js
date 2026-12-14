@@ -12,7 +12,7 @@
 
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, goalAltar, cypress, banner, water,
-  couplingCollar, counterweightChain, lotusBeacon
+  couplingCollar, counterweightChain, lotusBeacon, compassRing
 } from '../core/props.js';
 import { Elevator, Rotator, coupleElevators } from '../mechanisms.js';
 import { sound } from '../audio.js';
@@ -21,7 +21,7 @@ export const level4 = {
   id: 4,
   title: '第四章 · 衡塔',
   subtitle: 'The Spire',
-  description: '一端升起，另一端便沉入影中。',
+  description: '一端升起，另一端沉入影中；旋动高塔，虚空亦成台阶。',
   theme: {
     skyTop: '#fdeee2', skyBottom: '#f3c9a8', accent: '#c9663f',
     haze: '#f7dcc6', hazeAmount: 0.15
@@ -72,13 +72,17 @@ export const level4 = {
     const keyTerrain = b.terrain({ name: 'key', palette: 'gold', baseY: -12, parent: keyGroup });
     const keystone = keyTerrain.cell(5, 4, -1, { id: 'keystone' });
 
-    // ---- 4. Top Terrace (y = 4, z = -5..-6) beyond top_arm at (5, 4, -3)
+    // ---- 4. Top Terrace (y = 4, z = -5) beyond top_arm at (5, 4, -3)
     rock.cell(5, 3, -3, { walkable: false, palette: 'clay' }); // support pier for top_arm
     const t1 = rock.cell(5, 4, -5, { id: 't1' });
-    const goalCell = rock.cell(5, 4, -6, { id: 'goal' });
-    rock.cell(4, 4, -6, { walkable: false });
-    rock.cell(6, 4, -6, { walkable: false });
-    rock.cell(5, 4, -7, { walkable: false });
+
+    // Floating Non-Euclidean Crown Spire (y = 6): fuses optically with t1 (5, 4, -5) at 90° View 1!
+    const spire = b.terrain({ name: 'spire', palette: 'clay', grounded: false });
+    const goalOpt = spire.cell(3, 6, -4, { id: 'goal_opt', palette: 'gold' });
+    const goalCell = spire.cell(3, 6, -5, { id: 'goal', palette: 'gold' });
+    spire.cell(2, 6, -5, { walkable: false });
+    spire.cell(4, 6, -5, { walkable: false });
+    spire.cell(3, 6, -6, { walkable: false });
 
     // Background skyline
     const sky = b.terrain({ name: 'sky', palette: 'deep', baseY: -11 });
@@ -147,7 +151,7 @@ export const level4 = {
     g.chain([m1, m2, m3]);
     g.chain([belf1, clutchTile]);
     g.chain(['top_w', 'top_c', 'top_e']);
-    g.chain([t1, goalCell]);
+    g.chain([goalOpt, goalCell]);
 
     g.rule([bb, 'lift_a_top'], () => liftA.index === 0);
     g.rule(['lift_a_top', m1], () => liftA.index === 1);
@@ -162,6 +166,9 @@ export const level4 = {
     g.rule([keystone, 'top_e'], () => topArm.stepIndex === 3 && sealPressed);
     g.rule(['top_w', t1], () => topArm.stepIndex === 3);
 
+    // View 1 (sx = -1, sz = +1): t1 (5,4,-5) + (0,0,-1) + 2*(-1,+1,+1) = (3,6,-4) = goal_opt
+    g.rule([t1, goalOpt], () => ctx.getViewIndex() === 1);
+
     // -------------------------------------------------------------- decor
     const sealProp = pressurePlate({ color: 0xc9663f, pal: gold });
     b.decor(sealProp, { x: 6, y: 2, z: 0, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true });
@@ -170,7 +177,7 @@ export const level4 = {
     b.decor(clutchProp, { x: 2, y: 4, z: 3, w: 0.88, h: 0.65, d: 0.88, name: 'clutchProp', parent: belfryGroup, soft: true });
 
     const altar = goalAltar({ gem: 0xffc061, pal: rust, halo: 0xfff0d8 });
-    b.decor(altar, { x: 5, y: 4, z: -6, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true });
+    b.decor(altar, { x: 3, y: 6, z: -5, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true });
 
     b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: rust, gold: 0xffe0a0 }),
       { x: 2, y: 2, z: 0, w: 0.9, h: 1.55, d: 0.9, name: 'colDome' });
@@ -183,13 +190,13 @@ export const level4 = {
       { x: -2, y: 2, z: -1, w: 0.65, h: 2.0, d: 0.65, name: 'skySpire', noFrame: true });
 
     b.decor(banner({ height: 1.5, color: 0xe07a4f, pal: clay }),
-      { x: 4, y: 4, z: -6, w: 0.4, h: 1.5, d: 0.4, name: 'banner1' });
+      { x: 2, y: 6, z: -5, w: 0.4, h: 1.5, d: 0.4, name: 'banner1' });
     b.decor(banner({ height: 1.5, color: 0xe07a4f, pal: clay }),
-      { x: 6, y: 4, z: -6, w: 0.4, h: 1.5, d: 0.4, name: 'banner2' });
+      { x: 4, y: 6, z: -5, w: 0.4, h: 1.5, d: 0.4, name: 'banner2' });
     b.decor(cypress({ height: 1.45, color: 0x8aa06a }),
       { x: 0, y: 0, z: 1, w: 0.6, h: 1.45, d: 0.6, name: 'tree1' });
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
-      { x: 5, y: 4, z: -7, w: 0.4, h: 0.95, d: 0.4, name: 'lamp1' });
+      { x: 3, y: 6, z: -6, w: 0.4, h: 0.95, d: 0.4, name: 'lamp1' });
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
       { x: 1, y: 0, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lamp2' });
 
@@ -197,6 +204,10 @@ export const level4 = {
     waterMesh.position.y = -3.4;
     waterMesh.userData.noFrame = true;
     b.group.add(waterMesh);
+    const compass = compassRing({ radius: 7.4, color: 0xe8b44a, accent: 0xc9663f });
+    compass.position.set(3, -3.36, -1);
+    compass.userData.noFrame = true;
+    b.group.add(compass);
 
     [[-2, 5, 0xffd54f], [8, 3, 0xffb74d], [8, -3, 0xffe0a0]].forEach(([lx, lz, col], i) => {
       b.decor(lotusBeacon({ color: col, petalColor: 0xfff3e6, scale: 0.95 }),
@@ -251,6 +262,7 @@ export const level4 = {
     };
 
     return {
+      rotatable: true,
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: -0.6 },

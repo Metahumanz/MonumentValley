@@ -257,14 +257,14 @@ export class Ida {
    *  • Mid-walk redirection if the player taps a new destination while walking
    *  • Dynamic link validation before each step
    */
-  walkPath(steps, onEnter, onDone, graph = null) {
+  walkPath(steps, onEnter, onDone, graph = null, getViewSigns = null) {
     if (!steps || steps.length < 2) {
       if (onDone) onDone();
       return false;
     }
 
     if (this.isMoving) {
-      this._pendingRequest = { steps, onEnter, onDone, graph };
+      this._pendingRequest = { steps, onEnter, onDone, graph, getViewSigns };
       return true;
     }
 
@@ -296,7 +296,7 @@ export class Ida {
           if (freshPath && freshPath.length >= 2) {
             const freshSteps = freshPath.map(id => ({ id, position: req.graph.pos(id).clone() }));
             this.isMoving = false;
-            this.walkPath(freshSteps, req.onEnter, req.onDone, req.graph);
+            this.walkPath(freshSteps, req.onEnter, req.onDone, req.graph, req.getViewSigns || getViewSigns);
             return;
           }
           if (freshPath?.length === 1) {
@@ -374,14 +374,15 @@ export class Ida {
       const rawDy = to.y - from.y;
       const rawDz = to.z - from.z;
 
-      // Detect isometric optical-illusion seam: offset along CAM_DIR = (1, 1, 1)
-      // Projects to (0, 0) in orthographic screen space.
+      // Detect isometric optical-illusion seam: offset along view ray (sx, 1, sz)
+      // Projects to (0, 0) in orthographic screen space for the active 90° view.
+      const signs = (typeof getViewSigns === 'function' ? getViewSigns() : null) || { sx: 1, sz: 1 };
       const k = rawDy;
-      const isIllusion = Math.abs(k) >= 0.9 && Math.abs(Math.abs(rawDx - k) + Math.abs(rawDz - k) - 1) < 0.18;
+      const visDx = rawDx - k * signs.sx;
+      const visDz = rawDz - k * signs.sz;
+      const isIllusion = Math.abs(k) >= 0.9 && Math.abs(Math.abs(visDx) + Math.abs(visDz) - 1) < 0.18;
 
-      const visDx = isIllusion ? rawDx - k : rawDx;
       const visDy = isIllusion ? rawDy - k : rawDy;
-      const visDz = isIllusion ? rawDz - k : rawDz;
 
       // Walk in the foreground depth plane across an illusion seam so Ida is
       // never occluded by the foreground cliff face in the Z-buffer.
@@ -389,9 +390,13 @@ export class Ida {
       const endPos = to.clone();
       if (isIllusion) {
         if (k > 0) {
-          startPos.addScalar(k);
+          startPos.x += k * signs.sx;
+          startPos.y += k;
+          startPos.z += k * signs.sz;
         } else {
-          endPos.subScalar(k);
+          endPos.x -= k * signs.sx;
+          endPos.y -= k;
+          endPos.z -= k * signs.sz;
         }
       }
       this.group.position.copy(startPos);

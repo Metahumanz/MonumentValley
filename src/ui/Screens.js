@@ -69,6 +69,10 @@ export class Screens {
     this.btnFinaleChapters = byId('btn-finale-chapters');
     this.btnFinaleRestart = byId('btn-finale-restart');
 
+    this.orbitControls = byId('orbit-controls');
+    this.btnOrbitLeft = byId('btn-orbit-left');
+    this.btnOrbitRight = byId('btn-orbit-right');
+
     this.hintDock = byId('hint-dock');
     this.btnHintToggle = byId('btn-hint-toggle');
     this.hintPanel = byId('hint-panel');
@@ -290,6 +294,8 @@ export class Screens {
       if (!this.game.isOnTitleScreen && !this.game.curtainActive) this.game.resumeTimer();
     });
     on(this.btnRestart, () => this.game.restartLevel());
+    on(this.btnOrbitLeft, () => this.game.orbitScene(-1));
+    on(this.btnOrbitRight, () => this.game.orbitScene(1));
 
     this.themeControls.bind();
 
@@ -308,9 +314,12 @@ export class Screens {
 
     if (this.win) {
       this.win.addEventListener('levelComplete', (e) => this._onLevelComplete(e.detail || {}));
-      this.win.addEventListener('levelChanged', () => {
+      this.win.addEventListener('levelChanged', (e) => {
         this.setHintExpanded(false);
         this.renderLevelGrid();
+        if (this.orbitControls) {
+          this.orbitControls.hidden = !(e.detail && e.detail.rotatable);
+        }
       });
       this.win.addEventListener('titleScreenShown', () => {
         this.setHintExpanded(false);

@@ -8,7 +8,8 @@
 
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, prismRelay,
-  portalDoor, goalAltar, cypress, water, gearRing, armillaryRing, floatingObelisk
+  portalDoor, goalAltar, cypress, water, gearRing, armillaryRing, floatingObelisk,
+  compassRing
 } from '../core/props.js';
 import { Rotator, coupleRotators } from '../mechanisms.js';
 import { sound } from '../audio.js';
@@ -17,7 +18,7 @@ export const level9 = {
   id: 9,
   title: '第九章 · 观星台',
   subtitle: 'The Observatory',
-  description: '星盘缓缓偏转，上下不再有固定的方向。',
+  description: '星盘与穹顶皆可旋转，换一面望去，星桥自现。',
   theme: {
     skyTop: '#efe4ff', skyBottom: '#b9a3e8', accent: '#6a3fb5',
     haze: '#dccdf7', hazeAmount: 0.2
@@ -65,14 +66,16 @@ export const level9 = {
     rock.cell(-3, 2, 0, { walkable: false });
     rock.cell(-3, 2, 1, { walkable: false });
 
-    // ---- 5. Rising Outer Golden Causeway + High Eclipse Balcony (-2, 3, -3..-4)
+    // ---- 5. Rising Outer Golden Causeway + High Eclipse Balcony (-2, 3, -3) -> View 1 Portal (-3, 4, -4)
     const risers = new THREE.Group();
     risers.position.y = -8;
     act1.group.add(risers);
     const riseTerrain = b.terrain({ name: 'risers', palette: 'bone', baseY: -14, parent: risers, act: 1 });
     const a1Top = riseTerrain.cell(-2, 3, -3, { id: 'a1_top' });
-    const actPortal = riseTerrain.cell(-2, 3, -4, { id: 'act_portal' });
-    riseTerrain.cell(-3, 3, -4, { walkable: false });
+    const eOptTerrain = b.terrain({ name: 'eOpt', palette: 'gold', grounded: false, parent: risers, act: 1 });
+    const eOpt = eOptTerrain.cell(-3, 4, -3, { id: 'e_opt' });
+    const actPortal = eOptTerrain.cell(-3, 4, -4, { id: 'act_portal', palette: 'bone' });
+    eOptTerrain.cell(-4, 4, -4, { walkable: false, palette: 'bone' });
 
     const ret1 = riseTerrain.cell(1, 2, 5, { id: 'ret_1', palette: 'gold' });
     const ret2 = riseTerrain.cell(2, 2, 5, { id: 'ret_2', palette: 'gold' });
@@ -80,7 +83,7 @@ export const level9 = {
     const ret4 = riseTerrain.cell(2, 2, 3, { id: 'ret_4', palette: 'gold' });
 
     b.decor(portalDoor({ color: 0xc0a6ff, pal: ink, back: 'z-' }),
-      { x: -2, y: 3, z: -4, w: 0.8, h: 0.95, d: 0.8, name: 'eclipseDoor', parent: risers, soft: true, act: 1 });
+      { x: -3, y: 4, z: -4, w: 0.8, h: 0.95, d: 0.8, name: 'eclipseDoor', parent: risers, soft: true, act: 1 });
 
     const sky1 = b.terrain({ name: 'sky1', palette: 'deep', baseY: -13, act: 1 });
     sky1.cell(2, 4, -4, { walkable: false });
@@ -159,7 +162,10 @@ export const level9 = {
     g.chain([westLand, westS1, westS2]);
     g.chain(['ast_w', 'ast_c', 'ast_e']);
     g.chain([westApproach1, westApproach2, westApproach3]);
-    g.chain([a1Top, actPortal]);
+    g.chain([eOpt, actPortal]);
+
+    // View 1 (sx = -1, sz = +1): a1_top (-2,3,-3) + (0,0,-1) + 1*(-1,+1,+1) = (-3,4,-3) = e_opt
+    g.rule([a1Top, eOpt], () => bridgeUp && ctx.getViewIndex() === 1);
 
     g.rule([start, 'grav_a'], () => mono.stepIndex === 0);
     g.rule(['grav_b', westLand], () => mono.stepIndex === 0);
@@ -213,6 +219,10 @@ export const level9 = {
     water1.position.y = -3.4;
     water1.userData.noFrame = true;
     act1.group.add(water1);
+    const compass1 = compassRing({ radius: 7.6, color: 0xffd54f, accent: 0xc0a6ff });
+    compass1.position.set(0, -3.36, 0);
+    compass1.userData.noFrame = true;
+    act1.group.add(compass1);
 
     b.decor(armillaryRing({ radius: 1.75, color: 0xffd54f, accent: 0xc0a6ff }),
       { x: 0, y: 6.2, z: -7, w: 3.6, h: 3.6, d: 3.6, name: 'a1Armillary', soft: true, noFrame: true, act: 1 });
@@ -245,11 +255,13 @@ export const level9 = {
     const a2WestLand = orrery.cell(-4, 2, -2, { id: 'a2_west_land', palette: 'bone' });
     const a2WestN = orrery.cell(-4, 2, -3, { id: 'a2_west_n', palette: 'bone' });
 
-    // Astral Crown Summit (y = 3) beyond crown_gimbal (-3, 2.5, -4)
+    // Astral Crown Summit (y = 3) -> Floating Star Dais (y = 5) at View 3 (270°)
     const a2Top = orrery.cell(-1, 3, -4, { id: 'a2_top', palette: 'bone' });
-    const goalCell = orrery.cell(-1, 3, -5, { id: 'goal', palette: 'gold' });
-    orrery.cell(-2, 3, -5, { walkable: false });
-    orrery.cell(-1, 3, -6, { walkable: false });
+    const starDais = b.terrain({ name: 'starDais', palette: 'bone', grounded: false, act: 2 });
+    const starOpt = starDais.cell(1, 5, -7, { id: 'star_opt', palette: 'gold' });
+    const goalCell = starDais.cell(1, 5, -8, { id: 'goal', palette: 'gold' });
+    starDais.cell(0, 5, -8, { walkable: false });
+    starDais.cell(1, 5, -9, { walkable: false });
 
     // Concentric Coupled Rotators (orr_a at (2,1,2), orr_b at (-2,2,-2))
     const orrA = new Rotator({
@@ -321,7 +333,10 @@ export const level9 = {
     g.link(a2Mid2, a2Prism);
     g.chain([a2PortalB1, a2Clutch]);
     g.chain([a2WestLand, a2WestN]);
-    g.chain([a2Top, goalCell]);
+    g.chain([starOpt, goalCell]);
+
+    // View 3 (sx = +1, sz = -1): a2_top (-1,3,-4) + (0,0,-1) + 2*(+1,+1,-1) = (1,5,-7) = star_opt
+    g.rule([a2Top, starOpt], () => crownUnlocked && ctx.getViewIndex() === 3);
 
     g.rule([a2Entry, 'oa_e'], () => orrA.stepIndex === 0);
     g.rule(['oa_w', a2Mid], () => orrA.stepIndex === 0);
@@ -363,11 +378,11 @@ export const level9 = {
       { x: 0, y: 2, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'a2DoorB2', soft: true, act: 2 });
 
     b.decor(goalAltar({ gem: 0xc0a6ff, pal: ink, halo: 0xf4eeff }),
-      { x: -1, y: 3, z: -5, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 2 });
+      { x: 1, y: 5, z: -8, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 2 });
     b.decor(dome({ radius: 0.46, height: 1.2, bodyPal: ink, gold: 0xffe0a0 }),
-      { x: -1, y: 3, z: -6, w: 0.92, h: 1.7, d: 0.92, name: 'a2GoalDome', act: 2 });
+      { x: 1, y: 5, z: -9, w: 0.92, h: 1.7, d: 0.92, name: 'a2GoalDome', act: 2 });
     b.decor(pillar({ height: 1.3, radius: 0.19, pal: bone }),
-      { x: -2, y: 3, z: -5, w: 0.48, h: 1.3, d: 0.48, name: 'a2Pillar', act: 2 });
+      { x: 0, y: 5, z: -8, w: 0.48, h: 1.3, d: 0.48, name: 'a2Pillar', act: 2 });
     b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: violet, gold: 0xffe0a0 }),
       { x: 5, y: 1, z: 2, w: 0.9, h: 1.55, d: 0.9, name: 'a2StartDome', act: 2 });
 
@@ -375,9 +390,13 @@ export const level9 = {
     water2.position.y = -3.4;
     water2.userData.noFrame = true;
     act2.group.add(water2);
+    const compass2 = compassRing({ radius: 7.6, color: 0xffd54f, accent: 0xc0a6ff });
+    compass2.position.set(-1, -3.36, -2);
+    compass2.userData.noFrame = true;
+    act2.group.add(compass2);
 
     b.decor(armillaryRing({ radius: 1.85, color: 0xffd54f, accent: 0xc0a6ff }),
-      { x: -2, y: 6.2, z: -9, w: 3.8, h: 3.8, d: 3.8, name: 'a2Armillary', soft: true, noFrame: true, act: 2 });
+      { x: 1, y: 6.8, z: -12, w: 3.8, h: 3.8, d: 3.8, name: 'a2Armillary', soft: true, noFrame: true, act: 2 });
     b.decor(floatingObelisk({ height: 1.5, pal: ink, gemColor: 0xc0a6ff }),
       { x: -5.5, y: 4.2, z: -5.5, w: 0.8, h: 1.8, d: 0.8, name: 'a2Obelisk', soft: true, noFrame: true, act: 2 });
 
@@ -404,6 +423,7 @@ export const level9 = {
           xGimbal.locked = false;
           sound.playRotateSnap();
           riseTerrain.syncNodes();
+          eOptTerrain.syncNodes();
           g.refresh();
         })
         .start();
@@ -462,6 +482,7 @@ export const level9 = {
     };
 
     return {
+      rotatable: true,
       initialAct: 1,
       startNodeId: 'start',
       goalNodeId: 'goal',

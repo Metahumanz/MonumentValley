@@ -1,6 +1,7 @@
 // Per-level timer, step/interaction counters, and persisted run statistics.
 
 export const RUN_STATS_KEY = 'mv_run_stats_v1';
+export const JOURNEY_COMPLETED_KEY = 'mv_journey_completed_v1';
 
 export class RunStats {
   constructor({ levels = [], storage, now = () => performance.now() } = {}) {
@@ -12,6 +13,7 @@ export class RunStats {
     }
     this.now = now;
     this.stats = this.load();
+    this.journeyCompleted = this._loadJourneyCompleted();
     this.steps = 0;
     this.interactions = 0;
     this._timerStart = null;
@@ -41,6 +43,32 @@ export class RunStats {
         this.storage.setItem(RUN_STATS_KEY, JSON.stringify(this.stats));
       }
     } catch {}
+  }
+
+  _loadJourneyCompleted() {
+    try {
+      if (this.storage && this.storage.getItem(JOURNEY_COMPLETED_KEY) === '1') return true;
+    } catch {}
+    return this.levels.length > 0 && this.levels.every(lvl => this.stats[lvl.id]?.cleared);
+  }
+
+  _saveJourneyCompleted() {
+    try {
+      if (this.storage && this.journeyCompleted) {
+        this.storage.setItem(JOURNEY_COMPLETED_KEY, '1');
+      }
+    } catch {}
+  }
+
+  getMaxUnlockedLevelId() {
+    if (!this.levels.length) return 1;
+    if (this.journeyCompleted) return this.levels[this.levels.length - 1].id;
+    const next = this.levels.find(lvl => !this.stats[lvl.id]?.cleared);
+    return next ? next.id : this.levels[this.levels.length - 1].id;
+  }
+
+  isLevelUnlocked(levelId) {
+    return this.journeyCompleted || levelId <= this.getMaxUnlockedLevelId();
   }
 
   reset() {
@@ -101,6 +129,10 @@ export class RunStats {
       cleared: true
     };
     this.save();
+    if (!this.journeyCompleted && this.levels.length > 0 && this.levels.every(lvl => this.stats[lvl.id]?.cleared)) {
+      this.journeyCompleted = true;
+      this._saveJourneyCompleted();
+    }
   }
 
   getSummary() {
@@ -139,6 +171,8 @@ export class RunStats {
     return {
       levels: list,
       clearedCount,
+      journeyCompleted: this.journeyCompleted,
+      maxUnlockedLevelId: this.getMaxUnlockedLevelId(),
       totalTimeMs,
       totalSteps,
       totalInteractions,

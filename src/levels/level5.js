@@ -12,7 +12,7 @@
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal,
   portalDoor, goalAltar, cypress, banner, water, gearRing, lotusBeacon,
-  waterfallRibbon, windmillSail
+  waterfallRibbon, windmillSail, compassRing
 } from '../core/props.js';
 import { Rotator, HingedBridge, coupleRotators } from '../mechanisms.js';
 import { sound } from '../audio.js';
@@ -21,7 +21,7 @@ export const level5 = {
   id: 5,
   title: '第五章 · 迷城',
   subtitle: 'The Labyrinth',
-  description: '高处与低处在此相连，咬合的齿轮牵动远方。',
+  description: '高处与低处随视角相接，咬合的齿轮牵动远方。',
   theme: {
     skyTop: '#e7f3ea', skyBottom: '#b6d9c6', accent: '#2f7d5c',
     haze: '#d3ead9', hazeAmount: 0.16
@@ -114,9 +114,9 @@ export const level5 = {
     g.rule([midB, 'arm_e'], () => arm.stepIndex === 3);
 
     g.rule([portalA, 'arm_w'], () => arm.stepIndex === 0);
-    g.rule(['arm_e', upperA], () => arm.stepIndex === 0);
+    g.rule(['arm_e', upperA], () => arm.stepIndex === 0 && ctx.getViewIndex() === 0);
     g.rule([portalA, 'arm_e'], () => arm.stepIndex === 2);
-    g.rule(['arm_w', upperA], () => arm.stepIndex === 2);
+    g.rule(['arm_w', upperA], () => arm.stepIndex === 2 && ctx.getViewIndex() === 0);
 
     g.rule([upperB, keystone, stairHigh[0]], () => keystoneUp);
 
@@ -156,6 +156,10 @@ export const level5 = {
     water1.position.y = -3.6;
     water1.userData.noFrame = true;
     act1.group.add(water1);
+    const compass1 = compassRing({ radius: 7.6, color: 0xffd54f, accent: 0x9fe8c2 });
+    compass1.position.set(3, -3.56, -2);
+    compass1.userData.noFrame = true;
+    act1.group.add(compass1);
 
     [[-3, 4, 0x9fe8c2], [7, 3, 0xffd54f], [8, -2, 0x9fe8c2]].forEach(([lx, lz, col], i) => {
       b.decor(lotusBeacon({ color: col, petalColor: 0xeefaf3, scale: 0.92 }),
@@ -191,12 +195,13 @@ export const level5 = {
     }).attach(act2.group);
     optWing.addTile(0, 0, 0, 'a2_opt', gold, { thickness: 0.55 });
 
-    // Upper Escher Summit (y = 2 -> 3)
+    // Upper Escher Terrace (y = 2) -> View 1 Optical Sanctuary (y = 4)
     const a2Top = vault.cell(7, 2, -1, { id: 'a2_top', palette: 'moss' });
-    const a2Stair = vault.stairs(7, 3, -2, 'z+', 1, { palette: 'moss' });
-    const goalCell = vault.cell(7, 3, -3, { id: 'goal' });
-    vault.cell(6, 3, -3, { walkable: false });
-    vault.cell(7, 3, -4, { walkable: false });
+    const escher = b.terrain({ name: 'escher', palette: 'moss', grounded: false, act: 2 });
+    const escherOpt = escher.cell(5, 4, 0, { id: 'escher_opt', palette: 'gold' });
+    const goalCell = escher.cell(5, 4, -1, { id: 'goal', palette: 'gold' });
+    escher.cell(4, 4, -1, { walkable: false });
+    escher.cell(5, 4, -2, { walkable: false });
 
     const sky2 = b.terrain({ name: 'sky2', palette: 'deep', baseY: -12, act: 2 });
     sky2.cell(0, 3, -4, { walkable: false });
@@ -240,7 +245,7 @@ export const level5 = {
     g.chain([a2Entry, a2W]);
     g.chain(['ga_w', 'ga_c', 'ga_n']);
     g.chain(['gb_w', 'gb_c', 'gb_e']);
-    g.chain([a2Top, a2Stair[0], goalCell]);
+    g.chain([escherOpt, goalCell]);
 
     // gear_a connections
     g.rule([a2W, 'ga_w'], () => gearA.stepIndex === 0);
@@ -253,10 +258,13 @@ export const level5 = {
     g.rule([a2Mid, 'gb_e'], () => gearB.stepIndex === 3);
     g.rule(['gb_w', a2Clutch], () => gearB.stepIndex === 3);
 
-    // gear_b E-W optical illusion (step 0 or 2): east tip (4,0,-2) fuses with a2_opt (7,2,0)
-    g.rule(['gb_e', 'a2_opt'], () => gearB.stepIndex === 0 && wingOpen && optWing.isOpen);
-    g.rule(['gb_w', 'a2_opt'], () => gearB.stepIndex === 2 && wingOpen && optWing.isOpen);
+    // gear_b E-W optical illusion at View 0 (step 0 or 2): east tip (4,0,-2) fuses with a2_opt (7,2,0)
+    g.rule(['gb_e', 'a2_opt'], () => gearB.stepIndex === 0 && wingOpen && optWing.isOpen && ctx.getViewIndex() === 0);
+    g.rule(['gb_w', 'a2_opt'], () => gearB.stepIndex === 2 && wingOpen && optWing.isOpen && ctx.getViewIndex() === 0);
     g.rule(['a2_opt', a2Top], () => wingOpen && optWing.isOpen);
+
+    // View 1 (sx = -1, sz = +1): a2_top (7,2,-1) + (0,0,-1) + 2*(-1,+1,+1) = (5,4,0) = escher_opt
+    g.rule([a2Top, escherOpt], () => wingOpen && optWing.isOpen && ctx.getViewIndex() === 1);
 
     // Act II decor
     b.decor(portalDoor({ color: 0xffd54f, pal: jade, back: 'z-' }),
@@ -269,11 +277,11 @@ export const level5 = {
       { x: 3, y: 2.5, z: -5.65, w: 2.5, h: 2.5, d: 0.4, name: 'a2Windmill', soft: true, noFrame: true, act: 2 });
 
     b.decor(goalAltar({ gem: 0x9fe8c2, pal: jade, halo: 0xeefff4 }),
-      { x: 7, y: 3, z: -3, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true, act: 2 });
+      { x: 5, y: 4, z: -1, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true, act: 2 });
     b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: jade, gold: 0xffe0a0 }),
-      { x: 7, y: 3, z: -4, w: 0.92, h: 1.65, d: 0.92, name: 'a2GoalDome', act: 2 });
+      { x: 5, y: 4, z: -2, w: 0.92, h: 1.65, d: 0.92, name: 'a2GoalDome', act: 2 });
     b.decor(pillar({ height: 1.3, radius: 0.19, pal: moss }),
-      { x: 6, y: 3, z: -3, w: 0.48, h: 1.3, d: 0.48, name: 'a2Pillar', act: 2 });
+      { x: 4, y: 4, z: -1, w: 0.48, h: 1.3, d: 0.48, name: 'a2Pillar', act: 2 });
     b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: moss, gold: 0xffe0a0 }),
       { x: 3, y: 0, z: -5, w: 0.9, h: 1.55, d: 0.9, name: 'a2ClutchDome', act: 2 });
     b.decor(cypress({ height: 1.35, color: 0x5f9c86 }),
@@ -285,6 +293,10 @@ export const level5 = {
     water2.position.y = -3.4;
     water2.userData.noFrame = true;
     act2.group.add(water2);
+    const compass2 = compassRing({ radius: 7.4, color: 0xffd54f, accent: 0x9fe8c2 });
+    compass2.position.set(3, -3.36, -1);
+    compass2.userData.noFrame = true;
+    act2.group.add(compass2);
 
     [[-2, 5, 0xffd54f], [8, 4, 0x9fe8c2], [-3, -3, 0x9fe8c2]].forEach(([lx, lz, col], i) => {
       b.decor(lotusBeacon({ color: col, petalColor: 0xeefaf3, scale: 0.92 }),
@@ -354,6 +366,7 @@ export const level5 = {
     };
 
     return {
+      rotatable: true,
       initialAct: 1,
       startNodeId: 'start',
       goalNodeId: 'goal',

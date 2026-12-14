@@ -26,6 +26,31 @@ const { levels } = await import('../src/levels/registry.js');
 const { RunStats } = await import('../src/ui/RunStats.js');
 const routes = readFileSync('scripts/routes.txt', 'utf8').trim().split('\n');
 
+// Sequential unlock & post-completion free chapter selection persistence check
+const mapStorage = () => {
+  const m = new Map();
+  return {
+    getItem: k => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => m.set(k, String(v))
+  };
+};
+const progStore = mapStorage();
+const prog = new RunStats({ levels, storage: progStore });
+assert.equal(prog.getMaxUnlockedLevelId(), 1);
+assert.equal(prog.isLevelUnlocked(1), true);
+assert.equal(prog.isLevelUnlocked(2), false);
+assert.equal(prog.journeyCompleted, false);
+prog.recordCompletion(1, 1500);
+assert.equal(prog.getMaxUnlockedLevelId(), 2);
+assert.equal(prog.isLevelUnlocked(2), true);
+assert.equal(prog.isLevelUnlocked(3), false);
+for (let i = 2; i <= 10; i++) prog.recordCompletion(i, 1500);
+assert.equal(prog.journeyCompleted, true);
+assert.equal(prog.isLevelUnlocked(10), true);
+prog.reset();
+assert.equal(prog.journeyCompleted, true, 'journeyCompleted survives reset for repeat playthroughs');
+assert.equal(prog.isLevelUnlocked(10), true);
+
 const storage = { data: '{', getItem() { return this.data; }, setItem(_key, data) { this.data = data; } };
 const journal = new RunStats({ levels, storage });
 assert.equal(journal.getSummary().clearedCount, 0);
@@ -117,6 +142,12 @@ for (const index of order) {
         const m = mechanisms.find(x => x.id === token.slice(1));
         assert.ok(m && (!m.act || m.act === game.activeAct) && game.input.canOperateMechanism(m), token);
         m.step(1);
+      } else if (token.startsWith('@')) {
+        const targetView = Number(token.slice(1));
+        assert.equal(lvlGraph.findPath(here(), 'goal'), null, `Ch ${id} should require view ${targetView} before reaching goal`);
+        const delta = (targetView - game.cameraRig.viewIndex + 4) % 4;
+        const steps = delta === 3 ? -1 : delta;
+        game.orbitScene(steps);
       } else {
         assert.ok(lvlGraph.findPath(here(), token), `${here()} cannot reach ${token}`);
         game.tapTile(token);
@@ -141,7 +172,7 @@ for (const index of order) {
     assert.equal(game.runStats[id].cleared, true);
     console.log('cleared', id, game.runStats[id].steps, 'steps');
   } catch (e) {
-    console.log('FAILED', id, e.message, here(), game.activeAct,
+    console.log('FAILED', id, e.message, here(), game.activeAct, `view=${game.cameraRig.viewIndex}`,
       mechanisms.filter(m => !m.act || game.activeAct === m.act).map(m => `${m.id}=${m.stepIndex ?? m.index}${m.locked ? 'L' : ''}`),
       [...lvlGraph.nodes.keys()].filter(k => lvlGraph.findPath(here(), k)));
     process.exitCode = 1;
