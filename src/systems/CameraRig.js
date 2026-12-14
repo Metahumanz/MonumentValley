@@ -145,6 +145,7 @@ export class CameraRig {
     const { sx, sz } = getViewDirXZ(this.orbitAngle);
     this.camera.position.copy(this.cameraTarget).addScaledVector(dir, 80);
     this.camera.lookAt(this.cameraTarget);
+    this.camera.updateMatrixWorld(true);
     updateCameraPosition(this.camera);
     updateCameraBasis(sx, sz, sz, -sx);
   }

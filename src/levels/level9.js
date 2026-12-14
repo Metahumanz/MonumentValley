@@ -9,7 +9,7 @@
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, prismRelay,
   portalDoor, goalAltar, cypress, water, gearRing, armillaryRing, floatingObelisk,
-  compassRing
+  compassRing, opticalMarker
 } from '../core/props.js';
 import { Rotator, coupleRotators } from '../mechanisms.js';
 import { sound } from '../audio.js';
@@ -40,8 +40,13 @@ export const level9 = {
     const act1 = b.createAct(1, { visible: true, hiddenY: -12 });
     const rock = b.terrain({ name: 'rock', palette: 'violet', baseY: -9, act: 1 });
 
-    // ---- 1. East Observatory (start, y = 3)
-    const start = rock.cell(5, 3, 0, { id: 'start' });
+    // ---- 1. Floating Start Balcony (y = 5) -> View 3 (270°) optical bridge to East Observatory (5, 3, 0)
+    const startBalcony = b.terrain({ name: 'startBalcony', palette: 'bone', grounded: false, act: 1 });
+    const start = startBalcony.cell(9, 5, -2, { id: 'start' });
+    const startOpt = startBalcony.cell(8, 5, -2, { id: 'start_opt', palette: 'gold' });
+    startBalcony.cell(9, 5, -3, { walkable: false });
+
+    const eastDock = rock.cell(5, 3, 0, { id: 'east_dock', palette: 'gold' });
     const eastWalk = rock.cell(5, 3, 1, { id: 'east_walk' });
     rock.cell(6, 3, 0, { walkable: false });
     rock.cell(5, 3, -1, { walkable: false });
@@ -66,28 +71,28 @@ export const level9 = {
     rock.cell(-3, 2, 0, { walkable: false });
     rock.cell(-3, 2, 1, { walkable: false });
 
-    // ---- 5. Rising Outer Golden Causeway + High Eclipse Balcony (-2, 3, -3) -> View 1 Portal (-3, 4, -4)
+    // ---- 5. Rising Outer Golden Causeway + High Eclipse Balcony (-2, 3, -3) -> View 1 Portal (-6, 5, -1)
     const risers = new THREE.Group();
     risers.position.y = -8;
     act1.group.add(risers);
     const riseTerrain = b.terrain({ name: 'risers', palette: 'bone', baseY: -14, parent: risers, act: 1 });
     const a1Top = riseTerrain.cell(-2, 3, -3, { id: 'a1_top' });
     const eOptTerrain = b.terrain({ name: 'eOpt', palette: 'gold', grounded: false, parent: risers, act: 1 });
-    const eOpt = eOptTerrain.cell(-3, 4, -3, { id: 'e_opt' });
-    const actPortal = eOptTerrain.cell(-3, 4, -4, { id: 'act_portal', palette: 'bone' });
-    eOptTerrain.cell(-4, 4, -4, { walkable: false, palette: 'bone' });
+    const eOpt = eOptTerrain.cell(-5, 5, -1, { id: 'e_opt' });
+    const actPortal = eOptTerrain.cell(-6, 5, -1, { id: 'act_portal', palette: 'bone' });
+    eOptTerrain.cell(-7, 5, -1, { walkable: false, palette: 'bone' });
 
     const ret1 = riseTerrain.cell(1, 2, 5, { id: 'ret_1', palette: 'gold' });
     const ret2 = riseTerrain.cell(2, 2, 5, { id: 'ret_2', palette: 'gold' });
     const ret3 = riseTerrain.cell(2, 2, 4, { id: 'ret_3', palette: 'gold' });
     const ret4 = riseTerrain.cell(2, 2, 3, { id: 'ret_4', palette: 'gold' });
 
-    b.decor(portalDoor({ color: 0xc0a6ff, pal: ink, back: 'z-' }),
-      { x: -3, y: 4, z: -4, w: 0.8, h: 0.95, d: 0.8, name: 'eclipseDoor', parent: risers, soft: true, act: 1 });
+    b.decor(portalDoor({ color: 0xc0a6ff, pal: ink, back: 'x-' }),
+      { x: -6, y: 5, z: -1, w: 0.8, h: 0.95, d: 0.8, name: 'eclipseDoor', parent: risers, soft: true, act: 1 });
 
     const sky1 = b.terrain({ name: 'sky1', palette: 'deep', baseY: -13, act: 1 });
     sky1.cell(2, 4, -4, { walkable: false });
-    sky1.cell(-4, 5, -2, { walkable: false });
+    sky1.cell(-5, 5, -4, { walkable: false });
 
     // Mechanism 1: Z-Axis Gimbal Monolith (3, 2.5, 0)
     const mono = new Rotator({
@@ -158,18 +163,21 @@ export const level9 = {
     let bridgeUp = false;
     let raising = false;
 
-    g.chain([eastWalk, start]);
+    g.chain([start, startOpt]);
+    g.chain([eastWalk, eastDock]);
     g.chain([westLand, westS1, westS2]);
     g.chain(['ast_w', 'ast_c', 'ast_e']);
     g.chain([westApproach1, westApproach2, westApproach3]);
     g.chain([eOpt, actPortal]);
 
-    // View 1 (sx = -1, sz = +1): a1_top (-2,3,-3) + (0,0,-1) + 1*(-1,+1,+1) = (-3,4,-3) = e_opt
+    // View 3 (sx = +1, sz = -1): east_dock (5,3,0) + (+1,0,0) + 2*(+1,+1,-1) = (8,5,-2) = start_opt
+    g.rule([startOpt, eastDock], () => ctx.getViewIndex() === 3);
+    // View 1 (sx = -1, sz = +1): a1_top (-2,3,-3) + (-1,0,0) + 2*(-1,+1,+1) = (-5,5,-1) = e_opt
     g.rule([a1Top, eOpt], () => bridgeUp && ctx.getViewIndex() === 1);
 
-    g.rule([start, 'grav_a'], () => mono.stepIndex === 0);
+    g.rule([eastDock, 'grav_a'], () => mono.stepIndex === 0);
     g.rule(['grav_b', westLand], () => mono.stepIndex === 0);
-    g.rule([start, 'grav_b'], () => mono.stepIndex === 1);
+    g.rule([eastDock, 'grav_b'], () => mono.stepIndex === 1);
     g.rule(['grav_a', westLand], () => mono.stepIndex === 1);
 
     g.rule([westS2, 'ast_e'], () => astrolabe.stepIndex === 1);
@@ -194,7 +202,13 @@ export const level9 = {
     b.decor(dome({ radius: 0.48, height: 1.25, bodyPal: ink, gold: 0xffe0a0 }),
       { x: 2, y: 4, z: -4, w: 0.96, h: 1.75, d: 0.96, name: 'skyDome', noFrame: true, act: 1 });
     b.decor(minaret({ height: 1.7, radius: 0.24, pal: violet, gold: 0xffd98a }),
-      { x: -4, y: 5, z: -2, w: 0.65, h: 2.3, d: 0.65, name: 'skySpire', noFrame: true, act: 1 });
+      { x: -5, y: 5, z: -4, w: 0.65, h: 2.3, d: 0.65, name: 'skySpire', noFrame: true, act: 1 });
+    [[8, 5, -2], [5, 3, 0]].forEach(([mx, my, mz], i) => {
+      b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l9Opt1_${i}`, soft: true, act: 1 });
+    });
+    [[-2, 3, -3], [-5, 5, -1]].forEach(([mx, my, mz], i) => {
+      b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l9Opt1R_${i}`, parent: risers, soft: true, act: 1 });
+    });
     b.decor(pillar({ height: 1.5, radius: 0.22, pal: bone }),
       { x: 5, y: 3, z: -1, w: 0.55, h: 1.5, d: 0.55, name: 'eastPillar', act: 1 });
     b.decor(pillar({ height: 1.5, radius: 0.22, pal: bone }),
@@ -244,10 +258,12 @@ export const level9 = {
     const a2PortalA = orrery.cell(0, 1, 0, { id: 'a2_portal_a' });
     orrery.cell(-1, 1, 0, { walkable: false }); // prismRelay pedestal
 
-    // Clutch Balcony (y = 2) -> mode 0
+    // Clutch Balcony Portal (y = 2) -> mode 0 -> View 1 (90°) Floating Clutch Isle (y = 4)
     const a2PortalB1 = orrery.cell(-4, 2, 2, { id: 'a2_portal_b1', palette: 'bone' });
-    const a2Clutch = orrery.cell(-4, 2, 1, { id: 'a2_clutch', palette: 'gold' });
     orrery.cell(-5, 2, 2, { walkable: false });
+    const clutchIsle = b.terrain({ name: 'clutchIsle', palette: 'bone', grounded: false, act: 2 });
+    const a2ClutchOpt = clutchIsle.cell(-6, 4, 5, { id: 'a2_clutch_opt', palette: 'gold' });
+    const a2Clutch = clutchIsle.cell(-7, 4, 5, { id: 'a2_clutch', palette: 'gold' });
 
     // Upper Orrery Balcony (y = 2) -> mode 1
     const a2PortalB2 = orrery.cell(0, 2, -2, { id: 'a2_portal_b2', palette: 'bone' });
@@ -331,10 +347,12 @@ export const level9 = {
     g.chain(['ob_w', 'ob_c', 'ob_e']);
     g.chain([a2Mid, a2Mid2, a2PortalA]);
     g.link(a2Mid2, a2Prism);
-    g.chain([a2PortalB1, a2Clutch]);
+    g.chain([a2ClutchOpt, a2Clutch]);
     g.chain([a2WestLand, a2WestN]);
     g.chain([starOpt, goalCell]);
 
+    // View 1 (sx = -1, sz = +1): a2_portal_b1 (-4,2,2) + (0,0,+1) + 2*(-1,+1,+1) = (-6,4,5) = a2_clutch_opt
+    g.rule([a2PortalB1, a2ClutchOpt], () => ctx.getViewIndex() === 1);
     // View 3 (sx = +1, sz = -1): a2_top (-1,3,-4) + (0,0,-1) + 2*(+1,+1,-1) = (1,5,-7) = star_opt
     g.rule([a2Top, starOpt], () => crownUnlocked && ctx.getViewIndex() === 3);
 
@@ -364,7 +382,10 @@ export const level9 = {
     b.decor(a2RelayProp, { x: -1, y: 1, z: 0, w: 0.72, h: 1.0, d: 0.72, name: 'a2RelayProp', act: 2 });
 
     const a2ClutchProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0x52e0d4, pal: ink });
-    b.decor(a2ClutchProp, { x: -4, y: 2, z: 1, w: 0.88, h: 0.65, d: 0.88, name: 'a2ClutchProp', soft: true, act: 2 });
+    b.decor(a2ClutchProp, { x: -7, y: 4, z: 5, w: 0.88, h: 0.65, d: 0.88, name: 'a2ClutchProp', soft: true, act: 2 });
+    [[-4, 2, 2], [-6, 4, 5], [-1, 3, -4], [1, 5, -7]].forEach(([mx, my, mz], i) => {
+      b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l9Opt2_${i}`, soft: true, act: 2 });
+    });
 
     const a2DoorA = portalDoor({ color: 0xffd54f, pal: ink, back: 'z-', initialOpen: true });
     b.decor(a2DoorA, { x: 0, y: 1, z: 0, w: 0.8, h: 0.95, d: 0.8, name: 'a2DoorA', soft: true, act: 2 });
@@ -477,7 +498,7 @@ export const level9 = {
         crownGimbal.locked = false;
       }
       if (ctx && ctx.spawnPulse) {
-        ctx.spawnPulse(new THREE.Vector3(-4, 2.06, 1), orrCoupled ? 0xffd54f : 0x52e0d4);
+        ctx.spawnPulse(new THREE.Vector3(-7, 4.06, 5), orrCoupled ? 0xffd54f : 0x52e0d4);
       }
     };
 

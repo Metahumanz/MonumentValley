@@ -100,8 +100,10 @@ export class LevelFlow {
   onOrbitSettled(changed) {
     if (!this.builder) return;
     this.builder.graph.refresh();
-    this.sound?.playRotateSnap();
-    if (!changed) return;
+    if (!changed) {
+      this.sound?.playRotateSnap();
+      return;
+    }
 
     const graph = this.builder.graph;
     const pulsed = new Set();
@@ -115,9 +117,17 @@ export class LevelFlow {
         const key = id < nbId ? `${id}|${nbId}` : `${nbId}|${id}`;
         if (pulsed.has(key)) continue;
         pulsed.add(key);
-        this.spawnPulse(nb.position, 0xffd54f, { radius: 0.48, duration: 520 });
-        if (++count >= 2) return;
+        this.spawnPulse(node.position, 0xffd54f, { radius: 0.56, duration: 680 });
+        this.spawnPulse(nb.position, 0xffd54f, { radius: 0.56, duration: 680 });
+        if (++count >= 3) break;
       }
+      if (count >= 3) break;
+    }
+
+    if (count > 0) {
+      this.sound?.playPrismShift();
+    } else {
+      this.sound?.playRotateSnap();
     }
   }
 

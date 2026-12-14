@@ -1371,3 +1371,25 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
   }
   return g;
 }
+
+/** Inlaid golden diamond marker denoting a non-Euclidean optical seam endpoint. */
+export function opticalMarker({ color = 0xffd54f, accent = 0xfff5d6 } = {}) {
+  const g = new THREE.Group();
+  const ringMat = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 4).rotateX(-Math.PI / 2), ringMat);
+  ring.position.y = 0.008;
+  g.add(ring);
+
+  const innerMat = new THREE.MeshBasicMaterial({ color: accent, side: THREE.DoubleSide });
+  const inner = new THREE.Mesh(new THREE.CircleGeometry(0.09, 4).rotateX(-Math.PI / 2), innerMat);
+  inner.position.y = 0.009;
+  g.add(inner);
+
+  const studGeo = new THREE.CircleGeometry(0.032, 8).rotateX(-Math.PI / 2);
+  for (const [sx, sz] of [[-0.28, -0.28], [0.28, -0.28], [-0.28, 0.28], [0.28, 0.28]]) {
+    const stud = new THREE.Mesh(studGeo, ringMat);
+    stud.position.set(sx, 0.008, sz);
+    g.add(stud);
+  }
+  return g;
+}

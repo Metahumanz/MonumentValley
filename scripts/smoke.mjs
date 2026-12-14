@@ -399,7 +399,7 @@ async function run() {
     assert(postRapid.levelId === 3, `Expected Level 3 to remain loaded after interrupted transition, got ${postRapid.levelId}`);
     assert(postRapid.activeAct === 0, `Expected Level 3 activeAct === 0, got ${postRapid.activeAct}`);
 
-    // g. Scene rotation UI + real CDP click on Chapter 4 (hidden on Chapter 1)
+    // g. Scene rotation UI + real CDP click & route unlock + walk-across-seam on Chapter 4 (hidden on Chapter 1)
     const orbitCheck = await cdp.evalJs(`(() => {
       const g = window.gameInstance;
       g.loadLevel(1, { showCurtain: false });
@@ -408,10 +408,12 @@ async function run() {
       const ctrl = document.getElementById('orbit-controls');
       const btn = document.getElementById('btn-orbit-right');
       const rect = btn ? btn.getBoundingClientRect() : null;
+      const blockedInView0 = g.builder.graph.findPath('start', 'a') === null;
       return {
         ch1Hidden,
         ch4Visible: ctrl?.hidden === false,
         viewBefore: g.cameraRig.viewIndex,
+        blockedInView0,
         x: rect ? rect.left + rect.width / 2 : 0,
         y: rect ? rect.top + rect.height / 2 : 0
       };
@@ -419,12 +421,34 @@ async function run() {
     assert(orbitCheck.ch1Hidden === true, 'Expected #orbit-controls hidden on Chapter 1');
     assert(orbitCheck.ch4Visible === true, 'Expected #orbit-controls visible on Chapter 4');
     assert(orbitCheck.viewBefore === 0, 'Expected Chapter 4 initial viewIndex === 0');
+    assert(orbitCheck.blockedInView0 === true, 'Expected Chapter 4 route start->a blocked in View 0');
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: orbitCheck.x, y: orbitCheck.y });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: orbitCheck.x, y: orbitCheck.y, button: 'left', clickCount: 1 });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: orbitCheck.x, y: orbitCheck.y, button: 'left', clickCount: 1 });
-    await delay(700);
-    const viewAfter = await cdp.evalJs('window.gameInstance.cameraRig.viewIndex');
-    assert(viewAfter === 1, `Expected Chapter 4 viewIndex === 1 after clicking #btn-orbit-right, got ${viewAfter}`);
+    await delay(750);
+    const orbitAfter = await cdp.evalJs(`(() => {
+      const g = window.gameInstance;
+      const posA = g.builder.graph.pos('a');
+      const sc = posA ? g.worldToScreen(posA) : { x: 0, y: 0 };
+      return {
+        viewAfter: g.cameraRig.viewIndex,
+        unblockedInView1: g.builder.graph.findPath('start', 'a') !== null,
+        ax: sc.x,
+        ay: sc.y
+      };
+    })()`);
+    assert(orbitAfter.viewAfter === 1, `Expected Chapter 4 viewIndex === 1 after clicking #btn-orbit-right, got ${orbitAfter.viewAfter}`);
+    assert(orbitAfter.unblockedInView1 === true, 'Expected Chapter 4 route start->a unblocked after rotating to View 1');
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: orbitAfter.ax, y: orbitAfter.ay });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: orbitAfter.ax, y: orbitAfter.ay, button: 'left', clickCount: 1 });
+    await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: orbitAfter.ax, y: orbitAfter.ay, button: 'left', clickCount: 1 });
+    let seamWalked = false;
+    for (let i = 0; i < 40; i++) {
+      await delay(100);
+      const st = await cdp.evalJs('({ tile: window.gameInstance.ida.currentTileId, moving: window.gameInstance.ida.isMoving })');
+      if (st.tile === 'a' && !st.moving) { seamWalked = true; break; }
+    }
+    assert(seamWalked, 'Expected Ida to walk across Chapter 4 View 1 optical seam onto tile a');
 
     // h. CustomEvents contract
     const eventsResult = await cdp.evalJs(`(() => {

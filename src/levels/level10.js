@@ -12,7 +12,8 @@
 import {
   dome, minaret, pillar, lantern, banner,
   pressurePlate, holdPlate, portalDoor, goalAltar, water, contactShadow, gearRing, couplingCollar,
-  lotusBeacon, counterweightChain, waterChannelTrack, armillaryRing, floatingObelisk, compassRing
+  lotusBeacon, counterweightChain, waterChannelTrack, armillaryRing, floatingObelisk, compassRing,
+  opticalMarker
 } from '../core/props.js';
 import {
   Rotator, Elevator, Ferry, HingedBridge, coupleRotators, coupleElevators
@@ -48,8 +49,13 @@ export const level10 = {
     const act1 = b.createAct(1, { visible: true, hiddenY: -12 });
     const rock = b.terrain({ name: 'rock', palette: 'indigo', baseY: -9, act: 1 });
 
-    // --- 1. Outer Plaza (y = 1)
-    const start = rock.cell(4, 1, 3, { id: 'start' });
+    // --- 1. Floating Gatehouse (y = 3) -> View 1 (90°) optical descent to Outer Plaza q4 (4, 1, 3)
+    const gatehouse = b.terrain({ name: 'gatehouse', palette: 'marble', grounded: false, act: 1 });
+    const start = gatehouse.cell(1, 3, 6, { id: 'start' });
+    const startOpt = gatehouse.cell(2, 3, 6, { id: 'start_opt', palette: 'gold' });
+    gatehouse.cell(1, 3, 7, { walkable: false, palette: 'violet' });
+
+    const q4 = rock.cell(4, 1, 3, { id: 'q4', palette: 'gold' });
     const q1 = rock.cell(2, 1, 3, { id: 'q1' });
     const q2 = rock.cell(3, 1, 3, { id: 'q2' });
     const q3 = rock.cell(4, 1, 2, { id: 'q3' });
@@ -102,6 +108,10 @@ export const level10 = {
     voidSea1.position.set(0, -1.5, 0);
     voidSea1.userData.noFrame = true;
     act1.group.add(voidSea1);
+    const compass1 = compassRing({ radius: 8.0, color: 0xf0c14b, accent: 0xc9a6ff });
+    compass1.position.set(0, -1.46, 0);
+    compass1.userData.noFrame = true;
+    act1.group.add(compass1);
 
     const arm = new Rotator({
       builder: b, id: 'pivot', position: new THREE.Vector3(2, 1, 1),
@@ -158,7 +168,10 @@ export const level10 = {
     });
     ferry.updateNodes();
 
-    g.chain([q1, q2, start, q3, q0]);
+    g.chain([start, startOpt]);
+    g.chain([q1, q2, q4, q3, q0]);
+    // View 1 (sx = -1, sz = +1): q4 (4,1,3) + (0,0,+1) + 2*(-1,+1,+1) = (2,3,6) = start_opt
+    g.rule([startOpt, q4], () => ctx.getViewIndex() === 1);
     g.chain(['arm_w', 'arm_c', 'arm_e']);
     g.chain(['ca_w', 'ca_c', 'ca_e']);
     g.chain([northSeal, portalB]);
@@ -231,6 +244,9 @@ export const level10 = {
       { x: -5.8, y: 3.4, z: -5.0, w: 0.8, h: 1.8, d: 0.8, name: 'a1ObeliskW', soft: true, noFrame: true, act: 1 });
     b.decor(floatingObelisk({ height: 1.6, pal: violet, gemColor: 0xc9a6ff }),
       { x: 5.6, y: 2.8, z: -5.5, w: 0.8, h: 1.8, d: 0.8, name: 'a1ObeliskE', soft: true, noFrame: true, act: 1 });
+    [[2, 3, 6], [4, 1, 3]].forEach(([mx, my, mz], i) => {
+      b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l10Opt1_${i}`, soft: true, act: 1 });
+    });
 
     /* ============================================================== ACT II */
     const act2 = b.createAct(2, { visible: false, hiddenY: -12 });
@@ -253,11 +269,12 @@ export const level10 = {
     bal.cell(2, 1, -2, { walkable: false }); // crow_arm pier
     bal.cell(2, 2, -4, { walkable: false }); // crow perch
 
-    // Upper West Exit (y = 2) -> act2_portal
+    // Upper West Exit (y = 2) -> View 3 (270°) Floating Portal (0, 4, -7)
     const a2Top = bal.cell(-2, 2, -3, { id: 'a2_top', palette: 'marble' });
-    const act2Portal = bal.cell(-2, 2, -4, { id: 'act2_portal', palette: 'marble' });
-    bal.cell(-3, 2, -4, { walkable: false });
-    bal.cell(-2, 2, -5, { walkable: false });
+    const a2ExitFloat = b.terrain({ name: 'a2ExitFloat', palette: 'marble', grounded: false, act: 2 });
+    const a2ExitOpt = a2ExitFloat.cell(0, 4, -6, { id: 'a2_exit_opt', palette: 'gold' });
+    const act2Portal = a2ExitFloat.cell(0, 4, -7, { id: 'act2_portal', palette: 'marble' });
+    a2ExitFloat.cell(0, 4, -8, { walkable: false, palette: 'violet' });
 
     // Counterweight Elevators (bal_a & bal_b)
     const balA = new Elevator({
@@ -329,14 +346,16 @@ export const level10 = {
     g.chain([a2E1, a2Unlock]);
     g.chain([a2E1, a2Hold]);
     g.chain(['cwa_w', 'cwa_c', 'cwa_e']);
-    g.chain([a2Top, act2Portal]);
+    g.chain([a2ExitOpt, act2Portal]);
 
     g.rule([a2S1, 'bal_a_top'], () => balA.index === 0);
     g.rule(['bal_a_top', a2E1], () => balA.index === 1);
-    // Optical seam: bal_a_top (2,2,2) visually fuses (-2·(1,1,1)) with a2_w3 (-1,0,0) to the upper-left
-    g.rule(['bal_a_top', a2W3], () => balA.index === 1);
+    // Optical seam (View 0): bal_a_top (2,2,2) visually fuses (-2·(1,1,1)) with a2_w3 (-1,0,0) to the upper-left
+    g.rule(['bal_a_top', a2W3], () => balA.index === 1 && ctx.getViewIndex() === 0);
     g.rule([a2W4, 'a2_db', 'bal_b_top'], () => a2CrowOnPlate && a2Bridge.isOpen && balB.index === 0);
     g.rule(['bal_b_top', a2Top], () => balB.index === 1 && a2CrowOnPlate);
+    // View 3 (sx = +1, sz = -1): a2_top (-2,2,-3) + (0,0,-1) + 2*(+1,+1,-1) = (0,4,-6) = a2_exit_opt
+    g.rule([a2Top, a2ExitOpt], () => a2CrowOnPlate && ctx.getViewIndex() === 3);
 
     // Act II decor & Temple Crow
     const a2UnlockProp = pressurePlate({ color: 0xf0c14b, pal: marble });
@@ -348,9 +367,9 @@ export const level10 = {
     b.decor(portalDoor({ color: 0xffe08a, pal: marble, back: 'x-' }),
       { x: 0, y: 0, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a2EntryDoor', soft: true, act: 2 });
     b.decor(portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' }),
-      { x: -2, y: 2, z: -4, w: 0.8, h: 0.95, d: 0.8, name: 'act2Door', soft: true, act: 2 });
+      { x: 0, y: 4, z: -7, w: 0.8, h: 0.95, d: 0.8, name: 'act2Door', soft: true, act: 2 });
     b.decor(dome({ radius: 0.46, height: 1.2, bodyPal: violet, gold: 0xffe0a0 }),
-      { x: -2, y: 2, z: -5, w: 0.92, h: 1.7, d: 0.92, name: 'a2EndDome', act: 2 });
+      { x: 0, y: 4, z: -8, w: 0.92, h: 1.7, d: 0.92, name: 'a2EndDome', act: 2 });
     b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: marble, gold: 0xffe0a0 }),
       { x: -1, y: 0, z: 2, w: 0.9, h: 1.55, d: 0.9, name: 'a2StartDome', act: 2 });
 
@@ -361,6 +380,13 @@ export const level10 = {
     voidSea2.position.set(0, -1.6, 0);
     voidSea2.userData.noFrame = true;
     act2.group.add(voidSea2);
+    const compass2 = compassRing({ radius: 7.6, color: 0xf0c14b, accent: 0xc9a6ff });
+    compass2.position.set(0, -1.56, -1);
+    compass2.userData.noFrame = true;
+    act2.group.add(compass2);
+    [[-1, 0, 0], [-2, 2, -3], [0, 4, -6]].forEach(([mx, my, mz], i) => {
+      b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l10Opt2_${i}`, soft: true, act: 2 });
+    });
 
     /* ============================================================= ACT III */
     const act3 = b.createAct(3, { visible: false, hiddenY: -12 });
@@ -548,6 +574,10 @@ export const level10 = {
       { x: -8.2, y: 1.6, z: -12.5, w: 0.8, h: 1.8, d: 0.8, name: 'crownObeliskL', soft: true, noFrame: true, act: 3 });
     b.decor(floatingObelisk({ height: 1.65, pal: violet, gemColor: 0xffd76b }),
       { x: -1.8, y: 1.6, z: -12.5, w: 0.8, h: 1.8, d: 0.8, name: 'crownObeliskR', soft: true, noFrame: true, act: 3 });
+    [[-4, 1, -2], [-7, 3, -14]].forEach(([mx, my, mz], i) => {
+      b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l10Opt3_${i}`, soft: true, act: 3 });
+    });
+    b.decor(opticalMarker(), { x: -5, y: 0, z: -4, w: 0.8, h: 0.02, d: 0.8, name: 'l10Opt3R_0', parent: a3Risers, soft: true, act: 3 });
 
     /* ============================================================ RUNTIME */
     let summoned = false;

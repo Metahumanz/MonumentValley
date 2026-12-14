@@ -24,6 +24,7 @@ THREE.WebGLRenderer = class {
 const { GameApp } = await import('../src/app/GameApp.js');
 const { levels } = await import('../src/levels/registry.js');
 const { RunStats } = await import('../src/ui/RunStats.js');
+const { VIEW_SIGNS } = await import('../src/systems/CameraRig.js');
 const routes = readFileSync('scripts/routes.txt', 'utf8').trim().split('\n');
 
 // Sequential unlock & post-completion free chapter selection persistence check
@@ -137,17 +138,42 @@ for (const index of order) {
   try {
     assert.deepEqual(game.clipReport, []);
     assert.equal(game.currentLevel.id, id);
-    for (const token of route.split(' ')) {
+    const tokens = route.split(' ');
+    for (let idx = 0; idx < tokens.length; idx++) {
+      const token = tokens[idx];
       if (token.startsWith('#')) {
         const m = mechanisms.find(x => x.id === token.slice(1));
         assert.ok(m && (!m.act || m.act === game.activeAct) && game.input.canOperateMechanism(m), token);
         m.step(1);
       } else if (token.startsWith('@')) {
         const targetView = Number(token.slice(1));
-        assert.equal(lvlGraph.findPath(here(), 'goal'), null, `Ch ${id} should require view ${targetView} before reaching goal`);
+        const nextTile = tokens.slice(idx + 1).find(t => !t.startsWith('#') && !t.startsWith('@'));
+        if (nextTile) {
+          assert.equal(lvlGraph.findPath(here(), nextTile), null, `Ch ${id} should block ${nextTile} before rotating to view ${targetView}`);
+        }
         const delta = (targetView - game.cameraRig.viewIndex + 4) % 4;
         const steps = delta === 3 ? -1 : delta;
         game.orbitScene(steps);
+        settle();
+        assert.equal(game.cameraRig.viewIndex, targetView, `Ch ${id} failed to reach view ${targetView}`);
+        const { sx, sz } = VIEW_SIGNS[targetView];
+        for (const [nid, node] of lvlGraph.nodes) {
+          if (!lvlGraph.isNodeActive(node)) continue;
+          for (const nbId of node.neighbors) {
+            if (nid >= nbId || lvlGraph.isPortal(nid, nbId) || !lvlGraph.isLinked(nid, nbId)) continue;
+            const nb = lvlGraph.nodes.get(nbId);
+            const dy = nb.position.y - node.position.y;
+            if (Math.abs(dy) < 0.9) continue;
+            const [low, high] = dy > 0 ? [node, nb] : [nb, node];
+            const k = high.position.y - low.position.y;
+            const visDx = high.position.x - low.position.x - k * sx;
+            const visDz = high.position.z - low.position.z - k * sz;
+            assert.ok(Math.abs(Math.abs(visDx) + Math.abs(visDz) - 1) < 0.05,
+              `Ch ${id} view ${targetView} seam ${low.id}->${high.id} misaligned: (${visDx}, ${visDz})`);
+            assert.ok(visDx * sx + visDz * sz > 0.9,
+              `Ch ${id} view ${targetView} seam ${low.id}->${high.id} faces camera side wall`);
+          }
+        }
       } else {
         assert.ok(lvlGraph.findPath(here(), token), `${here()} cannot reach ${token}`);
         game.tapTile(token);

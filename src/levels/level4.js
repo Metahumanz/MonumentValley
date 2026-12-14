@@ -12,7 +12,7 @@
 
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, goalAltar, cypress, banner, water,
-  couplingCollar, counterweightChain, lotusBeacon, compassRing
+  couplingCollar, counterweightChain, lotusBeacon, compassRing, opticalMarker
 } from '../core/props.js';
 import { Elevator, Rotator, coupleElevators } from '../mechanisms.js';
 import { sound } from '../audio.js';
@@ -40,11 +40,14 @@ export const level4 = {
 
     const rock = b.terrain({ name: 'rock', palette: 'sand', baseY: -8 });
 
-    // ---- 1. Ground Floor (y = 0, z = 2)
-    const start = rock.cell(0, 0, 2, { id: 'start' });
+    // ---- 1. Ground Entry (View 1: floating start (-2, 2, 4) -> lower dock a (1, 0, 2))
+    const entryTerrain = b.terrain({ name: 'entry', palette: 'clay', grounded: false });
+    const start = entryTerrain.cell(-2, 2, 5, { id: 'start' });
+    const entryOpt = entryTerrain.cell(-2, 2, 4, { id: 'entry_opt', palette: 'gold' });
+    entryTerrain.cell(-3, 2, 5, { walkable: false });
+
     const a = rock.cell(1, 0, 2, { id: 'a' });
     const bb = rock.cell(2, 0, 2, { id: 'b' });
-    rock.cell(0, 0, 1, { walkable: false });
     rock.cell(1, 0, 1, { walkable: false });
 
     // ---- 2. Middle Courtyard (y = 2, z = 0..1) between lift_a (3, y, 2) and lift_b (5, y, 0)
@@ -53,9 +56,11 @@ export const level4 = {
     const m3 = rock.cell(4, 2, 0, { id: 'm3' });
     rock.cell(2, 2, 0, { walkable: false });
 
-    // ---- 3. East Middle Seal (y = 2)
-    const eastSeal = rock.cell(6, 2, 0, { id: 'east_seal' });
-    rock.cell(6, 2, -1, { walkable: false });
+    // ---- 3. Floating East Shrine (View 0: lift_b (5, 2, 0) -> east_opt (8, 4, 2))
+    const eastShrine = b.terrain({ name: 'eastShrine', palette: 'clay', grounded: false });
+    const eastOpt = eastShrine.cell(8, 4, 2, { id: 'east_opt', palette: 'gold' });
+    const eastSeal = eastShrine.cell(9, 4, 2, { id: 'east_seal', palette: 'gold' });
+    eastShrine.cell(9, 4, 1, { walkable: false });
 
     // Rising Upper West Belfry (y = 4, over open water z = 3) holding the Clutch Toggle Crystal
     const belfryGroup = new THREE.Group();
@@ -76,13 +81,13 @@ export const level4 = {
     rock.cell(5, 3, -3, { walkable: false, palette: 'clay' }); // support pier for top_arm
     const t1 = rock.cell(5, 4, -5, { id: 't1' });
 
-    // Floating Non-Euclidean Crown Spire (y = 6): fuses optically with t1 (5, 4, -5) at 90° View 1!
+    // Floating Non-Euclidean Crown Spire (y = 6): fuses optically with t1 (5, 4, -5) at 270° View 3!
     const spire = b.terrain({ name: 'spire', palette: 'clay', grounded: false });
-    const goalOpt = spire.cell(3, 6, -4, { id: 'goal_opt', palette: 'gold' });
-    const goalCell = spire.cell(3, 6, -5, { id: 'goal', palette: 'gold' });
-    spire.cell(2, 6, -5, { walkable: false });
-    spire.cell(4, 6, -5, { walkable: false });
-    spire.cell(3, 6, -6, { walkable: false });
+    const goalOpt = spire.cell(7, 6, -8, { id: 'goal_opt', palette: 'gold' });
+    const goalCell = spire.cell(7, 6, -9, { id: 'goal', palette: 'gold' });
+    spire.cell(6, 6, -9, { walkable: false });
+    spire.cell(8, 6, -9, { walkable: false });
+    spire.cell(7, 6, -10, { walkable: false });
 
     // Background skyline
     const sky = b.terrain({ name: 'sky', palette: 'deep', baseY: -11 });
@@ -147,17 +152,22 @@ export const level4 = {
     let clutchUnlocked = false;
 
     const g = b.graph;
-    g.chain([start, a, bb]);
+    g.chain([start, entryOpt]);
+    g.chain([a, bb]);
     g.chain([m1, m2, m3]);
+    g.chain([eastOpt, eastSeal]);
     g.chain([belf1, clutchTile]);
     g.chain(['top_w', 'top_c', 'top_e']);
     g.chain([goalOpt, goalCell]);
 
+    // View 1 (sx = -1, sz = +1): a (1,0,2) + (-1,0,0) + 2*(-1,+1,+1) = (-2,2,4) = entry_opt
+    g.rule([entryOpt, a], () => ctx.getViewIndex() === 1);
     g.rule([bb, 'lift_a_top'], () => liftA.index === 0);
     g.rule(['lift_a_top', m1], () => liftA.index === 1);
     g.rule(['lift_a_top', belf1], () => liftA.index === 2 && sealPressed);
     g.rule([m3, 'lift_b_top'], () => liftB.index === 1);
-    g.rule(['lift_b_top', eastSeal], () => liftB.index === 1);
+    // View 0 (sx = +1, sz = +1): lift_b_top (5,2,0) + (+1,0,0) + 2*(+1,+1,+1) = (8,4,2) = east_opt
+    g.rule(['lift_b_top', eastOpt], () => liftB.index === 1 && ctx.getViewIndex() === 0);
     g.rule(['lift_b_top', keystone], () => liftB.index === 2 && sealPressed);
 
     // top_arm at N-S (step 1 or 3) connects keystone (5,4,-1) <-> t1 (5,4,-5)
@@ -166,23 +176,23 @@ export const level4 = {
     g.rule([keystone, 'top_e'], () => topArm.stepIndex === 3 && sealPressed);
     g.rule(['top_w', t1], () => topArm.stepIndex === 3);
 
-    // View 1 (sx = -1, sz = +1): t1 (5,4,-5) + (0,0,-1) + 2*(-1,+1,+1) = (3,6,-4) = goal_opt
-    g.rule([t1, goalOpt], () => ctx.getViewIndex() === 1);
+    // View 3 (sx = +1, sz = -1): t1 (5,4,-5) + (0,0,-1) + 2*(+1,+1,-1) = (7,6,-8) = goal_opt
+    g.rule([t1, goalOpt], () => ctx.getViewIndex() === 3);
 
     // -------------------------------------------------------------- decor
     const sealProp = pressurePlate({ color: 0xc9663f, pal: gold });
-    b.decor(sealProp, { x: 6, y: 2, z: 0, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true });
+    b.decor(sealProp, { x: 9, y: 4, z: 2, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true });
 
     const clutchProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0x52e0d4, pal: rust });
     b.decor(clutchProp, { x: 2, y: 4, z: 3, w: 0.88, h: 0.65, d: 0.88, name: 'clutchProp', parent: belfryGroup, soft: true });
 
     const altar = goalAltar({ gem: 0xffc061, pal: rust, halo: 0xfff0d8 });
-    b.decor(altar, { x: 3, y: 6, z: -5, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true });
+    b.decor(altar, { x: 7, y: 6, z: -9, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true });
 
     b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: rust, gold: 0xffe0a0 }),
       { x: 2, y: 2, z: 0, w: 0.9, h: 1.55, d: 0.9, name: 'colDome' });
     b.decor(pillar({ height: 1.1, radius: 0.18, pal: clay }),
-      { x: 6, y: 2, z: -1, w: 0.46, h: 1.1, d: 0.46, name: 'eastPillar' });
+      { x: 9, y: 4, z: 1, w: 0.46, h: 1.1, d: 0.46, name: 'eastPillar' });
 
     b.decor(dome({ radius: 0.48, height: 1.2, bodyPal: rust, gold: 0xffe0a0 }),
       { x: 1, y: 3, z: -3, w: 0.96, h: 1.7, d: 0.96, name: 'skyDome', noFrame: true });
@@ -190,15 +200,19 @@ export const level4 = {
       { x: -2, y: 2, z: -1, w: 0.65, h: 2.0, d: 0.65, name: 'skySpire', noFrame: true });
 
     b.decor(banner({ height: 1.5, color: 0xe07a4f, pal: clay }),
-      { x: 2, y: 6, z: -5, w: 0.4, h: 1.5, d: 0.4, name: 'banner1' });
+      { x: 6, y: 6, z: -9, w: 0.4, h: 1.5, d: 0.4, name: 'banner1' });
     b.decor(banner({ height: 1.5, color: 0xe07a4f, pal: clay }),
-      { x: 4, y: 6, z: -5, w: 0.4, h: 1.5, d: 0.4, name: 'banner2' });
+      { x: 8, y: 6, z: -9, w: 0.4, h: 1.5, d: 0.4, name: 'banner2' });
     b.decor(cypress({ height: 1.45, color: 0x8aa06a }),
-      { x: 0, y: 0, z: 1, w: 0.6, h: 1.45, d: 0.6, name: 'tree1' });
+      { x: -3, y: 2, z: 5, w: 0.6, h: 1.45, d: 0.6, name: 'tree1' });
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
-      { x: 3, y: 6, z: -6, w: 0.4, h: 0.95, d: 0.4, name: 'lamp1' });
+      { x: 7, y: 6, z: -10, w: 0.4, h: 0.95, d: 0.4, name: 'lamp1' });
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
       { x: 1, y: 0, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lamp2' });
+
+    [[-2, 2, 4], [1, 0, 2], [8, 4, 2], [5, 4, -5], [7, 6, -8]].forEach(([mx, my, mz], i) => {
+      b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l4Opt_${i}`, soft: true });
+    });
 
     const waterMesh = water({ size: 34, deep: 0x3f8f92, shallow: 0xa8ded2, opacity: 0.9 });
     waterMesh.position.y = -3.4;
@@ -219,7 +233,7 @@ export const level4 = {
       sealTriggered = true;
       sound.playSwitch();
       if (ctx) {
-        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(6, 2.06, 0), 0xc9663f);
+        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(9, 4.06, 2), 0xc9663f);
         ctx.reframe({ floorY: -0.6, landed: [keyGroup, belfryGroup] }, 920);
       }
       new TWEEN.Tween(sealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
