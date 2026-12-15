@@ -122,19 +122,25 @@ export function arch({ span = 2.0, spring = 0.85, thick = 0.34, depth = 0.42, pa
   const ri = Math.max(0.08, r - thick / 2);
   const totalH = spring + R;
 
+  // Offset the profile inward before beveling to preserve the opening and footprint.
+  const bevel = Math.min(0.058, thick * 0.22, depth * 0.2);
+  const outer = R - bevel, inner = ri + bevel;
   const shape = new THREE.Shape();
-  shape.moveTo(-R, 0);
-  shape.lineTo(-R, spring);
-  shape.absarc(0, spring, R, Math.PI, 0, true);
-  shape.lineTo(R, 0);
-  shape.lineTo(ri, 0);
-  shape.lineTo(ri, spring);
-  shape.absarc(0, spring, ri, 0, Math.PI, false);
-  shape.lineTo(-ri, 0);
+  shape.moveTo(-outer, bevel);
+  shape.lineTo(-outer, spring);
+  shape.absarc(0, spring, outer, Math.PI, 0, true);
+  shape.lineTo(outer, bevel);
+  shape.lineTo(inner, bevel);
+  shape.lineTo(inner, spring);
+  shape.absarc(0, spring, inner, 0, Math.PI, false);
+  shape.lineTo(-inner, bevel);
   shape.closePath();
 
-  const geom = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 20 });
-  geom.translate(0, 0, -depth / 2);
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: depth - 2 * bevel, bevelEnabled: true, bevelSize: bevel,
+    bevelThickness: bevel, bevelSegments: 2, curveSegments: 20
+  });
+  geom.translate(0, 0, -depth / 2 + bevel);
   const mesh = new THREE.Mesh(facet(geom), pal.material);
   mesh.userData.archSize = { span, spring, thick, depth, width: 2 * R, height: totalH, ri, R };
   return mesh;
@@ -393,7 +399,7 @@ export function portalDoor({ color = 0xffd54f, pal, back = 'z-', initialOpen = t
   outer.lineTo(-iw, 0);
   outer.closePath();
 
-  const frameGeom = new THREE.ExtrudeGeometry(outer, { depth: 0.14, bevelEnabled: false, curveSegments: 16 });
+  const frameGeom = new THREE.ExtrudeGeometry(outer, { depth: 0.19, bevelEnabled: false, curveSegments: 16 });
   frameGeom.translate(0, 0, -0.07);
   frameGroup.add(new THREE.Mesh(facet(frameGeom), frameMat));
 
@@ -430,7 +436,7 @@ export function portalDoor({ color = 0xffd54f, pal, back = 'z-', initialOpen = t
   archGlowShape.absarc(0, spring, iw, Math.PI, 0, true);
   const archGlowGeom = new THREE.ShapeGeometry(archGlowShape, 16);
   const archGlow = new THREE.Mesh(archGlowGeom, glowMat);
-  archGlow.position.z = 0.078;
+  archGlow.position.z = 0.128;
   archGlow.renderOrder = 2;
   frameGroup.add(archGlow);
 

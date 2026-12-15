@@ -169,13 +169,18 @@ export function buildScenicVista(builder, {
     const dist = rPlay + 9.5 + (idx % 3) * 2.2;
     const dx = Math.cos(az);
     const dz = Math.sin(az);
-    const baseOp = 0.50 + (idx % 3) * 0.08;
-    const scale = 0.78 + (idx % 3) * 0.16;
+    // Orthographic projection needs explicit contrast and size falloff.
+    const depth = (idx % 3) / 2;
+    const baseOp = 0.46 - 0.24 * depth;
+    const scale = 1.03 - 0.29 * depth;
 
     const matMain = makeVistaMaterial(colMain, baseOp);
     const matTrim = makeVistaMaterial(colTrim, baseOp * 0.92);
     const matCrown = makeVistaMaterial(colCrown, Math.min(0.84, baseOp * 1.12));
-    [matMain, matTrim, matCrown].forEach(m => { m.side = THREE.DoubleSide; });
+    // Back faces would accumulate opacity through the front silhouette.
+    for (const mat of [matMain, matTrim, matCrown]) {
+      mat.color.lerp(cHaze, 0.16 + 0.48 * depth);
+    }
 
     const kind = idx % 4;
     let landmark;
@@ -209,7 +214,7 @@ export function buildScenicVista(builder, {
   });
 
   // ---- 2. Low-Profile Sea Breakwaters & Concentric Horizon Ripples ----
-  const reefMat = makeVistaMaterial(colReef, 0.54);
+  const reefMat = makeVistaMaterial(colReef, 0.29);
   const ripples = [];
   const breeze = theme.breeze ?? 1;
 

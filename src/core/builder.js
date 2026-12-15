@@ -1,6 +1,7 @@
 // Grid terrain builder with a built-in interpenetration, support & clearance validator.
 
 import { makePalette } from './materials.js';
+import { carvedWall, facadeMaterial } from './facade.js';
 import { WalkGraph } from './graph.js';
 
 const EPS = 0.035;
@@ -349,39 +350,6 @@ export class Builder {
   }
 }
 
-// The arch, recessed jambs and stone sill share a single face. No overlapping
-// caps or coplanar trim, and one material batch per palette across all sides.
-function windowMaterial(palette) {
-  return new THREE.ShaderMaterial({
-    uniforms: {
-      stone: { value: palette.lit },
-      recess: { value: palette.core.clone().multiplyScalar(0.72) }
-    },
-    vertexShader: `
-      varying vec2 local;
-      void main() {
-        local = (uv - 0.5) * vec2(0.34, 0.66);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: `
-      uniform vec3 stone, recess;
-      varying vec2 local;
-      void main() {
-        vec2 p = local - vec2(0., 0.17);
-        float r = length(vec2(p.x, max(p.y, 0.)));
-        if (local.y < -0.24) {
-          if (local.y < -0.305 || abs(p.x) > 0.156) discard;
-          gl_FragColor = vec4(stone * (local.y > -0.26 ? 1.18 : 0.88), 1.);
-        } else {
-          if (r > 0.135) discard;
-          float bevel = smoothstep(0.082, 0.101, r);
-          vec3 frame = stone * (0.97 + 0.14 * p.x / 0.135);
-          gl_FragColor = vec4(mix(recess, frame, bevel), 1.);
-        }
-      }`
-  });
-}
-
 export class Terrain {
   constructor(builder, opts = {}) {
     this.b = builder;
@@ -525,7 +493,11 @@ export class Terrain {
 
   build() {
     const parentOffset = this._localActOffset();
-    const windowMaterials = new Map();
+    const facades = new Map();
+    const root = this.b.acts.get(this.act)?.group ?? this.b.group;
+    // Animated risers start submerged. Use their full facade as they travel.
+    const waterline = this.parentGroup === root
+      ? root.children.find(o => o.userData.isSea)?.position.y : undefined;
 
     for (const [key, col] of this.cells) {
       const [xs, zs] = key.split('|');
@@ -563,61 +535,28 @@ export class Terrain {
           this.act
         );
 
-        // Non-colliding carved stone cornice & blind arch slit windows on tall shafts
-        if (h >= 3.0) {
-          const hasNeighborAt = (nx, nz) => {
-            const nc = this.cells.get(`${nx}|${nz}`);
-            if (!nc) return false;
-            for (const ny of nc.keys()) {
-              if (ny >= run.top - 0.25) return true;
-            }
-            return false;
-          };
-          const openE = !hasNeighborAt(x + 1, z);
-          const openW = !hasNeighborAt(x - 1, z);
-          const openS = !hasNeighborAt(x, z + 1);
-          const openN = !hasNeighborAt(x, z - 1);
-          // A staircase already has an exposed riser. Trim on the backing
-          // column otherwise cuts through the treads of the next stair cell.
-          if (!run.hollow && (openE || openW || openS || openN)) {
-            const xMin = -0.5 + (openW ? -0.018 : 0.002);
-            const xMax = 0.5 + (openE ? 0.018 : -0.002);
-            const zMin = -0.5 + (openN ? -0.018 : 0.002);
-            const zMax = 0.5 + (openS ? 0.018 : -0.002);
-            const cornice = new THREE.Mesh(
-              new THREE.CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2 * 0.965, 0.105, 4, 1, false, Math.PI / 4)
-                .scale(xMax - xMin, 1, zMax - zMin),
-              run.palette.material
-            );
-            cornice.position.set(x + (xMin + xMax) * 0.5, run.top - 0.14, z + (zMin + zMax) * 0.5);
-            this.group.add(cornice);
-
-            if (!windowMaterials.has(run.palette)) {
-              windowMaterials.set(run.palette, windowMaterial(run.palette));
-            }
-            const slitMat = windowMaterials.get(run.palette);
-            const winY = run.top - 1.15;
-            // A single continuous arch avoids a seam between the slit and its cap.
-            const addWindow = (dx, dz) => {
-              const neighbor = this.cells.get(`${x + dx}|${z + dz}`);
-              // A lower adjoining roof can still cut across the window.
-              if (neighbor) {
-                for (const [y, adjacent] of neighbor) {
-                  if (adjacent.stairDir && Math.abs(y - winY) < 1.5) return;
-                  if (y > winY - 0.27 && (this.grounded || y - 1 < winY + 0.37)) return;
-                }
-              }
-              const slit = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.66), slitMat);
-              slit.rotation.y = Math.atan2(dx, dz);
-              slit.position.set(x + dx * 0.514, winY, z + dz * 0.514);
-              this.group.add(slit);
-            };
-            if (openE) addWindow(1, 0);
-            if (openW) addWindow(-1, 0);
-            if (openS) addWindow(0, 1);
-            if (openN) addWindow(0, -1);
+        if (h < 3 || run.hollow) continue;
+        // Replace only exposed faces. Keep the original box bounds for clearance
+        // checks, and keep every horizontal surface intact for optical joins.
+        const keep = [];
+        for (const face of g.groups) {
+          const vertex = g.index.getX(face.start);
+          const dx = g.attributes.normal.getX(vertex), dz = g.attributes.normal.getZ(vertex);
+          const adjacent = this.cells.get(`${x + dx}|${z + dz}`);
+          const covered = adjacent && [...adjacent.keys()].some(y => y > run.top - 1.52);
+          if ((!dx && !dz) || covered) {
+            keep.push(...g.index.array.slice(face.start, face.start + face.count));
+            continue;
           }
+          if (!facades.has(run.palette)) facades.set(run.palette, facadeMaterial(run.palette));
+          const visible = waterline === undefined ? h : Math.min(h, run.top - waterline);
+          const wall = new THREE.Mesh(carvedWall(h, this.b.theme.masonry, visible), facades.get(run.palette));
+          wall.rotation.y = Math.atan2(dx, dz);
+          wall.position.set(x + dx * 0.5, run.top, z + dz * 0.5);
+          this.group.add(wall);
         }
+        g.clearGroups();
+        g.setIndex(keep);
       }
 
       // Invisible pick volume ONLY on walkable surfaces so non-walkable walls never block clicks.
@@ -677,7 +616,7 @@ function batchStonework(group) {
     const count = meshes.reduce((n, m) => n + m.geometry.index.count, 0);
     const positions = new Float32Array(vertices * 3);
     const normals = new Float32Array(vertices * 3);
-    const uv = material.uniforms?.recess ? new Float32Array(vertices * 2) : null;
+    const uv = material.userData.carved ? new Float32Array(vertices * 2) : null;
     const indices = vertices > 65535 ? new Uint32Array(count) : new Uint16Array(count);
     const v = new THREE.Vector3();
     const normalMatrix = new THREE.Matrix3();

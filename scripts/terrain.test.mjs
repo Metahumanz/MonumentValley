@@ -56,7 +56,8 @@ test('arched windows face outward on all sides and clear adjacent roofs', () => 
   for (const [dx, dz] of Object.values(DIRS)) {
     const ray = new THREE.Raycaster(new THREE.Vector3(dx * 0.9, 1.1, dz * 0.9), new THREE.Vector3(-dx, 0, -dz));
     const hit = ray.intersectObjects(t.group.children).find(h => h.object.visible);
-    assert.equal(!!hit.object.material.uniforms.recess, dx !== 1);
+    assert.ok(Math.abs(hit.distance - (dx === 1 ? 0.4 : 0.555)) < 1e-5);
+    assert.equal(!!hit.object.material.userData.carved, dx !== 1);
   }
 });
 
@@ -178,4 +179,31 @@ test('Totem inertia stays between plinth and rigid rider surface', () => {
   assert.ok(Math.abs(totem.blocks[2].position.x) < 0.0001);
   totem.destroy();
   TWEEN.removeAll();
+});
+
+test('carved walls close every reveal and stay within the original shaft', async () => {
+  const { carvedWall } = await import('../src/core/facade.js');
+  for (const style of ['star','sandstone','tide']) {
+    for (const exposed of [1, 1.4, 2.4, 8]) {
+      const wall = carvedWall(8, style, exposed);
+      const { position } = wall.attributes;
+      const edges = new Map();
+      const points = [];
+      for (let i = 0; i < position.count; i++) {
+        const p = new THREE.Vector3().fromBufferAttribute(position,i);
+        assert.ok(Math.abs(p.x) <= 0.5 && p.y >= -8 && p.y <= 0 && p.z <= 0 && p.z >= -0.156);
+        points.push(p.toArray().join(','));
+      }
+      const index = wall.index.array;
+      for (let i = 0; i < index.length; i += 3) {
+        for (let j = 0; j < 3; j++) {
+          const a = points[index[i+j]], b = points[index[i+(j+1)%3]];
+          const key = [a,b].sort().join('/');
+          edges.set(key, (edges.get(key) || 0) + (a < b ? 1 : -1));
+        }
+      }
+      // Only the four perimeter edges should remain unpaired.
+      assert.equal([...edges.values()].filter(Boolean).length, 4);
+    }
+  }
 });
