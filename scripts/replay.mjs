@@ -1,6 +1,7 @@
 // Headless deterministic 10-chapter replays. Only WebGL and the frame scheduler are stubbed.
 import { readFileSync } from 'node:fs';
 import { runInThisContext } from 'node:vm';
+import { forkRoutes } from './forks.mjs';
 import assert from 'node:assert/strict';
 
 for (const file of ['three.min', 'tween.umd']) {
@@ -340,14 +341,13 @@ game._handleResize(1280,800);
 
 // Play the new controls through the pointer state machine. A tap or a cancelled
 // swipe must leave the same mechanism available at its previous stop.
-const pointerControls = new Set([
-  'split_span', 'sun_dial', 'sluice', 'crow_bell', 'tower_latch', 'roost_arm',
-  'crown_gimbal', 'upper_arm', 'monolith', 'x_gimbal', 'gate_mid'
-]);
-const dragControl = (m, scan) => {
+const dragControl = (m, scan, direction = 1) => {
   const rotate = m.dragMode === 'rotate';
   const before = m.stepIndex ?? m.index;
-  const after = rotate ? (before + 1) % m.steps : m.stations ? before + 1 : 1 - before;
+  const stops = m.stations || m.positions;
+  const after = rotate ? (before + direction + m.steps) % m.steps
+    : stops.length === 2 ? 1 - before : before + direction;
+  if (!rotate) assert.ok(stops[after] !== undefined, m.id+' outside rail');
   const travel = rotate ? null : m.stations
     ? m.stations[after].clone().sub(m.stations[before])
     : m.worldAxis.multiplyScalar(m.positions[after] - m.positions[before]);
@@ -362,12 +362,15 @@ const dragControl = (m, scan) => {
     const down = event(0,0);
     game.input.onPointerDown(down);
     assert.equal(game.input.gesture?.mechanism?.id,m.id,m.id+' pickup '+w+' '+game.input.gesture?.mechanism?.id);
-    game.input.onPointerUp(down);
-    assert.ok(!m.locked && !m.inTransit && (m.stepIndex ?? m.index) === before);
-    game.input.onPointerDown(down);
+    // A ferry deck doubles as a walk target, so only tap dedicated grips.
+    if (game.input.gesture.picker.kind === 'handle') {
+      game.input.onPointerUp(down);
+      assert.ok(!m.locked && !m.inTransit && (m.stepIndex ?? m.index) === before);
+      game.input.onPointerDown(down);
+    }
     const end = rotate ? null : game.worldToScreen(pos.clone().add(travel));
     const distance = rotate ? 68*m.snapAngle*.9 : Math.hypot(end.x-x,end.y-y);
-    const dx = rotate ? (game.cameraRig.getCamDir()[m.axis] < 0 ? -1 : 1) : (end.x-x)/distance;
+    const dx = rotate ? direction*(game.cameraRig.getCamDir()[m.axis] < 0 ? -1 : 1) : (end.x-x)/distance;
     const dy = rotate ? 0 : (end.y-y)/distance;
     game.input.onPointerMove(event(14*dx,14*dy));
     for(let j=1;j<=8;j++){
@@ -388,28 +391,31 @@ const dragControl = (m, scan) => {
 
 // Replay the finale with one control missing at a time. Continue issuing
 // every other legal action, even if an earlier waypoint is unreachable.
+const forks = forkRoutes(routes);
 const finale = routes[9].split(' ');
 const controls = new Set(finale.filter(t => t.startsWith('#')));
 assert.equal(controls.size, 16);
-for (const missing of controls) {
-  game.loadLevel(10, { showCurtain: false });
-  settle();
-  for (const token of finale) {
-    if (token === missing) continue;
-    if (token.startsWith('#')) {
-      const m = game.builder.mechanisms.find(m => m.id === token.slice(1));
-      if (m.act === game.activeAct && game.input.canOperateMechanism(m)) m.step(1);
-    } else if (token.startsWith('@')) {
-      const delta = (Number(token.slice(1)) - game.cameraRig.viewIndex + 4) % 4;
-      if (delta) game.orbitScene(delta === 3 ? -1 : delta);
-    } else if (game.builder.graph.findPath(game.ida.currentTileId, token)) {
-      game.tapTile(token);
-    }
+for (const plan of [finale, forks.find(([id]) => id === 10)[1].split(' ')]) {
+  for (const missing of controls) {
+    game.loadLevel(10, { showCurtain: false });
     settle();
+    for (const token of plan) {
+      if (token === missing) continue;
+      if (token.startsWith('#')) {
+        const m = game.builder.mechanisms.find(m => m.id === token.slice(1));
+        if (m.act === game.activeAct && game.input.canOperateMechanism(m)) m.step(1);
+      } else if (token.startsWith('@')) {
+        const delta = (Number(token.slice(1)) - game.cameraRig.viewIndex + 4) % 4;
+        if (delta) game.orbitScene(delta === 3 ? -1 : delta);
+      } else if (game.builder.graph.findPath(game.ida.currentTileId, token)) {
+        game.tapTile(token);
+      }
+      settle();
+    }
+    assert.ok(!game.levelFlow.victoryFired, 'finale skipped ' + missing);
   }
-  assert.ok(!game.levelFlow.victoryFired, 'finale skipped ' + missing);
 }
-console.log('finale ok: removing any manual control breaks the winning route');
+console.log('finale ok: removing any manual control breaks both tested routes');
 
 // The final chapter alone must not complete the whole journal.
 const order = [routes.length - 1, ...routes.slice(0, -1).map((_, i) => i)];
@@ -418,7 +424,8 @@ const tick = audit?.virtualClock();
 if (audit) audit.trackStone((await import('../src/core/builder.js')).Terrain);
 // Repeat the same touch, camera and motion checks with different dependencies.
 const alternatives = [
-  [4, '@1 lift_a_top #lift_a #lift_a clutch_tile #top_arm lift_a_top -lift_a #lift_b @0 east_seal lift_b_top #lift_b t1 @3 goal'],
+  ...forks,
+  [4, '@1 lift_a_top #lift_a #lift_a clutch_tile #top_arm lift_a_top -lift_a @0 #lift_b east_seal lift_b_top #lift_b t1 @3 goal'],
   [5, routes[4].replace('#split_span ', '').replace('act_portal ', 'act_portal #split_span ')],
   [6, 'plate #crow_lift #crow_bell #crow_lift #roost_arm #crow_bell #roost_arm west5 #split_span #split_span goal'],
   [6, '#crow_lift #split_span #split_span plate #roost_arm #crow_bell #roost_arm #crow_lift goal'],
@@ -428,8 +435,25 @@ const alternatives = [
     .replace('bal_a_top #bal_a a2_unlock #crow_arm #crow_bell #tower_latch', '#tower_latch #crow_arm bal_a_top #bal_a a2_unlock #crow_bell')
     .replace('#sun_dial #sun_dial #sun_dial ', '').replace('act2_portal ', 'act2_portal #sun_dial #sun_dial #sun_dial ')]
 ];
+// Try wrong stops, abandon a partial crossing or send the ferry away.
+// Every recovery continues from the disrupted state without restarting.
+const recovery = [
+  [1, routes[0].replace('plate1', 'plate1 -corner_arm #corner_arm')],
+  [2, routes[1].replace('plate', 'plate -dual_slider #dual_slider')],
+  [3, routes[2].replace('bell_seal', 'bell_seal #palace_arm -palace_arm')],
+  [4, routes[3].replace('clutch_tile', 'clutch_tile #lift_b -lift_b')],
+  [5, routes[4].replace('gb_c', 'gb_c #gear_b -gear_b')],
+  [6, routes[5].replace('west5', 'west5 #roost_arm -roost_arm')],
+  [7, routes[6].replace('west_seal', 'stone3 west_seal -totem_ferry #totem_ferry')],
+  [8, forks.find(([id]) => id === 8)[1].replace('core_seal', 'core_seal #float_barge -float_barge')],
+  [9, routes[8].replace('a2_prism', 'a2_prism a2_mid2 a2_prism a2_mid2 a2_prism')],
+  [10, routes[9].replace('a3_launch', 'a3_launch -a3_barge #a3_barge')]
+];
 const standard = order.map(i => [i+1, routes[i]]);
-for (const [id, route] of [...standard, ...alternatives]) {
+for (const run of [...standard, ...alternatives, ...recovery]) {
+  const [id, route, via, bypass] = run;
+  const recovering = recovery.includes(run);
+  const visited = new Set();
   const index = id - 1;
   const alternate = route !== routes[index];
   const scan = audit?.inspector(game);
@@ -448,6 +472,12 @@ for (const [id, route] of [...standard, ...alternatives]) {
   settleRoute();
   const { mechanisms, graph: lvlGraph } = game.builder;
   const here = () => game.ida.currentTileId;
+  const runtime = game.levelRuntime;
+  const enter = runtime.onEnterNode;
+  runtime.onEnterNode = (tile, previous) => {
+    visited.add(tile);
+    enter?.call(runtime, tile, previous);
+  };
   try {
     assert.deepEqual(game.clipReport, []);
     assert.equal(game.currentLevel.id, id);
@@ -462,11 +492,10 @@ for (const [id, route] of [...standard, ...alternatives]) {
       if (token.startsWith('#') || token.startsWith('-')) {
         const m = mechanisms.find(x => x.id === token.slice(1));
         assert.ok(m && (!m.act || m.act === game.activeAct) && game.input.canOperateMechanism(m), token);
-        if (id === 10 || pointerControls.has(m.id)) checkDetent = dragControl(m,scan);
-        else m.step(token.startsWith('-') ? -1 : 1);
+        checkDetent = dragControl(m,scan,token.startsWith('-') ? -1 : 1);
       } else if (token.startsWith('@')) {
         const targetView = Number(token.slice(1));
-        const nextTile = tokens.slice(idx + 1).find(t => !t.startsWith('#') && !t.startsWith('@'));
+        const nextTile = tokens.slice(idx + 1).find(t => !/^[#@-]/.test(t));
         if (nextTile && !alternate) {
           assert.equal(lvlGraph.findPath(here(), nextTile), null, `Ch ${id} should block ${nextTile} before rotating to view ${targetView}`);
         }
@@ -494,11 +523,25 @@ for (const [id, route] of [...standard, ...alternatives]) {
           }
         }
       } else {
-        assert.ok(lvlGraph.findPath(here(), token), `${here()} cannot reach ${token}`);
+        const path = lvlGraph.findPath(here(), token);
+        assert.ok(path, `${here()} cannot reach ${token}`);
         game.tapTile(token);
       }
       settleRoute();
       checkDetent?.();
+      assert.ok(lvlGraph.isNodeActive(lvlGraph.nodes.get(here())), 'stranded on ' + here());
+      if (via || recovering) {
+        assert.equal(game.ida.isMoving, false);
+        if (here() === 'stone3' && !visited.has('west_seal')) {
+          assert.ok(!game.input.canOperateMechanism(mechanisms.find(m => m.id === 'totem_ferry')));
+        }
+        if (here() === 'high_walk_0') {
+          for (const name of ['crow_arm','bal_a','bal_b']) {
+            assert.ok(!game.input.canOperateMechanism(mechanisms.find(m => m.id === name)));
+          }
+        }
+        continue;
+      }
       if (alternate) {
         if (id === 10 && token === '#split_span') assert.ok(lvlGraph.blocked.has('cC'));
         if (id === 10 && token === '#prism_slide') assert.ok(!lvlGraph.blocked.has('cC'));
@@ -567,6 +610,9 @@ for (const [id, route] of [...standard, ...alternatives]) {
       }
       assert.equal(game.ida.isMoving, false);
     }
+    if (via) {
+      assert.ok(visited.has(via) && !visited.has(bypass), 'expected fork through ' + via + ' avoiding ' + bypass);
+    }
     assert.equal(here(), game.levelRuntime.goalNodeId);
     assert.ok(game.levelFlow.victoryFired && game.runStats[id].cleared);
     const summary = game.getRunSummary();
@@ -578,7 +624,8 @@ for (const [id, route] of [...standard, ...alternatives]) {
       assert.deepEqual(report.hits, {}, 'moving deck collision');
       assert.deepEqual(report.gaps, {}, 'misaligned docking edge');
       assert.deepEqual(report.hidden, {}, 'head or grip obscured during mechanism motion');
-      assert.deepEqual(report.moving.sort(), mechanisms.map(m => m.id).sort(), 'unobserved mechanism');
+      const expected = via || recovering ? tokens.filter(t => /^[#-]/.test(t)).map(t => t.slice(1)) : mechanisms.map(m => m.id);
+      for (const name of expected) assert.ok(report.moving.includes(name), 'unobserved ' + name);
     }
     game.restartLevel();
     assert.equal(game.stats.steps, 0);

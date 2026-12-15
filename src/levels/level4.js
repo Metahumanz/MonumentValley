@@ -129,7 +129,7 @@ export const level4 = {
       axis: 'y', steps: 4, initialStep: 0,
       dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
       dialColor: 0x9a4a2c, trimColor: 0xffd54f,
-      noRiderMove: true
+      noRiderMove: false
     }).attach();
     topArm.addTile(-1, 0, 0, 'top_w', rust);
     topArm.addTile(0, 0, 0, 'top_c', rust);
@@ -165,6 +165,11 @@ export const level4 = {
     g.rule(['lift_b_top', keystone], () => liftB.index === 2 && sealPressed);
 
     // top_arm at N-S (step 1 or 3) connects keystone (5,4,-1) <-> t1 (5,4,-5)
+    // Seen from the northwest, the transverse tip projects one step
+    // beyond the middle landing. Ride it north instead of taking lift B.
+    const across = () => sealPressed && clutchUnlocked && ctx.getViewIndex() === 3;
+    g.rule([m3, 'top_e'], () => across() && topArm.stepIndex === 0);
+    g.rule([m3, 'top_w'], () => across() && topArm.stepIndex === 2);
     g.rule([keystone, 'top_w'], () => topArm.stepIndex === 1 && sealPressed);
     g.rule(['top_e', t1], () => topArm.stepIndex === 1);
     g.rule([keystone, 'top_e'], () => topArm.stepIndex === 3 && sealPressed);
@@ -204,7 +209,7 @@ export const level4 = {
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
       { x: 1, y: 0, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lamp2' });
 
-    [[-2, 2, 4], [1, 0, 2], [8, 4, 2], [5, 4, -5], [7, 6, -8]].forEach(([mx, my, mz], i) => {
+    [[-2, 2, 4], [1, 0, 2], [8, 4, 2], [4, 2, 0], [5, 4, -5], [7, 6, -8]].forEach(([mx, my, mz], i) => {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l4Opt_${i}`, soft: true });
     });
 
@@ -252,6 +257,7 @@ export const level4 = {
       if (!clutchUnlocked) {
         clutchUnlocked = true;
         topArm.locked = false;
+        g.refresh();
         if (ctx) {
           ctx.shiftAtmosphere({ skyTop: '#fce2cf', skyBottom: '#ebad84', haze: '#f4c5a3', hazeAmount: 0.17 });
         }

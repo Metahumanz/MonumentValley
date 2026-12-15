@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { forkRoutes } from './forks.mjs';
 import { join } from 'node:path';
 
 // Run inside the smoke browser's disposable profile, with the normal RAF paused.
@@ -14,8 +15,10 @@ export async function captureViews(cdp, dir) {
   for (let id = 1; id <= 10; id++) {
     if (process.env.MV_CHAPTERS && !process.env.MV_CHAPTERS.split(',').includes(String(id))) continue;
     if (process.env.MV_MOTION) {
-      const route = readFileSync('scripts/routes.txt', 'utf8').trim().split('\n')[id - 1];
-      const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(route)})`);
+      const routes = readFileSync('scripts/routes.txt', 'utf8').trim().split('\n');
+      const fork = process.env.MV_FORKS && forkRoutes(routes).find(f => f[0] === id);
+      const route = fork ? fork[1] : routes[id - 1];
+      const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(route)},${JSON.stringify(fork?.[2])})`);
       for (const { name, png } of frames) {
         writeFileSync(join(dir, `${String(id).padStart(2,'0')}-${name}.png`), Buffer.from(png,'base64'));
       }
@@ -93,7 +96,7 @@ async function captureStride(cdp, dir) {
 
 // Serialize this function into the disposable browser so the same route runs
 // against the live renderer. Stop at each mechanism's first moving pose.
-async function motionFrames(id, route) {
+async function motionFrames(id, route, landmark) {
   const g = window.gameInstance;
   const { virtualClock } = await import('/scripts/motion.mjs');
   window.motionTick ||= virtualClock();
@@ -103,7 +106,7 @@ async function motionFrames(id, route) {
   const { mechanisms } = g.builder;
   let time = 0;
   for (const action of ['', ...route.split(' ')]) {
-    if (action.startsWith('#')) mechanisms.find(m => m.id === action.slice(1)).step();
+    if (/^[#-]/.test(action)) mechanisms.find(m => m.id === action.slice(1)).step(action[0] === '-' ? -1 : 1);
     else if (action.startsWith('@')) {
       const delta = (+action.slice(1) - g.cameraRig.viewIndex + 4) % 4;
       g.orbitScene(delta === 3 ? -1 : delta);
@@ -115,6 +118,10 @@ async function motionFrames(id, route) {
       g.syncRider();
       g.syncMechanismHandles(false);
       const names = [];
+      if (landmark && g.ida.currentTileId === landmark && !seen.has(landmark)) {
+        seen.add(landmark);
+        names.push('fork');
+      }
       for (const m of mechanisms) {
         if (!m.inTransit || seen.has(m)) continue;
         const elapsed = (age.get(m) || 0) + 20;
@@ -299,7 +306,7 @@ async function captureTide(cdp, dir) {
     if (action === 'tide_toggle') record = true;
     await cdp.evalJs(`(() => {
       const g = window.gameInstance, token = ${JSON.stringify(action)};
-      if (token.startsWith('#')) g.builder.mechanisms.find(m => m.id === token.slice(1)).step();
+      if (/^[#-]/.test(token)) g.builder.mechanisms.find(m => m.id === token.slice(1)).step(token[0] === '-' ? -1 : 1);
       else if (token) g.tapTile(token);
     })()`);
     for (let i = 0; ; i++) {

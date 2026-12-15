@@ -15,7 +15,7 @@ import {
   waterfallRibbon, windmillSail, compassRing, opticalMarker
 } from '../core/props.js';
 import { Rotator, coupleRotators } from '../mechanisms.js';
-import { crossing } from './crossings.js';
+import { crossing, risingWalk } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level5 = {
@@ -237,13 +237,20 @@ export const level5 = {
     gearB.group.add(ringB);
     gearB.updateNodes();
 
+    // After releasing the clutch, turning the near elbow away from the
+    // entrance lifts a balcony into projection with the far gear's north tip.
+    const balcony = risingWalk(b, 2, 'gear_balcony', 'moss', [[6,2,-1]]);
+    const [rim] = balcony.ids;
     let gearsCoupled = true;
     let spanReleased = false;
-    const syncSpan = () => span.setFeed(spanReleased ? Math.abs(Math.cos(gearB.group.rotation.y)) : 0, !gearB.inTransit);
-    gearB.supportsTile = id => id === 'a2_opt';
-    gearA.supportsTile = id => gearsCoupled && id === 'a2_opt';
-    gearB.onChange = syncSpan;
-    gearA.onChange = () => { if (gearsCoupled) syncSpan(); };
+    const syncDecks = () => {
+      if (!spanReleased) return;
+      span.setFeed(Math.abs(Math.cos(gearB.group.rotation.y)), !gearB.inTransit);
+      balcony.move((1 - Math.cos(gearA.group.rotation.y)) / 2, !gearA.inTransit);
+    };
+    gearB.supportsTile = id => id === 'a2_opt' || (gearsCoupled && id === rim);
+    gearA.supportsTile = id => id === rim || (gearsCoupled && id === 'a2_opt');
+    gearA.onChange = gearB.onChange = syncDecks;
     coupleRotators(gearA, gearB, { ratio: -1, isEnabled: () => gearsCoupled });
 
     g.chain([a2Entry, a2W]);
@@ -261,6 +268,10 @@ export const level5 = {
     g.rule(['gb_e', a2Clutch], () => gearB.stepIndex === 1);
     g.rule([a2Mid, 'gb_e'], () => gearB.stepIndex === 3);
     g.rule(['gb_w', a2Clutch], () => gearB.stepIndex === 3);
+
+    g.link(rim, a2Top);
+    g.rule(['gb_e', rim], () => gearB.stepIndex === 1 && ctx.getViewIndex() === 0);
+    g.rule(['gb_w', rim], () => gearB.stepIndex === 3 && ctx.getViewIndex() === 0);
 
     // gear_b E-W optical illusion at View 0 (step 0 or 2): east tip (4,0,-2) fuses with a2_opt (7,2,0)
     g.rule(['gb_e', 'a2_opt'], () => gearB.stepIndex === 0 && spanReleased && ctx.getViewIndex() === 0);
@@ -364,7 +375,7 @@ export const level5 = {
       }
       if (!spanReleased) {
         spanReleased = true;
-        syncSpan();
+        syncDecks();
         if (ctx) {
           if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(7, 2.06, 0), 0xffd54f);
           ctx.reframe({ floorY: -0.6 }, 850);

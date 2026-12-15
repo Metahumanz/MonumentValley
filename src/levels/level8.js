@@ -248,6 +248,10 @@ export const level8 = {
     for (let z = channelZ + 1; z <= -2; z++) {
       westBank.push(core.cell(0,0,z,{ id: 'return_' + (-z), palette: 'warm' }));
     }
+    // Two low docks meet the same barge one storey below the palace quays.
+    const dryQuay = [[4,-2],[3,-2],[2,-2],[2,-1]].map(([x,z],i) =>
+      core.cell(x,0,z,{id:'dry_quay_'+i, palette:i===3 ? 'gold' : 'warm'}));
+    const dryPier = core.cell(0,0,-1,{id:'dry_pier', palette:'gold'});
     core.cell(-1,0,-2,{ id: 'core_seal', palette: 'gold' });
     core.cell(6, 1, 2, { walkable: false });
     core.cell(-1, 0, -3, { walkable: false });
@@ -314,9 +318,14 @@ export const level8 = {
     g.portal(a2PortalA, a2PortalB);
     g.chain([a2PortalB, tideToggle, a2Stair[0]]);
     g.rule([a2Stair[0], ...eastBank, 'dry_4', 'dry_3'], () => !tideHigh);
-    g.rule(['dry_3', 'dry_2', 'dry_1', 'dry_0', ...westBank, 'core_seal'], () => !tideHigh && ruin.passable());
+    g.rule(['dry_3', 'dry_2', 'dry_1', 'dry_0'], () => !tideHigh && ruin.passable());
+    g.rule(['dry_0', ...westBank, 'core_seal'], () => !tideHigh);
     g.chain(['ca_w', 'ca_c', 'ca_e']);
 
+    g.rule(['low_e2', ...dryQuay], () => !tideHigh);
+    g.rule([dryQuay.at(-1),'fb_tile'], () => !tideHigh && floatBarge.index === 0);
+    g.rule(['fb_tile',dryPier], () => !tideHigh && floatBarge.index === 1);
+    g.rule([dryPier,'return_2'], () => !tideHigh);
     g.rule([a2E0, 'fb_tile'], () => tideHigh && floatBarge.index === 0);
     g.rule(['fb_tile', a2PortalA], () => tideHigh && floatBarge.index === 2);
     g.rule([a2PortalA, buoyGate], () => tideHigh);

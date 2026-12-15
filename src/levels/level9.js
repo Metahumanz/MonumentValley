@@ -12,7 +12,7 @@ import {
   compassRing, opticalMarker
 } from '../core/props.js';
 import { Rotator, coupleRotators } from '../mechanisms.js';
-import { crossing } from './crossings.js';
+import { crossing, risingWalk } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level9 = {
@@ -294,7 +294,7 @@ export const level9 = {
     }).attach(act2.group);
     orrA.addTile(-1, 0, 0, 'oa_w', gold);
     orrA.addTile(0, 0, 0, 'oa_c', gold);
-    orrA.addTile(1, 0, 0, 'oa_e', gold);
+    const sunEnd = orrA.addTile(1, 0, 0, 'oa_e', gold);
     const ringOA = gearRing({ radius: 0.62, teeth: 8, color: 0xffd54f });
     ringOA.position.y = -0.46;
     orrA.group.add(ringOA);
@@ -310,13 +310,32 @@ export const level9 = {
     }).attach(act2.group);
     orrB.addTile(-1, 0, 0, 'ob_w', bone);
     orrB.addTile(0, 0, 0, 'ob_c', bone);
-    orrB.addTile(1, 0, 0, 'ob_e', bone);
+    const moonEnd = orrB.addTile(1, 0, 0, 'ob_e', bone);
     const ringOB = gearRing({ radius: 0.62, teeth: 8, color: 0xc0a6ff });
     ringOB.position.y = -0.46;
     orrB.group.add(ringOB);
     orrB.updateNodes();
 
+    // The decoupled north-south axes lift opposite ends of the west cloister.
+    const amber = 0xffab30, violetLight = 0x9852df;
+    for (const [end, color] of [[sunEnd, amber], [moonEnd, violetLight]]) {
+      const marker = new THREE.Mesh(new THREE.RingGeometry(.13,.23,4).rotateX(-Math.PI/2),
+        new THREE.MeshBasicMaterial({color}));
+      marker.position.y = .022;
+      marker.rotation.y = Math.PI/4;
+      end.add(marker);
+    }
+    const south = risingWalk(b, 2, 'south_arcade', 'bone', [[-4,2,1],[-4,2,0]], amber);
+    const north = risingWalk(b, 2, 'north_arcade', 'bone', [[-4,2,-1]], violetLight);
+    g.chain([a2PortalB1, ...south.ids, ...north.ids, a2WestLand]);
     let orrCoupled = true;
+    const syncArcade = () => {
+      south.move((1 - Math.sin(orrA.group.rotation.y)) / 2, !orrA.inTransit);
+      north.move((1 + Math.sin(orrB.group.rotation.y)) / 2, !orrB.inTransit);
+    };
+    orrA.onChange = orrB.onChange = syncArcade;
+    orrA.supportsTile = id => south.ids.includes(id) || (orrCoupled && north.ids.includes(id));
+    orrB.supportsTile = id => north.ids.includes(id) || (orrCoupled && south.ids.includes(id));
     coupleRotators(orrA, orrB, { ratio: -1, isEnabled: () => orrCoupled });
 
     // Z-Axis Crown Gimbal at (-3, 2.5, -4)
@@ -496,6 +515,7 @@ export const level9 = {
 
     const toggleA2Clutch = () => {
       orrCoupled = !orrCoupled;
+      syncArcade();
       a2ClutchProp.userData.setState(!orrCoupled);
       ringOA.userData.setCoupled(orrCoupled);
       ringOB.userData.setCoupled(orrCoupled);

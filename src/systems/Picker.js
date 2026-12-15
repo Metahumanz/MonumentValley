@@ -163,6 +163,10 @@ export class Picker {
             if (path && path.length >= 2) return c;
           }
         }
+        // A stranded ferry is draggable even without a walk path. A direct
+        // hit on its deck wins over the expanded touch radius of a nearby grip.
+        const front = candidates[0].picker;
+        if (front.kind === 'both' && front.mechanism && !front.mechanism.locked) return candidates[0];
         if (isTouch) {
           const nearHandle = this.findNearbyHandle(builder, activeAct, clientX, clientY, 34);
           if (nearHandle) return nearHandle;

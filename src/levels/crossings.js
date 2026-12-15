@@ -144,3 +144,35 @@ export function crossing(b, act, tile, position, palette, { shadow = false, init
   pose();
   return dial;
 }
+
+// A counterweight carries masonry rather than a separate player-operated lift.
+// Keep its landing unavailable through the entire stroke, including a cancelled drag.
+export function risingWalk(b, act, name, palette, cells, color = 0xffcf70) {
+  const drop = 1.5;
+  const parent = new THREE.Group();
+  (act ? b.acts.get(act).group : b.group).add(parent);
+  const deck = b.terrain({ name, palette, act, parent, grounded:false,
+    support: cells.length > 1 && cells[0][0] === cells[1][0] ? 'z' : 'x' });
+  const ids = cells.map(([x,y,z], i) => {
+    const id = deck.cell(x,y,z,{id: name + '_' + i});
+    const mark = part(parent,new THREE.RingGeometry(.16,.21,4).rotateX(-Math.PI/2),
+      glow(color),x,y+.016,z);
+    mark.rotation.y = Math.PI/4;
+    b.graph.block(id);
+    return id;
+  });
+  parent.position.y = -drop;
+  let up = false;
+  const move = (amount, settled) => {
+    parent.position.y = drop * (THREE.MathUtils.clamp(amount,0,1)-1);
+    const docked = settled && amount > .99999;
+    if (up === docked) return;
+    up = docked;
+    for (const id of ids) {
+      if (up) b.graph.unblock(id);
+      else b.graph.block(id);
+    }
+    if (up) deck.syncNodes();
+  };
+  return { ids, move };
+}

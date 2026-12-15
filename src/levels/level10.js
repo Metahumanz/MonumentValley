@@ -19,7 +19,7 @@ import {
   Rotator, Elevator, Ferry, HingedBridge, coupleRotators, coupleElevators
 } from '../mechanisms.js';
 import { Crow, Totem } from '../entities.js';
-import { bell, crossing, pull } from './crossings.js';
+import { bell, crossing, pull, risingWalk } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level10 = {
@@ -304,6 +304,12 @@ export const level10 = {
     bal.cell(2, 1, -2, { walkable: false }); // crow_arm pier
     bal.cell(2, 2, -4, { walkable: false }); // crow perch
 
+    const gallery = b.terrain({name:'crow_gallery', palette:'marble', grounded:false, support:'z', act:2});
+    const galleryPath = [[3,0],[4,0],[4,-1],[4,-2]].map(([x,z],i) =>
+      gallery.cell(x,2,z,{id:'gallery_'+i}));
+    const galleryEnd = galleryPath.at(-1);
+    const highWalk = risingWalk(b, 2, 'high_walk','marble', [[0,2,-2],[-1,2,-2]]);
+
     // Upper West Exit (y = 2) -> View 3 (270°) Floating Portal (0, 4, -7)
     const a2Top = bal.cell(-2, 2, -3, { id: 'a2_top', palette: 'marble' });
     const a2ExitFloat = b.terrain({ name: 'a2ExitFloat', support: 'z', palette: 'marble', grounded: false, act: 2 });
@@ -368,8 +374,18 @@ export const level10 = {
 
     // Hinged Sanctum Drawbridge at (-2, 0, -1)
     // Rotate the short ruin about its foot, leaving the lift shaft clear.
+    // Only a transverse arm can lift the counterweight fully into its socket.
+    const syncWalk = (angle, settled) => {
+      const across = Math.abs(Math.cos(crowArm.group.rotation.y));
+      const counterweight = Math.min(balA.group.position.y, balB.group.position.y) / 2;
+      highWalk.move((1 - angle * 2 / Math.PI) * across * counterweight,
+        settled && !crowArm.inTransit && !balA.inTransit && !balB.inTransit);
+    };
     class SanctumTower extends HingedBridge {
-      setAngle(angle) { this.group.rotation.x = angle; }
+      setAngle(angle) {
+        this.group.rotation.x = angle;
+        syncWalk(angle, false);
+      }
     }
     const a2Bridge = new SanctumTower({
       builder: b, id: 'a2_bridge', position: new THREE.Vector3(-2, 0, -.54),
@@ -387,7 +403,7 @@ export const level10 = {
     const tryLower = () => {
       if (!a2CrowOnPlate || latch.inTransit || latch.index !== 1 || a2Bridge.isOpen) return;
       latch.locked = true;
-      a2Bridge.setOpen(true, 760);
+      a2Bridge.setOpen(true, 760, () => syncWalk(0, true));
     };
     const latch = pull(b, 2, 'tower_latch', [-2.86,1.03,-.62], {
       repeat: true,
@@ -402,7 +418,16 @@ export const level10 = {
     g.chain([a2Start, a2S1]);
     g.chain([a2Start, a2W1, a2W2, a2W3, a2W4]);
     g.chain([a2E1, a2Unlock]);
-    g.chain([a2E1, a2Hold]);
+    // The bird needs the whole north-south runway. Only the transverse
+    // position admits the traveller, via the outer gallery and counterweight.
+    g.block(a2Hold);
+    g.chain([a2Unlock, ...galleryPath]);
+    for (const [step,east,west] of [[0,'cwa_e','cwa_w'],[2,'cwa_w','cwa_e']]) {
+      g.rule([galleryEnd,east], () => crowArm.stepIndex === step && a2CrowOnPlate);
+      g.rule([west,highWalk.ids[0]], () => crowArm.stepIndex === step && a2CrowOnPlate);
+    }
+    g.chain(highWalk.ids);
+    g.rule([highWalk.ids[1],'bal_b_top'], () => balB.index === 1);
     g.chain(['cwa_w', 'cwa_c', 'cwa_e']);
     g.chain([a2ExitOpt, act2Portal]);
 
@@ -718,7 +743,13 @@ export const level10 = {
     };
 
     const call = bell(b, 2, [3.14,3.37,-.52], checkA2CrowMarch);
-    crowArm.supportsTile = () => call.inTransit;
+    crowArm.onChange = () => syncWalk(a2Bridge.group.rotation.x, !a2Bridge.inTransit);
+    for (const lift of [balA,balB]) {
+      const syncLift = lift.onChange;
+      lift.onChange = self => { syncLift(self); crowArm.onChange(); };
+      lift.supportsTile = id => highWalk.ids.includes(id);
+    }
+    crowArm.supportsTile = id => call.inTransit || highWalk.ids.includes(id);
     call.supportsTile = () => crowArm.inTransit;
 
     const unlockA2Crow = () => {

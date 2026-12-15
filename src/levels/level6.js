@@ -77,7 +77,10 @@ export const level6 = {
     // High Crow Perch (y = 2) above west3 (-2, 0, 3) with rear tower support at (-3, 2, 3)
     const perch = b.terrain({ name: 'perch', support: 'x+', palette: 'plum', grounded: false });
     const highHold = perch.cell(-2, 2, 3, { id: 'high_hold' });
-    ledge(-3, 2, 3);
+    // The vacated hoist also reaches the back stair above the split span.
+    const landing = rock.cell(-3,2,4,{id:'perch_landing', palette:'amber'});
+    const stairs = rock.stairs(-3,2,3,'z-',2,{id:'perch_stairs', palette:'plum'});
+    const foot = rock.cell(-3,0,1,{id:'perch_foot'});
 
     // Sunken Amber Drawbridge at (-2, 0, 1) — only rises while hold_plate is depressed!
     const gateGroup = new THREE.Group();
@@ -106,7 +109,7 @@ export const level6 = {
       builder: b, id: 'crow_lift', position: new THREE.Vector3(-2, 0, 4),
       axis: 'y', positions: [0, 2], initialIndex: 0,
       handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f,
-      noRiderMove: true
+      noRiderMove: false
     }).attach();
     crowLift.addTile(0, 0, 0, 'crow_lift_top', amber, { thickness: 0.65 });
     b.graph.block('crow_lift_top');
@@ -153,6 +156,10 @@ export const level6 = {
     g.chain(['arm_w', 'arm_c', 'arm_e']);
 
     // Crow Lift connections (only passable once Crow #2 has disembarked onto high_hold)
+    g.block(highHold);
+    g.chain([landing, ...stairs, foot]);
+    g.rule(['crow_lift_top', landing], () => crow2OnPlate && crowLift.index === 1);
+    g.rule([foot,gateStone], () => gateUp);
     g.rule(['west5', 'crow_lift_top', 'west3'], () => crow2OnPlate && crowLift.index === 0);
 
     // E-W (step 0 or 2): bridges east6 (3, 0, 6) <-> nw_west (-1, 0, 6)

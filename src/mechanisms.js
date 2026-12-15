@@ -726,7 +726,8 @@ export class Elevator extends MechanismBase {
     if (!this.dragging) return;
     this.dragging = false;
     const cur = this.group.position[this.axis];
-    const proj = cur + THREE.MathUtils.clamp(velocity * 0.08, -0.55, 0.55);
+    // A release at a detent must stay there even on closely spaced rails.
+    const proj = cur + THREE.MathUtils.clamp(velocity * 0.08, -0.35, 0.35);
     let best = 0, bestD = Infinity;
     this.positions.forEach((p, i) => {
       const d = Math.abs(p - proj);
@@ -1022,7 +1023,7 @@ export class Ferry extends MechanismBase {
     this.dragging = false;
     this.isBusy = false;
     const projArc = THREE.MathUtils.clamp(
-      this._arcPos + THREE.MathUtils.clamp(velocity * 0.08, -0.65, 0.65),
+      this._arcPos + THREE.MathUtils.clamp(velocity * 0.08, -0.35, 0.35),
       0,
       this._totalLen
     );
