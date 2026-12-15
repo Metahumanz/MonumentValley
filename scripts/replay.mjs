@@ -155,6 +155,53 @@ for (const [width, height] of [[320, 568], [844, 390], [1440, 900]]) {
 }
 console.log('input ok: cancel, second pointer, right click, three viewport projections');
 
+// Every act should offer at least one reachable grip, even on narrow screens.
+for (const [width, height] of [[320,568],[844,390],[1280,800]]) {
+  game._handleResize(width, height);
+  for (const id of [4,5,9,10]) {
+    game.loadLevel(id, { showCurtain: false });
+    settle();
+    const acts = game.builder.acts.size ? [...game.builder.acts.keys()] : [0];
+    for (const act of acts) {
+      if (act) {
+        game.setActImmediate(act);
+        game.reframe(game.levelRuntime.frame || {}, 0);
+      }
+      for (let v = 0; v < 4; v++) {
+        game._onFrame(0, 0);
+        const ring = game.builder.compassRings[act ? act-1 : 0];
+        const grips = ring.userData.compassRing.detents;
+        const reachable = [];
+        for (const det of grips) {
+          const p = game.worldToScreen(det.cap.getWorldPosition(new THREE.Vector3()));
+          if (p.x < 15 || p.x > width-15 || p.y < 15 || p.y > height-15) continue;
+          const event = {pointerType:'touch',pointerId:4,clientX:p.x,clientY:p.y,preventDefault(){}};
+          game.input.onPointerDown(event);
+          if (game.input.gesture?.picker?.detent === det) reachable.push(event);
+          game.input.onPointerCancel(event);
+        }
+        assert.ok(reachable.length, `No grip at ${width}px ch${id} act${act} view${v}`);
+        const event = reachable[0];
+        const drag = (cancel) => {
+          game.input.onPointerDown(event);
+          const { centerScreen: c, orbitAspect } = game.input.gesture;
+          const x = event.clientX - c.x, y = (event.clientY - c.y) * orbitAspect;
+          const move = { ...event, clientX: c.x + y, clientY: c.y - x / orbitAspect };
+          game.input.onPointerMove(move);
+          assert.ok(game.cameraRig.isOrbiting);
+          if (cancel) game.input.onPointerCancel(move);
+          else game.input.onPointerUp(move);
+          settle();
+        };
+        drag(true);
+        assert.equal(game.cameraRig.viewIndex, v);
+        drag(false);
+        assert.equal(game.cameraRig.viewIndex, (v + 1) % 4);
+      }
+    }
+  }
+}
+
 // Check unified orbit zoom stability and on-screen framing across all 4 views of rotatable chapters
 game._handleResize(1280, 800);
 for (const rotId of [4, 5, 9, 10]) {

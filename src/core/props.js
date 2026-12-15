@@ -1395,7 +1395,7 @@ export function opticalLens({ pal, color = 0x52647c, litColor = 0xfff2ac, rimCol
 
 /**
  * Monument Valley astrolabe / turntable ring signaling that the monument can be orbited 90°.
- * Renders crisp concentric brass tracks, radial degree ticks, 4 cardinal 90° detent gems,
+ * Renders crisp concentric brass tracks, radial degree ticks, four draggable brass grips,
  * and curved rotation arcs with arrow tips.
  */
 export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff } = {}) {
@@ -1414,7 +1414,7 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
     color: acc, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false
   });
   const tickMat = new THREE.MeshBasicMaterial({
-    color: col, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false
+    color: col, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false
   });
   const arcMat = new THREE.MeshBasicMaterial({
     color: acc, transparent: true, opacity: 0.54, side: THREE.DoubleSide, depthWrite: false
@@ -1443,53 +1443,52 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
 
   g.add(halo, track, inner);
 
-  // 36 radial degree tick marks (every 10°; slightly longer/thicker every 45°)
-  const minorTickGeo = new THREE.PlaneGeometry(0.18, 0.032).rotateX(-Math.PI / 2);
-  const majorTickGeo = new THREE.PlaneGeometry(0.28, 0.055).rotateX(-Math.PI / 2);
-  for (let i = 0; i < 36; i++) {
-    const deg = i * 10;
-    const isCardinal = deg % 90 === 45 || (deg - 45) % 90 === 0;
-    if (deg === 45 || deg === 135 || deg === 225 || deg === 315) continue;
-    const a = (deg * Math.PI) / 180;
-    const isHalf = deg % 45 === 0;
-    const tick = new THREE.Mesh(isHalf || isCardinal ? majorTickGeo : minorTickGeo, tickMat);
-    const rTick = radius - 0.22;
-    tick.position.set(Math.cos(a) * rTick, 0.022, Math.sin(a) * rTick);
+  // Keep the degree marks clear of the four physical grips.
+  const tickGeo = new THREE.PlaneGeometry(0.21, 0.045).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 24; i++) {
+    if (i % 6 === 3) continue;
+    const a = i * Math.PI / 12;
+    const tick = new THREE.Mesh(tickGeo, tickMat);
+    tick.position.set(Math.cos(a) * (radius - 0.22), 0.022, Math.sin(a) * (radius - 0.22));
     tick.rotation.y = -a;
     tick.renderOrder = 1;
     g.add(tick);
   }
 
-  // 4 prominent cardinal 90° detent nodes matching Views 0..3 (azimuth = i*π/2 + π/4)
-  const bezelGeo = new THREE.RingGeometry(0.24, 0.34, 4).rotateX(-Math.PI / 2);
-  const gemGeo = new THREE.CircleGeometry(0.18, 4).rotateX(-Math.PI / 2);
-  const chevGeo = new THREE.CircleGeometry(0.12, 3).rotateX(-Math.PI / 2);
+  // A brass socket stays on the track while the porcelain grip presses down.
+  const brass = goldPalette(color);
+  const enamel = makePalette(0x24616b, { plain: true, top: 0x387984, shade: 0x153945 });
   const detents = [];
-
   for (let i = 0; i < 4; i++) {
-    const a = (i * Math.PI) / 2 + Math.PI / 4;
-    const nodeGroup = new THREE.Group();
-    nodeGroup.position.set(Math.cos(a) * radius, 0.032, Math.sin(a) * radius);
-    nodeGroup.rotation.y = -a;
-
-    const bezelMat = new THREE.MeshBasicMaterial({
-      color: col, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false
-    });
-    const gemMat = new THREE.MeshBasicMaterial({
-      color: acc, transparent: true, opacity: 0.65, side: THREE.DoubleSide, depthWrite: false
-    });
-
-    const bezel = new THREE.Mesh(bezelGeo, bezelMat);
-    const gem = new THREE.Mesh(gemGeo, gemMat);
-    gem.position.y = 0.006;
-
-    const chevron = new THREE.Mesh(chevGeo, bezelMat);
-    chevron.position.set(0.36, 0.003, 0);
-
-    nodeGroup.add(bezel, gem, chevron);
-    nodeGroup.renderOrder = 2;
-    g.add(nodeGroup);
-    detents.push({ group: nodeGroup, gemMat, bezelMat, baseColor: col, accentColor: acc });
+    const a = i * Math.PI / 2 + Math.PI / 4;
+    const group = new THREE.Group();
+    group.position.set(Math.cos(a) * radius, 0.035, Math.sin(a) * radius);
+    group.rotation.y = -a;
+    const grip = new THREE.Group();
+    const capMat = new THREE.MeshBasicMaterial({color: 0xfff3d3});
+    const base = solid(new THREE.CylinderGeometry(0.51, 0.59, 0.13, 24), brass);
+    base.position.y = 0.065;
+    const drum = solid(new THREE.CylinderGeometry(0.435, 0.465, 0.245, 20), enamel);
+    drum.position.y = 0.23;
+    const crown = solid(new THREE.CylinderGeometry(0.395, 0.46, 0.075, 24), brass);
+    crown.position.y = 0.374;
+    const cap = new THREE.Mesh(new THREE.CircleGeometry(0.367, 24).rotateX(-Math.PI / 2), capMat);
+    cap.position.y = 0.418;
+    grip.add(drum, crown, cap);
+    for (const x of [-0.185, 0, 0.185]) {
+      const rivet = solid(new THREE.SphereGeometry(0.065, 10, 6), enamel);
+      rivet.position.set(x, 0.424, 0);
+      grip.add(rivet);
+    }
+    for (const side of [-1, 1]) {
+      const tip = solid(new THREE.ConeGeometry(0.147, 0.26, 4), brass);
+      tip.rotation.x = side * Math.PI / 2;
+      tip.position.set(-0.038, 0.155, side * 0.747);
+      group.add(tip);
+    }
+    group.add(base, grip);
+    g.add(group);
+    detents.push({ group, grip, cap, capMat });
   }
 
   // 4 curved directional rotation arcs midway between cardinal detents (at i * π/2)

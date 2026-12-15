@@ -5,6 +5,7 @@ export class Picker {
     this.camera = camera;
     this.domElement = domElement;
     this.raycaster = new THREE.Raycaster();
+    this.gripRay = new THREE.Raycaster();
     this.pointer = new THREE.Vector2();
     this._pickerMap = null;
     this._pickerList = null;
@@ -86,6 +87,35 @@ export class Picker {
     return best;
   }
 
+  findOrbitGrip(builder, activeAct, clientX, clientY, isTouch) {
+    if (!builder.compassRings?.length) return null;
+    const wp = new THREE.Vector3();
+    let best = null;
+    const rect = this.domElement.getBoundingClientRect();
+    const units = rect.height * this.camera.zoom / (this.camera.top - this.camera.bottom);
+    for (const ring of builder.compassRings || []) {
+      let parent = ring;
+      while (parent && parent.visible && !parent.userData.pickDisabled) parent = parent.parent;
+      if (parent) continue;
+      for (const detent of ring.userData.compassRing.detents) {
+        detent.cap.getWorldPosition(wp);
+        const screen = this.worldToScreen(wp);
+        const d = Math.hypot(clientX - screen.x, clientY - screen.y);
+        if (d > Math.max(isTouch ? 27 : 17, units * 0.73) || (best && d >= best.distance)) continue;
+        // A grip behind a tower must not capture touches on the wall.
+        this.gripRay.ray.origin.copy(wp);
+        this.gripRay.ray.direction.setFromMatrixColumn(this.camera.matrixWorld, 2);
+        const obscured = builder.terrains.some(t => {
+          if (!this.isPickerActive({object: t.group}, activeAct)) return false;
+          return this.gripRay.intersectObjects(t.group.children, false).some(h => h.object.visible);
+        });
+        if (obscured) continue;
+        best = { picker: { kind: 'orbit', detent, object: detent.group }, distance: d, point: wp.clone() };
+      }
+    }
+    return best;
+  }
+
   pick({ builder, activeAct = 0, idaTileId = null, clientX = null, clientY = null, isTouch = false } = {}) {
     if (!builder) return null;
     this._ensureCache(builder, activeAct);
@@ -143,6 +173,8 @@ export class Picker {
 
     // 3. Screen-space proximity assist (expanded for touch)
     if (clientX !== null && clientY !== null) {
+      const grip = this.findOrbitGrip(builder, activeAct, clientX, clientY, isTouch);
+      if (grip) return grip;
       const nearHandle = this.findNearbyHandle(builder, activeAct, clientX, clientY, isTouch ? 46 : 26);
       if (nearHandle) return nearHandle;
 

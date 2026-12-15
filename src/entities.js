@@ -13,6 +13,10 @@ const hatPal = makePalette(0xfdfdff, {
   top: 0xffffff, lit: 0xf1f2f8, shade: 0xdcdfe9, core: 0xc4c8d6,
   aoBase: -3, aoHeight: 4, aoStrength: 0.04, plain: true
 });
+const mantlePal = makePalette(0x197478, {
+  top: 0x55c7b5, lit: 0x288f8b, shade: 0x16616b, core: 0x103e51, plain: true
+});
+const plumePal = makePalette(0xee663f, { plain: true, top: 0xffb266, shade: 0xc93c31 });
 const hemPal = makePalette(0xffe0a0, { plain: true, aoStrength: 0.04 });
 
 /* ------------------------------------------------------------------- Ida */
@@ -70,7 +74,7 @@ export class Ida {
     this._greeting = false;
     this._celebrating = false;
 
-    const dark = new THREE.MeshBasicMaterial({ color: 0x322a24 });
+    const dark = new THREE.MeshBasicMaterial({ color: 0x192336 });
     const gownMat = gownPal.material;
     const hatMat = hatPal.material;
 
@@ -84,8 +88,8 @@ export class Ida {
     hem.position.y = -0.129;
     skirt.add(hem);
 
-    const bootMat = new THREE.MeshBasicMaterial({ color: 0x563e3a });
-    const legMat = new THREE.MeshBasicMaterial({ color: 0xa08982 });
+    const bootMat = new THREE.MeshBasicMaterial({ color: 0x243046 });
+    const legMat = new THREE.MeshBasicMaterial({ color: 0x465367 });
     const limb = (top, bottom) => new THREE.Mesh(
       facet(new THREE.CylinderGeometry(top, bottom, 1, 8)), legMat
     );
@@ -114,7 +118,7 @@ export class Ida {
     body.add(bodice);
     this.bodice = bodice;
 
-    const capelet = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.098, 0.145, 0.085, 18)), hatMat);
+    const capelet = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.105, 0.165, 0.092, 18)), mantlePal.material);
     capelet.position.y = 0.56;
     body.add(capelet);
     this.capelet = capelet;
@@ -132,32 +136,75 @@ export class Ida {
     neck.position.y = 0.635;
     body.add(neck);
 
-    // Articulated head + conical hat pivot group for expressive idle looking & greeting
-    const headGroup = new THREE.Group();
+    // A scalloped travelling mantle fans out behind the shoulders (-Z).
+    // Keep the front of the coat light, so facing reads even at tile scale.
+    const cape = this.cape = new THREE.Group();
+    cape.position.set(0, 0.57, -0.02);
+    body.add(cape);
+    const cloth = [];
+    const edge = (i, lower) => {
+      const u = i / 10 - 0.5;
+      const a = u * 2.32;
+      const radius = lower ? 0.24 : 0.135;
+      return [Math.sin(a) * radius, lower ? -0.355 + 0.32 * u * u : 0,
+        -Math.cos(a) * radius - (lower ? 0.035 : 0)];
+    };
+    for (let i = 0; i < 10; i++) {
+      const a = edge(i, false), b = edge(i+1, false), c = edge(i, true), d = edge(i+1, true);
+      cloth.push(...a, ...b, ...c, ...b, ...d, ...c);
+    }
+    const clothGeo = new THREE.BufferGeometry();
+    clothGeo.setAttribute('position', new THREE.Float32BufferAttribute(cloth, 3));
+    const mantle = new THREE.Mesh(facet(clothGeo), mantlePal.material);
+    cape.add(mantle);
+    const seal = new THREE.Mesh(new THREE.OctahedronGeometry(0.052), hemPal.material);
+    seal.scale.set(0.86, 1.38, 0.52);
+    seal.position.set(0, -0.20, -0.225);
+    cape.add(seal);
+
+    const headGroup = this.headGroup = new THREE.Group();
     headGroup.position.y = 0.65;
     body.add(headGroup);
-    this.headGroup = headGroup;
+    const oval = (parent, material, size, xyz) => {
+      const geo = new THREE.SphereGeometry(1, 20, 14);
+      geo.scale(...size);
+      const mesh = new THREE.Mesh(facet(geo), material);
+      mesh.position.set(...xyz);
+      parent.add(mesh);
+      return mesh;
+    };
+    // The hood encloses the back of the head. Only the forward opening is dark.
+    this.head = oval(headGroup, hatMat, [0.169, 0.173, 0.162], [0, 0.11, -0.024]);
+    const face = oval(headGroup, dark, [0.139, 0.118, 0.094], [0, 0.104, 0.091]);
+    face.rotation.x = -0.22;
+    const light = new THREE.MeshBasicMaterial({color: 0xffecae});
+    for (const side of [-1, 1]) {
+      oval(face, light, [0.015, 0.027, 0.011], [side * 0.052, 0.006, 0.087]);
+    }
+    const clasp = new THREE.Mesh(new THREE.OctahedronGeometry(0.04), hemPal.material);
+    clasp.position.set(0, 0.55, 0.149);
+    body.add(clasp);
 
-    // Head (local y = 0.05 -> world y = 0.70)
-    const head = new THREE.Mesh(facet(new THREE.SphereGeometry(0.082, 14, 12)), dark);
-    head.position.y = 0.05;
-    headGroup.add(head);
-    this.head = head;
-
-    // Tall conical hat (local y = 0.10 -> world y = 0.75)
-    const hatRig = new THREE.Group();
+    const hatRig = this.hatRig = new THREE.Group();
     hatRig.position.y = 0.10;
     hatRig.rotation.x = -0.06;
     headGroup.add(hatRig);
-    this.hatRig = hatRig;
-
-    const brim = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.118, 0.104, 0.035, 16)), hatMat);
-    brim.position.y = 0.017;
-    hatRig.add(brim);
-
-    const hat = new THREE.Mesh(facet(new THREE.ConeGeometry(0.104, 0.4, 16)), hatMat);
-    hat.position.y = 0.2;
-    hatRig.add(hat);
+    // Curved felt cap with a swept-back, faceted sun feather.
+    const cap = new THREE.Mesh(facet(new THREE.LatheGeometry([
+      new THREE.Vector2(0.174, 0.086), new THREE.Vector2(0.174, 0.116),
+      new THREE.Vector2(0.14, 0.17), new THREE.Vector2(0.076, 0.207),
+      new THREE.Vector2(0, 0.218)
+    ], 20)), hatMat);
+    cap.position.z = -0.035;
+    hatRig.add(cap);
+    const band = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.177, 0.181, 0.038, 20)), mantlePal.material);
+    band.position.set(0, 0.094, -0.035);
+    hatRig.add(band);
+    const plume = this.plume = new THREE.Mesh(facet(new THREE.OctahedronGeometry(1)), plumePal.material);
+    plume.scale.set(0.048, 0.146, 0.069);
+    plume.rotation.set(-0.89, 0, -0.25);
+    plume.position.set(0.056, 0.235, -0.144);
+    hatRig.add(plume);
 
     const shadow = contactShadow(0.29, 0.26);
     shadow.position.y = 0.014;
@@ -257,6 +304,7 @@ export class Ida {
     this.headGroup.rotation.y = initialLook * (1 - progress) + first * 0.34 * Math.sin(progress * Math.PI);
     this.body.rotation.y = first * 0.16 * Math.sin(progress * Math.PI);
     this.gown.rotation.y = -this.body.rotation.y * 0.65;
+    this.cape.rotation.y = -this.body.rotation.y * 1.7;
     this.body.position.x = (beat % 2 ? first : -first) * 0.025 * swing;
     for (const leg of this.legs) {
       const moving = (beat % 2 === 0) === (leg.side === first);
@@ -270,6 +318,7 @@ export class Ida {
     this.body.position.set(0, 0, 0);
     this.body.rotation.set(0, 0, 0);
     this.gown.rotation.set(0, 0, 0);
+    this.cape.rotation.set(0, 0, 0);
     this.hatRig.rotation.x = -0.06;
     for (const leg of this.legs) this.poseLeg(leg, 0, 0, 0);
     this.presenceRing.visible = true;
@@ -330,6 +379,7 @@ export class Ida {
       this.headGroup.rotation.y += (this._lookTargetY - this.headGroup.rotation.y) * alpha;
       this.headGroup.rotation.z += (this._lookTargetZ - this.headGroup.rotation.z) * alpha;
     }
+    this.cape.rotation.x = 0.032 + 0.027 * breathe;
     this.hatRig.rotation.x = -0.06 + Math.sin(t * 2.5 - 0.5) * 0.025;
   }
 
@@ -630,6 +680,7 @@ export class Ida {
           this.body.rotation.set(0.045 * swing, side * 0.09 * swing, -side * swing * 0.045);
           this.headGroup.rotation.z = side * swing * 0.025;
           this.gown.rotation.y = -side * 0.055 * swing;
+          this.cape.rotation.set(0.13 * swing, -side * 0.15 * swing, 0);
           this.gown.rotation.set(-0.09 * swing, 0, side * 0.08 * swing);
           this.hatRig.rotation.x = -0.06 - 0.07 * swing;
           for (const leg of this.legs) {

@@ -55,6 +55,7 @@ export class GameApp {
         modalOpen: !!this.screens?.levelSelectModal?.classList.contains('active'),
         rotatable: this.levelFlow ? this.levelFlow.isRotatable() : false,
         isOrbiting: this.cameraRig ? this.cameraRig.isOrbiting : false,
+        orbitTarget: this.cameraRig?.cameraTarget,
         camDir: this.cameraRig ? this.cameraRig.getCamDir() : null,
         isOnTitleScreen: this.isOnTitleScreen,
         curtainActive: this.curtainActive
@@ -80,7 +81,7 @@ export class GameApp {
           builder: this.builder,
           activeAct: this.activeAct,
           frameOpts: (this.levelRuntime && this.levelRuntime.frame) || {},
-          onSettled: () => {}
+          onSettled: () => this.builder?.graph?.refresh()
         }),
         onResize: (w, h) => this._handleResize(w, h),
         onRestart: () => this.restartLevel(),
@@ -305,7 +306,9 @@ export class GameApp {
       }
       if (builder.compassRings && builder.compassRings.length) {
         const orbiting = !!(this.cameraRig && this.cameraRig.isOrbiting);
-        const hovering = !!(this.input && this.input.orbitHover);
+        const held = this.input.gesture?.picker?.detent;
+        const hovered = this.input.hoveredPicker?.detent;
+        const hovering = !!(held || hovered);
         const active = orbiting || hovering;
         const alpha = 1 - Math.exp(-9.0 * Math.min(dt || 0.016, 0.05));
         const orbitAngle = this.cameraRig ? this.cameraRig.orbitAngle : 0;
@@ -328,15 +331,12 @@ export class GameApp {
           }
           for (let i = 0; i < data.detents.length; i++) {
             const det = data.detents[i];
-            const isCur = i === nearestView;
-            const tScale = isCur ? (active ? 1.28 : 1.22) : 0.92;
-            const curS = det.group.scale.x;
-            const nextS = curS + (tScale - curS) * alpha;
-            det.group.scale.setScalar(nextS);
-            const tGemOp = isCur ? 1.0 : (active ? 0.68 : 0.55);
-            const tBezOp = isCur ? 0.98 : (active ? 0.72 : 0.55);
-            det.gemMat.opacity += (tGemOp - det.gemMat.opacity) * alpha;
-            det.bezelMat.opacity += (tBezOp - det.bezelMat.opacity) * alpha;
+            const pressed = det === held;
+            const focus = pressed || det === hovered;
+            const scale = focus ? 1.24 : i === nearestView ? 1.1 : 1;
+            det.group.scale.setScalar(THREE.MathUtils.lerp(det.group.scale.x, scale, alpha));
+            det.grip.position.y = THREE.MathUtils.lerp(det.grip.position.y, pressed ? -0.09 : 0, alpha);
+            det.capMat.color.setHex(pressed ? 0xffbb53 : focus ? 0xffffff : i === nearestView ? 0xffdd83 : 0xfff3d3);
           }
         }
       }

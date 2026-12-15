@@ -5,6 +5,7 @@ import { join } from 'node:path';
 export async function captureViews(cdp, dir) {
   mkdirSync(dir, { recursive: true });
   await cdp.evalJs('window.gameInstance.loop.stop(); true');
+  if (process.env.MV_FACING) return captureFacing(cdp, dir);
   if (process.env.MV_ACTORS) return captureActors(cdp, dir);
   if (process.env.MV_WALK) return captureStride(cdp, dir);
   await cdp.evalJs('window.gameInstance._handleResize(960, 540); true');
@@ -185,4 +186,41 @@ async function captureActors(cdp, dir) {
       writeFileSync(join(dir, id + '-' + String(i).padStart(2,'0') + '.png'), Buffer.from(data,'base64'));
     }
   }
+}
+
+async function captureFacing(cdp, dir) {
+  const save = async (name, setup) => {
+    const data = await cdp.evalJs(`(() => {
+      const g = window.gameInstance;
+      ${setup}
+      g._onFrame(0, 0.05);
+      return g.renderer.domElement.toDataURL().split(',')[1];
+    })()`);
+    writeFileSync(join(dir, name + '.png'), Buffer.from(data,'base64'));
+  };
+  await cdp.evalJs(`(() => {
+    const g = window.gameInstance;
+    g.renderer.setPixelRatio(1);
+    g._handleResize(360,360);
+    g.loadLevel(1,{showCurtain:false});
+    g.levelFlow._fx.clearTimers();
+    TWEEN.update(TWEEN.now()+2000);
+    g.cameraRig.cameraTarget.copy(g.ida.group.position);
+    g.cameraRig.cameraTarget.y += 0.41;
+    g.cameraRig._syncCameraPose();
+    g.camera.zoom = 10;
+    g.camera.updateProjectionMatrix();
+  })()`);
+  for (let i = 0; i < 8; i++) {
+    await save('yaw-' + i, `g.ida.group.rotation.y = ${(1 + i) * Math.PI / 4};`);
+  }
+  for (const id of [1,4,5,9,10]) {
+    await save('scene-' + id, `
+      g._handleResize(1120,720);
+      g.loadLevel(${id},{showCurtain:false});
+      g.levelFlow._fx.clearTimers();
+      TWEEN.update(TWEEN.now()+2000);
+    `);
+  }
+  await save('phone', 'g._handleResize(390,844);');
 }

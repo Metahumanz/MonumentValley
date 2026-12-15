@@ -19,7 +19,6 @@ export class InputController {
     this.hoveredPicker = null;
     this._hoveredHandleMech = null;
     this.activeMechanism = null;
-    this.orbitHover = false;
     this.rider = new RiderSync({ getContext });
     this._bound = false;
   }
@@ -51,7 +50,6 @@ export class InputController {
       el.addEventListener('pointercancel', (e) => this.onPointerCancel(e));
       el.addEventListener('pointerleave', () => {
         this.hoveredPicker = null;
-        this.orbitHover = false;
         this._setHoveredHandle(null);
         this.callbacks.onClearHighlight?.();
         this.setCanvasCursor('default');
@@ -101,7 +99,6 @@ export class InputController {
       this.gesture.mechanism.setHandleState?.('idle');
     }
     this._setHoveredHandle(null);
-    this.orbitHover = false;
     this.state = PointerState.IDLE;
     this.gesture = null;
     this.hoveredPicker = null;
@@ -187,8 +184,17 @@ export class InputController {
       gesture.pendingTap = hit.picker.ref;
       this.state = PointerState.PRESSED;
     } else {
-      if (!hit && ctx.rotatable && !ctx.ida?._isCrossingIllusion && !ctx.isOrbiting) {
+      if ((!hit || kind === 'orbit') && ctx.rotatable && !ctx.ida?._isCrossingIllusion && !ctx.isOrbiting) {
         gesture.orbitScene = true;
+        if (kind === 'orbit') {
+          // Project the vertical camera pivot at the grip's height, even if
+          // the ring is off-centre or the camera has reframed between acts.
+          const axis = ctx.orbitTarget.clone();
+          axis.y = hit.point.y;
+          gesture.centerScreen = this.picker.worldToScreen(axis);
+          gesture.orbitAspect = 1 / ctx.camDir.y;
+          this.callbacks.onClearHighlight?.();
+        }
       }
       this.state = PointerState.PRESSED;
     }
@@ -255,23 +261,27 @@ export class InputController {
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (this.state !== PointerState.ORBIT_SCENE && Math.hypot(dx, dy) > dragThreshold) {
         this.gesture.moved = true;
-        this.gesture.dragStartX = e.clientX;
-        this.gesture.dragStartY = e.clientY;
-        this.gesture.lastX = e.clientX;
-        this.gesture.lastY = e.clientY;
-        this.gesture.lastTime = now;
         this.state = PointerState.ORBIT_SCENE;
         this.callbacks.onBeginOrbit?.();
       }
       if (this.state === PointerState.ORBIT_SCENE) {
-        const dt = Math.max((now - (this.gesture.lastTime || now)) / 1000, 0.004);
-        const stepDx = e.clientX - this.gesture.lastX;
-        this.gesture.lastX = e.clientX;
-        this.gesture.lastY = e.clientY;
-        this.gesture.lastTime = now;
-        const deltaRad = (e.clientX - this.gesture.dragStartX) * 0.0068;
-        this.gesture.orbitVel = (this.gesture.orbitVel || 0) * 0.65 + ((stepDx * 0.0068) / dt) * 0.35;
-        this.callbacks.onDragOrbit?.(deltaRad);
+        const g = this.gesture;
+        const dt = Math.max((now - g.lastTime) / 1000, 0.012);
+        let delta = (e.clientX - g.lastX) * 0.0068;
+        if (g.centerScreen) {
+          const {x, y} = g.centerScreen;
+          // Undo the isometric foreshortening. Ignore jumps through the centre.
+          const x0 = g.lastX - x, y0 = (g.lastY - y) * g.orbitAspect;
+          const x1 = e.clientX - x, y1 = (e.clientY - y) * g.orbitAspect;
+          delta = Math.atan2(y0 * x1 - x0 * y1, x0 * x1 + y0 * y1);
+          if (Math.min(Math.hypot(x0,y0), Math.hypot(x1,y1)) < 18 || Math.abs(delta) > 2) delta = 0;
+        }
+        g.accumAngle += delta;
+        g.orbitVel = g.orbitVel * 0.65 + (delta / dt) * 0.35;
+        g.lastX = e.clientX;
+        g.lastY = e.clientY;
+        g.lastTime = now;
+        this.callbacks.onDragOrbit?.(g.accumAngle);
         this.setCanvasCursor('grabbing');
       }
       return;
@@ -284,7 +294,7 @@ export class InputController {
 
     const ctx = this.getContext();
     if (ctx.inputLocked) {
-      this.orbitHover = false;
+      this.hoveredPicker = null;
       this._setHoveredHandle(null);
       this.callbacks.onClearHighlight?.();
       this.setCanvasCursor('default');
@@ -319,7 +329,6 @@ export class InputController {
     }
 
     if (hit && (hit.picker.kind === 'handle' || hit.picker.kind === 'both') && hit.picker.mechanism && !hit.picker.mechanism.locked) {
-      this.orbitHover = false;
       if (!this.canOperateMechanism(hit.picker.mechanism)) {
         this._setHoveredHandle(null);
         this.setCanvasCursor(hit.picker.kind === 'handle' ? 'not-allowed' : (hoveringTile ? 'pointer' : 'not-allowed'));
@@ -328,15 +337,12 @@ export class InputController {
         this.setCanvasCursor('grab');
       }
     } else if (hoveringTile) {
-      this.orbitHover = false;
       this._setHoveredHandle(null);
       this.setCanvasCursor('pointer');
-    } else if (!hit && ctx.rotatable && !ctx.ida?._isCrossingIllusion) {
-      this.orbitHover = true;
+    } else if ((!hit || hit.picker.kind === 'orbit') && ctx.rotatable && !ctx.ida?._isCrossingIllusion) {
       this._setHoveredHandle(null);
       this.setCanvasCursor('grab');
     } else {
-      this.orbitHover = false;
       this._setHoveredHandle(null);
       this.setCanvasCursor('default');
     }
@@ -356,7 +362,9 @@ export class InputController {
     if (d.isTouch) this.callbacks.onClearHighlight?.();
 
     if (prevState === PointerState.ORBIT_SCENE) {
-      this.callbacks.onEndOrbit?.(d.orbitVel || 0);
+      const elapsed = (globalThis.performance?.now() ?? Date.now()) - d.lastTime;
+      const speed = elapsed > 100 ? 0 : d.orbitVel;
+      this.callbacks.onEndOrbit?.(d.centerScreen ? THREE.MathUtils.clamp(speed, -2.5, 2.5) : speed);
       return;
     }
 
