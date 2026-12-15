@@ -23,6 +23,7 @@ export const level4 = {
   subtitle: 'The Spire',
   description: '一端升起，另一端沉入影中；旋动高塔，虚空亦成台阶。',
   theme: {
+    masonry: 'sandstone', shadow: 0x7f3d39, breeze: 1.18,
     skyTop: '#fdeee2', skyBottom: '#f3c9a8', accent: '#c9663f',
     haze: '#f7dcc6', hazeAmount: 0.15
   },

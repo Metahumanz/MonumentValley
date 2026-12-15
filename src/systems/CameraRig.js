@@ -227,7 +227,6 @@ export class CameraRig {
     const toTarget = framed.target;
     const toZoom = FRUSTUM / (framed.zoom || FRUSTUM);
     const changed = nextView !== this.viewIndex;
-    const prevOrbiting = this.isOrbiting;
     this.isOrbiting = true;
 
     const finish = () => {
@@ -240,7 +239,7 @@ export class CameraRig {
       this.camera.updateProjectionMatrix();
       this.isOrbiting = false;
       this._syncCameraPose();
-      onSettled?.(changed || prevOrbiting);
+      onSettled?.(changed);
     };
 
     if (duration <= 0) { finish(); return; }

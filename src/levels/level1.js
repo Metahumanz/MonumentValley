@@ -19,6 +19,7 @@ export const level1 = {
   subtitle: 'The Garden',
   description: '转过一道石墙，尽头便生出新路。',
   theme: {
+    masonry: 'sandstone', shadow: 0x985544, breeze: 0.83,
     skyTop: '#ffeecd', skyBottom: '#f7c489', accent: '#d96a3f',
     haze: '#ffdcb0', hazeAmount: 0.15
   },

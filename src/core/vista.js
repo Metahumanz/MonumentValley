@@ -210,8 +210,8 @@ export function buildScenicVista(builder, {
 
   // ---- 2. Low-Profile Sea Breakwaters & Concentric Horizon Ripples ----
   const reefMat = makeVistaMaterial(colReef, 0.54);
-  const rippleMat = makeVistaMaterial(colCrown, 0.24);
-  rippleMat.side = THREE.DoubleSide;
+  const ripples = [];
+  const breeze = theme.breeze ?? 1;
 
   for (let i = 0; i < 6; i++) {
     const az = (i * Math.PI) / 3 + 0.48;
@@ -235,6 +235,8 @@ export function buildScenicVista(builder, {
   }
 
   for (let i = 0; i < 3; i++) {
+    const rippleMat = makeVistaMaterial(colCrown, 0.24);
+    rippleMat.side = THREE.DoubleSide;
     const rr = rPlay + 4.8 + i * 3.1;
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(rr, rr + 0.09, 56).rotateX(-Math.PI / 2),
@@ -243,6 +245,7 @@ export function buildScenicVista(builder, {
     ring.position.set(cx, waterY + 0.015, cz);
     ring.renderOrder = -2;
     vista.add(ring);
+    ripples.push({ ring, rr });
   }
 
   // ---- 3. Stylized Monument Valley Mist Bands ----
@@ -340,9 +343,18 @@ export function buildScenicVista(builder, {
       }
     }
 
+    // Stagger outgoing wave crests, resetting radius only at zero opacity.
+    const windTime = t * breeze;
+    for (const { ring, rr } of ripples) {
+      const phase = (windTime * 0.107 + (rr - rPlay) / 9.3) % 1;
+      const scale = 1 + (phase - 0.5) * 2.8 / rr;
+      ring.scale.set(scale, 1, scale);
+      ring.material.opacity = 0.28 * Math.sin(Math.PI * phase) ** 2;
+    }
     const driftRightX = camZ;
     const driftRightZ = -camX;
     for (const b of mistBands) {
+      let visibility = 1;
       if (rotatable) {
         const dot = b.dirX * camX + b.dirZ * camZ;
         if (dot >= 0.04) {
@@ -351,9 +363,12 @@ export function buildScenicVista(builder, {
         }
         const fade = smoothstep(0.04, -0.30, dot);
         b.mesh.visible = fade > 0.02;
-        b.mat.opacity = b.baseOp * fade;
+        visibility = fade;
       }
-      const shift = Math.sin(t * 0.14 + b.phase) * 0.65;
+      const shift = Math.sin(windTime * 0.17 + b.phase) * 1.25;
+      b.mesh.scale.x = 1 + 0.12 * Math.sin(windTime * 0.23 + b.phase);
+      const density = 0.83 + 0.17 * Math.sin(windTime * 0.29 + b.phase);
+      b.mat.opacity = b.baseOp * visibility * density;
       b.mesh.position.set(
         b.baseX + driftRightX * shift,
         b.baseY + Math.cos(t * 0.18 + b.phase) * 0.08,

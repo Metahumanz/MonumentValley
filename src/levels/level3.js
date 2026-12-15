@@ -19,6 +19,7 @@ export const level3 = {
   subtitle: 'Water Palace',
   description: '四方高台环水而立，双塔光启方成归途。',
   theme: {
+    masonry: 'star', shadow: 0x523883, breeze: 0.65,
     skyTop: '#efe6fb', skyBottom: '#cbb8ea', accent: '#7a5cc4',
     haze: '#ddd0f4', hazeAmount: 0.18
   },

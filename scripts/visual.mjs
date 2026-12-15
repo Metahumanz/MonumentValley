@@ -5,6 +5,7 @@ import { join } from 'node:path';
 export async function captureViews(cdp, dir) {
   mkdirSync(dir, { recursive: true });
   await cdp.evalJs('window.gameInstance.loop.stop(); true');
+  if (process.env.MV_FEEDBACK) return captureFeedback(cdp, dir);
   if (process.env.MV_FACING) return captureFacing(cdp, dir);
   if (process.env.MV_ACTORS) return captureActors(cdp, dir);
   if (process.env.MV_WALK) return captureStride(cdp, dir);
@@ -223,4 +224,42 @@ async function captureFacing(cdp, dir) {
     `);
   }
   await save('phone', 'g._handleResize(390,844);');
+}
+
+
+// Isolate the game cues from ambient music and capture the actual detent rebound.
+async function captureFeedback(cdp, dir) {
+  await cdp.evalJs(`(() => {
+    const g = window.gameInstance;
+    g._handleResize(960,540);
+    g.loadLevel(4,{showCurtain:false});
+    g.levelFlow._fx.clearTimers();
+    TWEEN.update(TWEEN.now()+2000);
+    g.orbitScene(1);
+    TWEEN.update(TWEEN.now()+1000);
+  })()`);
+  for (const ms of [0,40,80,120,160,220,320,480]) {
+    const png = await cdp.evalJs(`(() => {
+      const g = window.gameInstance;
+      for (const ring of g.builder.compassRings) ring.userData.compassRing.lockTime = ${ms / 1000};
+      g._onFrame(1+${ms / 1000}, 0.04);
+      return g.renderer.domElement.toDataURL().split(',')[1];
+    })()`);
+    writeFileSync(join(dir, 'lock-' + ms + '.png'), Buffer.from(png,'base64'));
+  }
+  for (const cue of ['playPathTap','playDetent']) {
+    const pcm = await cdp.evalJs(`(async () => {
+      const live = window.gameInstance.levelFlow.sound;
+      const sound = new live.constructor();
+      const ctx = new OfflineAudioContext(1, 17640, 44100);
+      sound.ctx = ctx;
+      sound.masterGain = ctx.destination;
+      sound.pendingAmbient = null;
+      sound.rootHz = live.rootHz;
+      sound.scale = live.scale;
+      sound.${cue}(3);
+      return Array.from((await ctx.startRendering()).getChannelData(0));
+    })()`);
+    writeFileSync(join(dir, cue + '.f32le'), Buffer.from(Float32Array.from(pcm).buffer));
+  }
 }

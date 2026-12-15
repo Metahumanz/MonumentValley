@@ -299,7 +299,7 @@ export class GameApp {
         fn(t);
       }
       for (const wm of builder.waterMeshes) {
-        wm.uniforms.uTime.value = t;
+        wm.uniforms.uTime.value = t * (builder.theme.breeze ?? 1);
         if (wm.uniforms.uCenter) {
           wm.uniforms.uCenter.value.set(this.cameraRig.cameraTarget.x, this.cameraRig.cameraTarget.z);
         }
@@ -319,9 +319,12 @@ export class GameApp {
           if (!cr.visible) continue;
           const data = cr.userData.compassRing;
           if (!data) continue;
+          const age = data.lockTime ?? 1;
+          const recoil = age < 0.32 && !orbiting ? Math.exp(-14 * age) * Math.cos(36 * age) : 0;
+          data.lockTime = orbiting ? 1 : Math.min(1, age + dt);
           const targetTrackOp = active ? 0.96 : 0.80;
           const targetArcOp = active ? 0.90 : (0.42 + breathe * 0.24);
-          const targetHaloOp = active ? 0.36 : (0.16 + breathe * 0.08);
+          const targetHaloOp = age < 0.14 ? 0.75 : active ? 0.36 : (0.16 + breathe * 0.08);
           data.trackMat.opacity += (targetTrackOp - data.trackMat.opacity) * alpha;
           data.arcMat.opacity += (targetArcOp - data.arcMat.opacity) * alpha;
           data.haloMat.opacity += (targetHaloOp - data.haloMat.opacity) * alpha;
@@ -335,7 +338,8 @@ export class GameApp {
             const focus = pressed || det === hovered;
             const scale = focus ? 1.24 : i === nearestView ? 1.1 : 1;
             det.group.scale.setScalar(THREE.MathUtils.lerp(det.group.scale.x, scale, alpha));
-            det.grip.position.y = THREE.MathUtils.lerp(det.grip.position.y, pressed ? -0.09 : 0, alpha);
+            det.press = THREE.MathUtils.lerp(det.press || 0, pressed ? 0.09 : 0, alpha);
+            det.grip.position.y = -Math.max(-0.04, Math.min(0.105, det.press + recoil * 0.103));
             det.capMat.color.setHex(pressed ? 0xffbb53 : focus ? 0xffffff : i === nearestView ? 0xffdd83 : 0xfff3d3);
           }
         }

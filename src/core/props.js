@@ -783,6 +783,7 @@ const WATER_FRAG = `
   uniform vec3 uDeep;
   uniform vec3 uShallow;
   uniform vec3 uHorizon;
+  uniform float uSeaStyle;
   uniform vec2 uCenter;
   uniform float uTime;
   uniform float uOpacity;
@@ -794,12 +795,25 @@ const WATER_FRAG = `
     float w3 = sin((vWorld.x + vWorld.z) * 0.62 + uTime * 0.34);
     float w4 = cos((vWorld.x - vWorld.z) * 1.4 - uTime * 0.52);
     float ripple = (w1 + w2 + w3 + w4 * 0.5) / 3.5;
-    float band = smoothstep(0.10, 0.85, ripple);
+    float band = smoothstep(-0.52, 0.90, ripple);
     float glint = smoothstep(0.68, 0.92, ripple);
     float sheenBand = smoothstep(0.55, 0.96, sin((vWorld.x - vWorld.z) * 0.28 + uTime * 0.14));
 
-    vec3 col = mix(uDeep, uShallow, band * 0.56 + 0.14);
-    col = mix(col, min(uShallow * 1.18, vec3(1.0)), glint * 0.38 + sheenBand * 0.10);
+    vec3 col = mix(uDeep, uShallow, band * 0.24 + 0.13);
+    col = mix(col, min(uShallow * 1.18, vec3(1.0)), glint * 0.13 + sheenBand * 0.09);
+    if (uSeaStyle > 1.5) {
+      // Sparse reflections anchored in world space. Each flickers at its own phase.
+      vec2 cell = vWorld.xz * 0.38;
+      float seed = fract(sin(dot(floor(cell), vec2(37.21, 61.17))) * 4125.77);
+      vec2 star = fract(cell) - vec2(0.2 + 0.6 * seed, 0.2 + 0.6 * fract(seed * 11.3));
+      float blink = smoothstep(0.25, 1.0, sin(uTime * 1.4 + seed * 53.0));
+      float spark = 1.0 - smoothstep(0.0, 0.037, length(star));
+      col += vec3(0.53, 0.45, 0.32) * spark * blink * step(0.54, seed);
+    } else if (uSeaStyle > 0.5) {
+      float crest = sin((vWorld.x + vWorld.z) * 3.4 + w4 * 0.52 - uTime * 0.63);
+      float lace = smoothstep(0.94, 1.0, crest) * smoothstep(0.32, 0.72, ripple);
+      col = mix(col, uShallow, 0.34 * lace);
+    }
 
     vec2 rel = vWorld.xz - uCenter;
     float dist = length(rel);
@@ -822,6 +836,7 @@ export function water({ size = 30, deep = 0x2f9c96, shallow = 0x8fe2d8, opacity 
       uDeep: { value: new THREE.Color(deep) },
       uShallow: { value: new THREE.Color(shallow) },
       uHorizon: sharedAtmo.uFogColor,
+      uSeaStyle: { value: 0 },
       uCenter: { value: new THREE.Vector2(0, 0) },
       uTime: timeUniform || { value: 0 },
       uOpacity: { value: opacity }

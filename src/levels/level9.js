@@ -20,6 +20,7 @@ export const level9 = {
   subtitle: 'The Observatory',
   description: '星盘与穹顶皆可旋转，换一面望去，星桥自现。',
   theme: {
+    masonry: 'star', shadow: 0x402367, breeze: 0.76,
     skyTop: '#efe4ff', skyBottom: '#b9a3e8', accent: '#6a3fb5',
     haze: '#dccdf7', hazeAmount: 0.2
   },

@@ -155,6 +155,16 @@ for (const [width, height] of [[320, 568], [844, 390], [1440, 900]]) {
 }
 console.log('input ok: cancel, second pointer, right click, three viewport projections');
 
+// A planted shoe stays anchored while the torso loads it. The skirt returns to rest.
+const actor = game.ida;
+actor.pivot(0, Math.PI / 2, 0.25, 0);
+assert.ok(actor.body.position.x < 0 && actor.body.rotation.z > 0);
+assert.ok(actor.fabric.every(({position,rest}) => position.array.some((x,i) => x !== rest[i])));
+actor.pivot(0, Math.PI / 2, 0.75, 0);
+assert.ok(actor.body.position.x > 0 && actor.body.rotation.z < 0);
+actor.resetStride();
+for (const { position, rest } of actor.fabric) assert.deepEqual(position.array, rest);
+
 // Every act should offer at least one reachable grip, even on narrow screens.
 for (const [width, height] of [[320,568],[844,390],[1280,800]]) {
   game._handleResize(width, height);
@@ -197,6 +207,11 @@ for (const [width, height] of [[320,568],[844,390],[1280,800]]) {
         assert.equal(game.cameraRig.viewIndex, v);
         drag(false);
         assert.equal(game.cameraRig.viewIndex, (v + 1) % 4);
+        assert.equal(ring.userData.compassRing.lockTime, 0);
+        game._onFrame(0, 0.1);
+        assert.ok(grips.every(d => d.grip.position.y < 0));
+        game._onFrame(0.1, 0.1);
+        assert.ok(grips.every(d => d.grip.position.y > 0));
       }
     }
   }

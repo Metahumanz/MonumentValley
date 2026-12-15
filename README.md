@@ -113,6 +113,8 @@ MV_VIEWS=/tmp/mv-review MV_CHAPTERS=8,9,10 npm run smoke
 MV_VIEWS=/tmp/mv-review MV_WALK=1 npm run smoke
 # 角色八方向、旋转手柄与手机画面
 MV_FACING=1 MV_VIEWS=/tmp/mv-look npm run smoke
+# 手柄回弹与独立音效（44.1 kHz 单声道 Float32 LE）
+MV_FEEDBACK=1 MV_VIEWS=/tmp/mv-feedback npm run smoke
 ```
 
 第三条命令在 `walk/` 下输出第一章从起点到楼梯下方的 40 张近景。每条路径边等分为十帧，便于逐帧检查落脚位置和衣摆。标准交互测试仍单独运行 `npm run smoke`。

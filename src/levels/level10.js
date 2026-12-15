@@ -27,6 +27,7 @@ export const level10 = {
   subtitle: 'The Summit',
   description: '走过最后三座高庭，所有机关归于寂静。',
   theme: {
+    masonry: 'star', shadow: 0x211344, breeze: 0.61,
     skyTop: '#2b2055', skyBottom: '#7a5fb8', accent: '#f0c14b',
     haze: '#493a7d', hazeAmount: 0.22
   },

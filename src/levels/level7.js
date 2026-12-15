@@ -25,6 +25,7 @@ export const level7 = {
   subtitle: 'The Totem',
   description: '沉默的石柱从不说话，却一路托你过海。',
   theme: {
+    masonry: 'tide', shadow: 0x145366, breeze: 1.42,
     skyTop: '#eefcf8', skyBottom: '#a9e7d9', accent: '#0f9c8c',
     haze: '#d6f6ef', hazeAmount: 0.14
   },

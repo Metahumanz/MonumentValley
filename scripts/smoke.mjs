@@ -285,6 +285,27 @@ async function run() {
       return;
     }
 
+    // Render the actual attack envelopes without requiring a speaker or changing system audio.
+    const peaks = await cdp.evalJs(`(async () => {
+      const live = window.gameInstance.levelFlow.sound;
+      const peaks = [];
+      for (const cue of ['playPathTap','playDetent']) {
+        for (const muted of [false, true]) {
+          const sound = new live.constructor();
+          const ctx = new OfflineAudioContext(1, 13230, 44100);
+          sound.ctx = ctx;
+          sound.masterGain = ctx.destination;
+          sound.pendingAmbient = null;
+          sound.muted = muted;
+          sound[cue](1);
+          const samples = (await ctx.startRendering()).getChannelData(0);
+          peaks.push(samples.reduce((max,v) => Math.max(max,Math.abs(v)), 0));
+        }
+      }
+      return peaks;
+    })()`);
+    assert(peaks.every((p,i) => i % 2 ? p === 0 : p > 0.03 && p < 1), 'Invalid cue peaks: ' + peaks);
+
     // c. Load all 10 levels (1..10) and check geometry stability
     const geoCounts = [];
     for (let id = 1; id <= 10; id++) {
@@ -350,6 +371,9 @@ async function run() {
       }
     }
     assert(walked, `Expected Ida to walk to ${walkTarget.targetId} and record _levelSteps >= 1`);
+
+    assert(await cdp.evalJs('Number.isFinite(window.gameInstance.levelFlow.sound._lastTap)'),
+      'Path click should trigger the audio cue');
 
     // e. Mechanism interaction on Level 1: click must NOT trigger; real CDP drag must rotate
     const handleTarget = await cdp.evalJs(`(() => {

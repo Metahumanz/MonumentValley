@@ -19,6 +19,7 @@ export const level2 = {
   subtitle: 'The Cloister',
   description: '推开一扇石门，往往会站在另一座高墙之上。',
   theme: {
+    masonry: 'tide', shadow: 0x285f70, breeze: 1.15,
     skyTop: '#dff3ee', skyBottom: '#9fd9d0', accent: '#0f8f83',
     haze: '#c7ece5', hazeAmount: 0.16
   },

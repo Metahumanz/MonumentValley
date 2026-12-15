@@ -101,10 +101,11 @@ export class LevelFlow {
   onOrbitSettled(changed) {
     if (!this.builder) return;
     this.builder.graph.refresh();
-    if (!changed) {
-      this.sound?.playRotateSnap();
-      return;
+    this.sound?.playDetent(changed);
+    for (const ring of this.builder.compassRings) {
+      ring.userData.compassRing.lockTime = 0;
     }
+    if (!changed) return;
 
     const graph = this.builder.graph;
     const pulsed = new Set();
@@ -144,8 +145,8 @@ export class LevelFlow {
     this.callbacks.closeResultModals();
     this.cameraRig.resetOrbit();
 
-    this.builder = new Builder();
     const data = getLevelById(levelId);
+    this.builder = new Builder(data.theme);
     this.currentLevel = data;
     this.currentLevelIndex = levels.findIndex(l => l.id === levelId);
     this.runStats.resetLevelCounters();
@@ -193,7 +194,13 @@ export class LevelFlow {
     this.builder._live = true;
 
     this.builder.group.traverse(o => {
-      if (o.userData && o.userData.waterMat) this.builder.waterMeshes.push(o.userData.waterMat);
+      const water = o.userData?.waterMat;
+      if (water) {
+        if (o.userData.isSea) {
+          water.uniforms.uSeaStyle.value = theme.masonry === 'star' ? 2 : theme.masonry === 'tide' ? 1 : 0;
+        }
+        this.builder.waterMeshes.push(water);
+      }
       if (o.userData && o.userData.compassRing) this.builder.compassRings.push(o);
     });
 
@@ -330,6 +337,7 @@ export class LevelFlow {
     const portalTarget = graph.getPortalTarget(nodeId);
 
     const runWalk = (pathIds) => {
+      this.sound?.playPathTap(pathIds.length - 1);
       this.effects.spawnTapRipple?.(nodeId);
       const steps = pathIds.map(id => ({ id, position: graph.pos(id).clone() }));
       this.ida.walkPath(

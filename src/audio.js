@@ -239,6 +239,43 @@ class SoundEngine {
     return semiToHz(this.rootHz, sc[idx] + oct * 12);
   }
 
+  // Short, dry attacks keep input cues distinct from the sustained puzzle chords.
+  _strike(hz, endHz, volume, duration, delay = 0, type = 'sine') {
+    const t = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const env = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(hz, t);
+    osc.frequency.exponentialRampToValueAtTime(endHz, t + duration * 0.55);
+    env.gain.setValueAtTime(0, t);
+    env.gain.linearRampToValueAtTime(volume, t + 0.004);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+    osc.connect(env);
+    env.connect(this.masterGain);
+    osc.start(t);
+    osc.stop(t + duration + 0.01);
+  }
+
+  playPathTap(distance) {
+    if (this.muted) return;
+    this.init();
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (now - this._lastTap < 0.065) return;
+    this._lastTap = now;
+    const pitch = this.noteHz(Math.min(3, Math.floor(distance / 2)), 2);
+    this._strike(pitch * 1.03, pitch, 0.085, 0.24);
+    this._strike(pitch * 2, pitch * 2, 0.021, 0.105, 0.012);
+  }
+
+  playDetent(changed) {
+    if (this.muted) return;
+    this.init();
+    if (!this.ctx) return;
+    this._strike(1450, 460, 0.055, 0.044, 0, 'triangle');
+    this._strike(265, 104, changed ? 0.13 : 0.065, 0.115, 0.029);
+  }
+
   // Melodic wooden marimba / kalimba footstep tuned to the chapter's scale
   playStep() {
     if (this.muted) return;

@@ -73,6 +73,7 @@ const FRAG = /* glsl */`
   uniform float uAoHeight;
   uniform float uAoStrength;
   uniform float uDetail;
+  uniform float uMasonry;
   uniform vec2 uCamDirXZ;
   uniform vec2 uCamRightXZ;
   varying vec3 vWorldNormal;
@@ -105,6 +106,26 @@ const FRAG = /* glsl */`
         float courseLine = 1.0 - smoothstep(0.0, 0.032, min(cy, 1.0 - cy));
         float topRim = smoothstep(0.90, 0.99, cy);
         col *= 1.0 - courseLine * 0.035;
+        // Repeat once per world unit so optical joins share the same ornament.
+        if (uMasonry > 0.5) {
+          float along = ax.x >= ax.z ? vWorldPos.z : vWorldPos.x;
+          float x = abs(fract(along + 0.5) - 0.5);
+          float relief;
+          if (uMasonry < 1.5) {
+            // Recessed rectangular sandstone panels.
+            relief = max(x - 0.39, abs(cy - 0.5) - 0.37);
+          } else if (uMasonry < 2.5) {
+            // Scalloped lintels.
+            relief = length(vec2(x, max(cy - 0.42, 0.0))) - 0.38;
+          } else {
+            // Diamond frieze beneath the cornice.
+            relief = x + abs(cy - 0.72) - 0.14;
+          }
+          float aa = clamp(fwidth(relief), 0.018, 0.18);
+          float line = (1.0 - smoothstep(0.0, aa, abs(relief))) * min(1.0, 0.036 / aa);
+          col = mix(col, uCore, line * 0.36);
+          col = mix(col, uTop, 0.085 * smoothstep(0.82, 0.92, cy));
+        }
         col = mix(col, min(col * 1.05, vec3(1.0)), topRim * 0.35);
       }
       // Ultra-subtle screen-printed gouache / sandstone paper grain
@@ -154,6 +175,7 @@ export function makePalette(baseHex, opts = {}) {
   };
 
   pal.material = new THREE.ShaderMaterial({
+    extensions: { derivatives: true },
     uniforms: {
       uTop: { value: pal.top },
       uLit: { value: pal.lit },
@@ -162,6 +184,7 @@ export function makePalette(baseHex, opts = {}) {
       uAoBase: { value: pal.aoBase },
       uAoHeight: { value: pal.aoHeight },
       uAoStrength: { value: pal.aoStrength },
+      uMasonry: { value: ({ sandstone: 1, tide: 2, star: 3 })[opts.masonry] || 0 },
       uDetail: { value: pal.plain ? 0.0 : 1.0 },
       uCamPos: shared.uCamPos,
       uCamDirXZ: shared.uCamDirXZ,

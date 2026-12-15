@@ -23,6 +23,7 @@ export const level6 = {
   subtitle: 'The Rookery',
   description: '黑鸦守在旧阶之上，借它们的脚步才能前行。',
   theme: {
+    masonry: 'star', shadow: 0x211b4d, breeze: 0.52,
     skyTop: '#241d3c', skyBottom: '#6b4870', accent: '#ffb454',
     haze: '#3c2c55', hazeAmount: 0.24
   },

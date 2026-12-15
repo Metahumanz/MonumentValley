@@ -23,6 +23,7 @@ export const level5 = {
   subtitle: 'The Labyrinth',
   description: '高处与低处随视角相接，咬合的齿轮牵动远方。',
   theme: {
+    masonry: 'tide', shadow: 0x334f52, breeze: 0.81,
     skyTop: '#e7f3ea', skyBottom: '#b6d9c6', accent: '#2f7d5c',
     haze: '#d3ead9', hazeAmount: 0.16
   },

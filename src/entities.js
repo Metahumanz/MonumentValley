@@ -87,6 +87,12 @@ export class Ida {
     const hem = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.197, 0.207, 0.025, 22)), hemPal.material);
     hem.position.y = -0.129;
     skirt.add(hem);
+    // Both meshes sample the same displacement field in skirt coordinates.
+    this.fabric = [skirt, hem].map(mesh => {
+      const position = mesh.geometry.attributes.position;
+      position.setUsage(THREE.DynamicDrawUsage);
+      return { position, rest: position.array.slice(), offset: mesh === hem ? hem.position.y : 0 };
+    });
 
     const bootMat = new THREE.MeshBasicMaterial({ color: 0x243046 });
     const legMat = new THREE.MeshBasicMaterial({ color: 0x465367 });
@@ -290,6 +296,21 @@ export class Ida {
     connect(shin, knee, ankle);
   }
 
+  drape(sway, lift, trail) {
+    for (const { position, rest, offset } of this.fabric) {
+      for (let i = 0; i < rest.length; i += 3) {
+        const x = rest[i], y = rest[i + 1], z = rest[i + 2];
+        const free = smooth(THREE.MathUtils.clamp((0.135 - y - offset) / 0.26, 0, 1));
+        const front = Math.max(0, z * 5);
+        // Bias the raised front fold toward the passing knee. Keep the waist fixed.
+        position.setXYZ(i / 3, x - free * sway * 0.023,
+          y + free * (front * lift * (0.026 - x * sway * 0.08) + x * sway * 0.042),
+          z + free * (front * lift * 0.025 - trail * 0.023));
+      }
+      position.needsUpdate = true;
+    }
+  }
+
   // Take two short pivot steps per quarter turn. Subtracting pelvis yaw
   // keeps the planted shoe fixed in world space until the other one lands.
   pivot(yaw, angle, progress, initialLook) {
@@ -299,13 +320,20 @@ export class Ida {
     const f = phase - beat;
     const swing = Math.sin(Math.PI * f);
     const facing = angle * smooth(progress);
+    const support = beat % 2 ? Math.sign(angle) : -Math.sign(angle);
+    const transfer = support * swing * (1 + 0.23 * Math.cos(Math.PI * f));
+    const arc = Math.sin(progress * Math.PI);
     const first = Math.sign(angle);
     this.group.rotation.y = yaw + facing;
     this.headGroup.rotation.y = initialLook * (1 - progress) + first * 0.34 * Math.sin(progress * Math.PI);
     this.body.rotation.y = first * 0.16 * Math.sin(progress * Math.PI);
     this.gown.rotation.y = -this.body.rotation.y * 0.65;
-    this.cape.rotation.y = -this.body.rotation.y * 1.7;
-    this.body.position.x = (beat % 2 ? first : -first) * 0.025 * swing;
+    this.cape.rotation.set(0.12 * arc, -first * arc * (0.32 + 0.11 * progress), 0.06 * transfer);
+    this.body.position.set(0.039 * transfer, 0.018 * swing - 0.022 * arc, 0.016 * arc);
+    this.body.rotation.x = 0.042 * arc;
+    this.body.rotation.z = -0.047 * transfer;
+    this.headGroup.rotation.z = 0.032 * transfer;
+    this.drape(-first * arc, 0.46 * swing, arc);
     for (const leg of this.legs) {
       const moving = (beat % 2 === 0) === (leg.side === first);
       const plantedTurns = Math.floor(beat / 2) + (beat % 2 && !moving ? 1 : 0);
@@ -315,6 +343,8 @@ export class Ida {
   }
 
   resetStride() {
+    this.drape(0, 0, 0);
+    this.headGroup.rotation.z = 0;
     this.body.position.set(0, 0, 0);
     this.body.rotation.set(0, 0, 0);
     this.gown.rotation.set(0, 0, 0);
@@ -679,9 +709,10 @@ export class Ida {
           this.body.position.set(side * swing * 0.031, swing * (onStairs ? 0.095 : 0.037), 0);
           this.body.rotation.set(0.045 * swing, side * 0.09 * swing, -side * swing * 0.045);
           this.headGroup.rotation.z = side * swing * 0.025;
-          this.gown.rotation.y = -side * 0.055 * swing;
-          this.cape.rotation.set(0.13 * swing, -side * 0.15 * swing, 0);
-          this.gown.rotation.set(-0.09 * swing, 0, side * 0.08 * swing);
+          const lag = swing * (1 - 0.42 * Math.cos(Math.PI * f));
+          this.drape(side * lag, swing * (onStairs ? 1.45 : 1), lag);
+          this.cape.rotation.set(0.18 * lag, -side * 0.16 * lag, side * 0.05 * swing);
+          this.gown.rotation.set(-0.055 * swing, -side * 0.08 * lag, side * 0.04 * swing);
           this.hatRig.rotation.x = -0.06 - 0.07 * swing;
           for (const leg of this.legs) {
             const planted = leg.side === side;

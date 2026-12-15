@@ -24,6 +24,7 @@ export const level8 = {
   subtitle: 'The Box',
   description: '潮水退去后，藏在石匣底部的阶梯才会浮现。',
   theme: {
+    masonry: 'tide', shadow: 0x315d59, breeze: 0.94,
     skyTop: '#e9f8f0', skyBottom: '#9bd2c3', accent: '#2f8f7a',
     haze: '#c9e9dd', hazeAmount: 0.18
   },

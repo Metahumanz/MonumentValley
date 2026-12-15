@@ -8,7 +8,8 @@ const PICK_MATERIAL = new THREE.MeshBasicMaterial({ visible: false });
 PICK_MATERIAL.userData.shared = true;
 
 export class Builder {
-  constructor() {
+  constructor(theme = {}) {
+    this.theme = theme;
     this.group = new THREE.Group();
     this.group.name = 'LevelRoot';
     this.graph = new WalkGraph();
@@ -41,7 +42,13 @@ export class Builder {
   }
 
   pal(name, baseHex, opts) {
-    this.palettes[name] = makePalette(baseHex, opts);
+    this.palettes[name] = makePalette(baseHex, { masonry: this.theme.masonry, ...opts });
+    if (this.theme.shadow !== undefined && !opts?.plain) {
+      const tint = new THREE.Color(this.theme.shadow);
+      const stone = this.palettes[name];
+      stone.shade.lerp(tint, 0.18);
+      stone.core.lerp(tint, 0.24);
+    }
     return this.palettes[name];
   }
 
