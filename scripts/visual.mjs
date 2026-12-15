@@ -1,14 +1,24 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 // Run inside the smoke browser's disposable profile, with the normal RAF paused.
 export async function captureViews(cdp, dir) {
   mkdirSync(dir, { recursive: true });
   await cdp.evalJs('window.gameInstance.loop.stop(); true');
+  if (process.env.MV_ACTORS) return captureActors(cdp, dir);
   if (process.env.MV_WALK) return captureStride(cdp, dir);
   await cdp.evalJs('window.gameInstance._handleResize(960, 540); true');
   for (let id = 1; id <= 10; id++) {
     if (process.env.MV_CHAPTERS && !process.env.MV_CHAPTERS.split(',').includes(String(id))) continue;
+    if (process.env.MV_MOTION) {
+      const route = readFileSync('scripts/routes.txt', 'utf8').trim().split('\n')[id - 1];
+      const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(route)})`);
+      for (const { name, png } of frames) {
+        writeFileSync(join(dir, `${String(id).padStart(2,'0')}-${name}.png`), Buffer.from(png,'base64'));
+      }
+      console.log('motion', id, frames.map(f => f.name).join(', '));
+      continue;
+    }
     const { acts, views } = await cdp.evalJs(`(() => {
       const g = window.gameInstance;
       g.loadLevel(${id}, {showCurtain:false});
@@ -75,5 +85,104 @@ async function captureStride(cdp, dir) {
       return canvas.toDataURL().split(',')[1];
     })()`);
     writeFileSync(join(dir,'walk',String(i).padStart(2,'0')+'.png'), Buffer.from(data,'base64'));
+  }
+}
+
+// Serialize this function into the disposable browser so the same route runs
+// against the live renderer. Stop at each mechanism's first moving pose.
+async function motionFrames(id, route) {
+  const g = window.gameInstance;
+  const { virtualClock } = await import('/scripts/motion.mjs');
+  window.motionTick ||= virtualClock();
+  g.loadLevel(id, {showCurtain: false});
+  g.levelFlow._fx.clearTimers();
+  const frames = [], seen = new Set(), age = new Map();
+  const { mechanisms } = g.builder;
+  let time = 0;
+  for (const action of ['', ...route.split(' ')]) {
+    if (action.startsWith('#')) mechanisms.find(m => m.id === action.slice(1)).step();
+    else if (action.startsWith('@')) {
+      const delta = (+action.slice(1) - g.cameraRig.viewIndex + 4) % 4;
+      g.orbitScene(delta === 3 ? -1 : delta);
+    } else if (action) g.tapTile(action);
+    for (let n = 0; TWEEN.getAll().length; n++) {
+      if (n > 2000) throw Error('Motion did not settle at ' + action);
+      window.motionTick();
+      time += 0.02;
+      g.syncRider();
+      g.syncMechanismHandles(false);
+      const names = [];
+      for (const m of mechanisms) {
+        if (!m.inTransit || seen.has(m)) continue;
+        const elapsed = (age.get(m) || 0) + 20;
+        age.set(m, elapsed);
+        const at = m.isOpen !== undefined ? 320 : m.stations ? 280 : m.positions ? 180 : 80;
+        if (elapsed >= at) {
+          names.push(m.id);
+          seen.add(m);
+        }
+      }
+      if (names.length) {
+        g._onFrame(time, 0.02);
+        frames.push({ name: names.join('+'), png: g.renderer.domElement.toDataURL().split(',')[1] });
+      }
+    }
+  }
+  if (g.ida.currentTileId !== g.levelRuntime.goalNodeId) throw Error('Route failed in ' + id);
+  return frames;
+}
+
+// Sample an actual corner, the guide crossing and a ferry carrying its rider.
+async function captureActors(cdp, dir) {
+  await cdp.evalJs(`(async () => {
+    const g = window.gameInstance;
+    g.renderer.setPixelRatio(1);
+    g._handleResize(360,360);
+    window.advanceMotion = (await import('/scripts/motion.mjs')).virtualClock();
+  })()`);
+  for (const id of [1,6,7]) {
+    await cdp.evalJs(`(() => {
+      const g = window.gameInstance;
+      g.loadLevel(${id}, {showCurtain:false});
+      g.levelFlow._fx.clearTimers();
+      const tick = window.advanceMotion;
+      function settle() {
+        for(let i=0;i<1500 && TWEEN.getAll().length;i++) {
+          tick();
+          g.syncRider();
+        }
+      }
+      settle();
+      if (${id} === 1) {
+        g.tapTile('west_s');
+        for(let i=0;i<500 && g.ida.currentTileId!=='west_app';i++) tick();
+        window.subject = g.ida.group;
+      } else if (${id} === 6) {
+        g.tapTile('plate');
+        window.subject = g.builder.group.children.find(o=>o.name==='Crow' && o.position.z===8);
+        for(let i=0;i<1000 && window.subject.position.z===8;i++) tick();
+      } else {
+        g.tapTile('totem_top');
+        settle();
+        const ferry = g.builder.mechanisms.find(m=>m.id==='totem_ferry');
+        window.subject = ferry.group;
+        ferry.step();
+      }
+    })()`);
+    for (let i = 0; i < 12; i++) {
+      const data = await cdp.evalJs(`(() => {
+        const g = window.gameInstance;
+        for(let j=0;j<${i === 0 ? 0 : id === 1 ? 3 : id === 6 ? 7 : 3};j++) window.advanceMotion();
+        g.syncRider();
+        g.cameraRig.cameraTarget.copy(window.subject.position);
+        g.cameraRig.cameraTarget.y += ${id === 7 ? -1 : 0.44};
+        g.cameraRig._syncCameraPose();
+        g.camera.zoom = ${id === 7 ? 2.65 : 7.5};
+        g.camera.updateProjectionMatrix();
+        g._onFrame(1 + ${i * (id === 6 ? 0.14 : 0.06)}, 0.016);
+        return g.renderer.domElement.toDataURL().split(',')[1];
+      })()`);
+      writeFileSync(join(dir, id + '-' + String(i).padStart(2,'0') + '.png'), Buffer.from(data,'base64'));
+    }
   }
 }

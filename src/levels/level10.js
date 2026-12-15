@@ -338,7 +338,7 @@ export const level10 = {
       axis: 'x', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false,
       act: 2
     }).attach(act2.group);
-    a2Bridge.addTile(0, 0, 0, 'a2_db', gold, { thickness: 0.55 });
+    a2Bridge.addTile(0, 0, 0, 'a2_db', gold);
 
     let a2CrowOnPlate = false;
     g.chain([a2Start, a2S1]);
@@ -468,8 +468,7 @@ export const level10 = {
       act: 3
     }).attach(act3.group);
     a3Barge.addTile(0, 0, 0, 'a3_barge_tile', gold, { thickness: 0.06, w: 0.84, d: 0.84, hitboxOnly: true });
-    a3Barge.group.add(a3Totem.group);
-    a3Totem.group.position.set(0, 0, 0);
+    a3Totem.mount(a3Barge);
     b.pickers.push({ object: a3Totem.group, kind: 'both', ref: a3Barge.tiles[0].object, mechanism: a3Barge, act: 3 });
     a3Barge.updateNodes();
 
@@ -640,32 +639,23 @@ export const level10 = {
       if (crowArm.stepIndex === 1 || crowArm.stepIndex === 3) {
         crowMarching = true;
         crowArm.setLocked(true, { animate: false, silent: true });
-        a2CrowOnPlate = true;
         balCoupled = false;
         collarBalA.userData.setCoupled(false);
         collarBalB.userData.setCoupled(false);
-        a2HoldProp.userData.setPressed(true);
         templeCrow.squawk();
-        const prog = { z: -4 };
-        new TWEEN.Tween(prog)
-          .to({ z: 0 }, 860)
-          .easing(TWEEN.Easing.Quadratic.InOut)
-          .onUpdate(() => {
-            templeCrow.group.position.set(2, 2 + Math.abs(Math.sin((prog.z + 4) * Math.PI)) * 0.08, prog.z);
-          })
-          .onComplete(() => {
-            templeCrow.group.position.set(2, 2.06, 0);
-            crowMarching = false;
-            crowArm.setLocked(false, { animate: false, silent: true });
-            templeCrow.squawk();
-            a2Bridge.setOpen(true, 760);
-            if (ctx && ctx.spawnPulse) {
-              ctx.spawnPulse(new THREE.Vector3(2, 2.06, 0), 0xf0c14b);
-              ctx.spawnPulse(new THREE.Vector3(-2, 0.06, -1), 0xf0c14b);
-            }
-            g.refresh();
-          })
-          .start();
+        templeCrow.marchTo(new THREE.Vector3(2, 2.072, 0), () => {
+          a2CrowOnPlate = true;
+          a2HoldProp.userData.setPressed(true);
+          crowMarching = false;
+          crowArm.setLocked(false, { animate: false, silent: true });
+          templeCrow.squawk();
+          a2Bridge.setOpen(true, 760);
+          if (ctx && ctx.spawnPulse) {
+            ctx.spawnPulse(new THREE.Vector3(2, 2.06, 0), 0xf0c14b);
+            ctx.spawnPulse(new THREE.Vector3(-2, 0.06, -1), 0xf0c14b);
+          }
+          g.refresh();
+        });
       }
     };
 

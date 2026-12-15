@@ -326,6 +326,7 @@ export function holdPlate({ color = 0xffb454, pal }) {
   g.userData.pad = pad;
 
   g.userData.setPressed = (down) => {
+    if (g.userData.pressed === down) return;
     g.userData.pressed = down;
     new TWEEN.Tween(pad.position)
       .to({ y: down ? 0.032 : 0.09 }, 160)

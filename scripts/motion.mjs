@@ -1,0 +1,136 @@
+// Sample the actual route tweens at a fixed cadence, including chained switches.
+export function virtualClock() {
+  let now = 0;
+  const start = TWEEN.Tween.prototype.start;
+  TWEEN.Tween.prototype.start = function (time = now, ...args) {
+    return start.call(this, time, ...args);
+  };
+  return () => {
+    now += 20;
+    TWEEN.update(now);
+  };
+}
+
+// Separating-axis test for two oriented boxes. A broad phase rejects distant pairs.
+function box(mesh, name, owner) {
+  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+  const local = mesh.geometry.boundingBox;
+  const world = mesh.matrixWorld;
+  const axes = [0, 1, 2].map(i => new THREE.Vector3().setFromMatrixColumn(world, i));
+  const half = local.getSize(new THREE.Vector3()).multiplyScalar(0.5).toArray();
+  axes.forEach((axis, i) => { half[i] *= axis.length(); axis.normalize(); });
+  return { name, owner, axes, half, center: local.getCenter(new THREE.Vector3()).applyMatrix4(world),
+    bounds: local.clone().applyMatrix4(world) };
+}
+
+function overlap(a, b) {
+  if (!a.bounds.intersectsBox(b.bounds)) return 0;
+  const delta = b.center.clone().sub(a.center);
+  let depth = Infinity;
+  const radius = (o, n) => o.axes.reduce((s, v, i) => s + Math.abs(v.dot(n)) * o.half[i], 0);
+  const axes = [...a.axes, ...b.axes];
+  for (const x of a.axes) for (const y of b.axes) axes.push(new THREE.Vector3().crossVectors(x, y));
+  for (const axis of axes) {
+    if (axis.lengthSq() < 1e-9) continue;
+    axis.normalize();
+    depth = Math.min(depth, radius(a, axis) + radius(b, axis) - Math.abs(delta.dot(axis)));
+    if (depth <= 0) return 0;
+  }
+  return depth;
+}
+
+// Keep the individual boxes for inspection before the renderer batches them.
+export function trackStone(Terrain) {
+  const build = Terrain.prototype.build;
+  Terrain.prototype.build = function () {
+    this.inspected = [];
+    const add = this.group.add;
+    this.group.add = mesh => {
+      if (mesh.isMesh && mesh.visible && mesh.geometry.type === 'BoxGeometry') this.inspected.push(mesh);
+      return add.call(this.group, mesh);
+    };
+    try { return build.call(this); } finally { this.group.add = add; }
+  };
+}
+
+export function inspector(g) {
+  const hits = new Map(), seen = new Set(), hidden = new Map();
+  const docks = new Set(), gaps = new Map();
+  let frames = 0, elapsed = 0;
+  const checkDock = () => {
+    const { graph } = g.builder;
+    const { sx, sz } = g.cameraRig.getViewSigns();
+    for (const a of graph.nodes.values()) {
+      if (!a.owner || !graph.isNodeActive(a)) continue;
+      for (const id of a.neighbors) {
+        const b = graph.nodes.get(id);
+        if (!graph.isLinked(a.id, id) || b.owner === a.owner || graph.isPortal(a.id, id)) continue;
+        const key = [a.id, id].sort().join('/');
+        docks.add(key);
+        const delta = a.position.clone().sub(b.position);
+        const k = Math.abs(delta.y) > 0.9 ? delta.y : 0;
+        const x = Math.abs(delta.x - k * sx), z = Math.abs(delta.z - k * sz);
+        if (Math.min(x,z) > 0.02 || Math.abs(Math.max(x,z) - 1) > 0.02 ||
+          (!k && !b.stairDir && Math.abs(delta.y) > 0.02)) gaps.set(key, delta.toArray());
+      }
+    }
+  };
+  const sample = () => {
+    const { builder, activeAct } = g;
+    elapsed += 0.02;
+    for (const animator of builder.animators) animator(elapsed);
+    const active = o => !o.act || !activeAct || o.act === activeAct;
+    const mechanisms = builder.mechanisms.filter(active);
+    if (!mechanisms.some(m => m.inTransit)) return;
+    frames++;
+    builder.group.updateMatrixWorld(true);
+    const stone = [];
+    for (const t of builder.terrains.filter(active)) {
+      for (const mesh of t.inspected) {
+        mesh.updateMatrix();
+        mesh.matrixWorld.multiplyMatrices(t.group.matrixWorld, mesh.matrix);
+        stone.push(box(mesh, t.name + '/' + (mesh.name || 'stair'), t));
+      }
+    }
+    const decks = [];
+    for (const m of mechanisms) {
+      const totem = m.group.children.find(o => o.userData.isTotem);
+      if (totem) {
+        for (const block of totem.children) {
+          if (block.isMesh && !block.material.transparent) decks.push(box(block, m.id + '/body', m));
+        }
+      }
+      for (const tile of m.tiles) {
+        const mesh = tile.object.children[0] || tile.object;
+        decks.push(box(mesh, tile.id, m));
+        const trim = tile.object.children[1];
+        if (trim?.isMesh) decks.push(box(trim, tile.id + '/trim', m));
+        if (m.inTransit) {
+          seen.add(m.id);
+          if (builder.graph.isNodeActive(builder.graph.nodes.get(tile.id))) throw Error('Live moving node ' + tile.id);
+        }
+      }
+    }
+    for (const a of decks) {
+      if (!a.owner.inTransit) continue;
+      for (const b of [...stone, ...decks]) {
+        if (a.owner === b.owner) continue;
+        const depth = overlap(a, b);
+        const key = a.name + ' / ' + b.name;
+        if (depth > 0.005 && depth > (hits.get(key) || 0)) hits.set(key, +depth.toFixed(4));
+      }
+    }
+    const direction = g.cameraRig.getCamDir();
+    const head = g.ida.group.position.clone();
+    head.y += 0.59;
+    const ray = new THREE.Ray(head, direction);
+    const target = new THREE.Vector3();
+    for (const item of [...stone, ...decks]) {
+      if (ray.intersectBox(item.bounds, target) && head.distanceTo(target) > 0.15) {
+        hidden.set(g.ida.currentTileId, item.name);
+        break;
+      }
+    }
+  };
+  return { sample, checkDock, report: () => ({frames, docks:docks.size, gaps:Object.fromEntries(gaps), moving:[...seen], hits:Object.fromEntries(hits), hidden:Object.fromEntries(hidden)}) };
+}

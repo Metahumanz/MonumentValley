@@ -196,7 +196,7 @@ export const level5 = {
       axis: 'z', openAngle: 0, closedAngle: -Math.PI / 2, initialOpen: false,
       act: 2
     }).attach(act2.group);
-    optWing.addTile(0, 0, 0, 'a2_opt', gold, { thickness: 0.55 });
+    optWing.addTile(0, 0, 0, 'a2_opt', gold);
 
     // Upper Escher Terrace (y = 2) -> View 3 (270°) Optical Sanctuary (y = 4)
     const a2Top = vault.cell(7, 2, -1, { id: 'a2_top', palette: 'moss' });

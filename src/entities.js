@@ -52,6 +52,9 @@ function planFootfalls(from, to, a, b, distance, rise, continuing, through) {
   return [{ p: continuing ? -half : 0, y: 0 }, ...stops, { p: through ? 1 + half : 1, y: rise }];
 }
 
+const smooth = x => x * x * (3 - 2 * x);
+const shortestTurn = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+
 export class Ida {
   constructor() {
     this.group = new THREE.Group();
@@ -215,11 +218,11 @@ export class Ida {
 
   // Two linked segments meet at a forward-facing knee. The ankle is driven
   // by the planted shoe, so torso sway never drags the support foot along.
-  poseLeg(leg, z, lift, swing) {
+  poseLeg(leg, z, lift, swing, footYaw = 0) {
     const { foot, thigh, shin, side, arm } = leg;
     const hip = new THREE.Vector3(side * 0.064 + this.body.position.x, 0.35 + this.body.position.y, 0);
-    foot.position.set(side * 0.069, lift, z);
-    foot.rotation.x = swing * 0.27;
+    foot.position.set(side * 0.069 * Math.cos(footYaw), lift, z - side * 0.069 * Math.sin(footYaw));
+    foot.rotation.set(swing * 0.27, footYaw, 0, 'YXZ');
     arm.rotation.x = z * 2.9;
     arm.rotation.z = side * 0.21;
     const ankle = foot.position.clone();
@@ -238,6 +241,29 @@ export class Ida {
     };
     connect(thigh, hip, knee);
     connect(shin, knee, ankle);
+  }
+
+  // Take two short pivot steps per quarter turn. Subtracting pelvis yaw
+  // keeps the planted shoe fixed in world space until the other one lands.
+  pivot(yaw, angle, progress, initialLook) {
+    const pairs = Math.ceil(Math.abs(angle) / (Math.PI / 2 + 1e-5));
+    const phase = progress * pairs * 2;
+    const beat = Math.min(2 * pairs - 1, Math.floor(phase));
+    const f = phase - beat;
+    const swing = Math.sin(Math.PI * f);
+    const facing = angle * smooth(progress);
+    const first = Math.sign(angle);
+    this.group.rotation.y = yaw + facing;
+    this.headGroup.rotation.y = initialLook * (1 - progress) + first * 0.34 * Math.sin(progress * Math.PI);
+    this.body.rotation.y = first * 0.16 * Math.sin(progress * Math.PI);
+    this.gown.rotation.y = -this.body.rotation.y * 0.65;
+    this.body.position.x = (beat % 2 ? first : -first) * 0.025 * swing;
+    for (const leg of this.legs) {
+      const moving = (beat % 2 === 0) === (leg.side === first);
+      const plantedTurns = Math.floor(beat / 2) + (beat % 2 && !moving ? 1 : 0);
+      const footAngle = angle * (plantedTurns + (moving ? smooth(f) : 0)) / pairs;
+      this.poseLeg(leg, 0, moving ? swing * 0.052 : 0, moving ? swing : 0, footAngle - facing);
+    }
   }
 
   resetStride() {
@@ -553,7 +579,7 @@ export class Ida {
       const distance = Math.hypot(dx, dz);
       const yaw = this.group.rotation.y;
       const turn = distance > 1e-4 ? Math.atan2(dx, dz) - yaw : 0;
-      const angle = Math.atan2(Math.sin(turn), Math.cos(turn));
+      const angle = shortestTurn(turn);
       const next = steps[i + 2];
       const strideThrough = !onStairs && !isIllusion && next && !stairAt(next.id) &&
         !graph?.isPortal?.(nextStep.id, next.id) &&
@@ -563,8 +589,13 @@ export class Ida {
       const contacts = planFootfalls(from, to, graph?.nodes?.get(curStep.id),
         graph?.nodes?.get(nextStep.id), distance, visDy, continuing, strideThrough);
       const beats = contacts.length - 2;
-      const duration = beats * (onStairs ? 178 : 148);
-      const smooth = x => x * x * (3 - 2 * x);
+      const walkMs = beats * (onStairs ? 190 : 164);
+      const turnMs = Math.abs(angle) > 0.01 ? 70 + Math.abs(angle) * 86 : 0;
+      const duration = turnMs + walkMs;
+      const initialLook = this.headGroup.rotation.y;
+      const lookAhead = next && !graph?.isPortal?.(nextStep.id, next.id)
+        ? THREE.MathUtils.clamp(shortestTurn(Math.atan2(next.position.x - to.x, next.position.z - to.z) - yaw - angle), -0.46, 0.46)
+        : 0;
       let lastContact = 0;
       this.gown.scale.setScalar(1);
       this.presenceRing.visible = false;
@@ -573,20 +604,32 @@ export class Ida {
       const moveTw = new TWEEN.Tween(prog)
         .to({ t: 1 }, duration)
         .onUpdate(() => {
-          const phase = prog.t * beats;
+          const elapsed = prog.t * duration;
+          if (elapsed < turnMs) {
+            this.pivot(yaw, angle, elapsed / turnMs, initialLook);
+            return;
+          }
+          const phase = THREE.MathUtils.clamp((elapsed - turnMs) / walkMs, 0, 1) * beats;
           const beat = Math.min(beats - 1, Math.floor(phase));
           const f = phase - beat;
           const swing = Math.sin(Math.PI * f);
           const side = beat % 2 ? -lead : lead;
           const prev = contacts[beat], support = contacts[beat + 1], target = contacts[beat + 2];
           // The pelvis passes over the planted foot at mid-stance.
-          const p = (support.p + THREE.MathUtils.lerp(prev.p, target.p, f)) / 2;
+          let travel = f;
+          if (!continuing && beat === 0) travel = f * f;
+          if (!strideThrough && beat === beats - 1) travel = 1 - (1 - f) ** 2;
+          const p = (support.p + THREE.MathUtils.lerp(prev.p, target.p, travel)) / 2;
           const ground = (support.y + THREE.MathUtils.lerp(prev.y, target.y, smooth(f))) / 2;
-          this.group.rotation.y = yaw + angle * smooth(Math.min(1, phase));
+          this.group.rotation.y = yaw + angle;
+          this.headGroup.rotation.y = (turnMs ? 0 : initialLook * (1 - smooth(Math.min(1, phase))))
+            + lookAhead * smooth(Math.max(0, phase - beats + 1));
           this.group.position.lerpVectors(startPos, endPos, p);
           this.group.position.y = startPos.y + ground;
           this.body.position.set(side * swing * 0.031, swing * (onStairs ? 0.095 : 0.037), 0);
-          this.body.rotation.set(0.045 * swing, side * 0.12 * swing, -side * swing * 0.045);
+          this.body.rotation.set(0.045 * swing, side * 0.09 * swing, -side * swing * 0.045);
+          this.headGroup.rotation.z = side * swing * 0.025;
+          this.gown.rotation.y = -side * 0.055 * swing;
           this.gown.rotation.set(-0.09 * swing, 0, side * 0.08 * swing);
           this.hatRig.rotation.x = -0.06 - 0.07 * swing;
           for (const leg of this.legs) {
@@ -761,36 +804,73 @@ export class Totem {
     });
   }
 
+  mount(ferry) {
+    ferry.group.add(this.group);
+    this.group.position.set(0, 0, 0);
+    const last = ferry.group.position.clone();
+    const drift = new THREE.Vector3(), velocity = new THREE.Vector3();
+    const goal = new THREE.Vector3();
+    let previousTime;
+    ferry.b.animators.push(time => {
+      const dt = previousTime === undefined ? 0 : Math.min(0.05, time - previousTime);
+      previousTime = time;
+      if (dt <= 0) {
+        last.copy(ferry.group.position);
+        return;
+      }
+      // Damped lateral lag in the two articulated middle blocks only. Neither
+      // the plinth nor the rider's contact plane changes height on braking.
+      goal.subVectors(last, ferry.group.position).multiplyScalar(0.008 / dt);
+      goal.y = 0;
+      goal.clampLength(0, 0.05);
+      last.copy(ferry.group.position);
+      for (let left = dt; left > 0; left -= 0.008) {
+        const h = Math.min(left, 0.008);
+        velocity.addScaledVector(goal, 490 * h).addScaledVector(drift, -490 * h);
+        velocity.multiplyScalar(Math.exp(-19 * h));
+        drift.addScaledVector(velocity, h).clampLength(0, 0.055);
+      }
+      for (const i of [1, 2]) {
+        this.blocks[i].position.x = drift.x * (i === 1 ? 0.62 : 1);
+        this.blocks[i].position.z = drift.z * (i === 1 ? 0.62 : 1);
+      }
+      this.eyes[0].children[0].position.x = -drift.x;
+      this.eyes[1].children[0].position.z = -drift.z;
+    });
+  }
+
   settleBounce() {
     this.blink();
-    new TWEEN.Tween(this.group.scale)
-      .to({ x: 1.05, y: 0.94, z: 1.05 }, 120)
-      .easing(TWEEN.Easing.Quadratic.Out)
-      .onComplete(() => {
-        new TWEEN.Tween(this.group.scale)
-          .to({ x: 1, y: 1, z: 1 }, 160)
-          .easing(TWEEN.Easing.Back.Out)
-          .start();
+    this._settle?.stop();
+    const state = { t: 0 };
+    this._settle = new TWEEN.Tween(state).to({ t: 1 }, 370)
+      .onUpdate(() => {
+        const recoil = Math.sin(state.t * Math.PI * 2) * (1 - state.t) ** 2;
+        this.blocks[1].rotation.y = 0.105 * recoil;
+        this.blocks[2].rotation.y = -0.075 * recoil;
       })
-      .start();
+      .onComplete(() => {
+        this.blocks[1].rotation.y = this.blocks[2].rotation.y = 0;
+        this._settle = null;
+      }).start();
   }
 
   moveTo(x, y, z, duration = 620, onComplete) {
     sound.playTotemMove();
-    new TWEEN.Tween(this.group.scale)
-      .to({ y: 1.06, x: 0.96, z: 0.96 }, duration * 0.35)
-      .yoyo(true).repeat(1)
-      .easing(TWEEN.Easing.Quadratic.Out)
-      .start();
-
-    new TWEEN.Tween(this.group.position)
+    this._move?.stop();
+    this._move = new TWEEN.Tween(this.group.position)
       .to({ x, y, z }, duration)
       .easing(TWEEN.Easing.Cubic.InOut)
-      .onComplete(() => { if (onComplete) onComplete(); })
+      .onComplete(() => {
+        this.settleBounce();
+        onComplete?.();
+      })
       .start();
   }
 
   destroy() {
+    this._settle?.stop();
+    this._move?.stop();
     if (this.blinkTimer) {
       clearInterval(this.blinkTimer);
       this.blinkTimer = null;
@@ -816,9 +896,25 @@ export class Crow {
     });
     const beakPal = makePalette(0xffb300, { plain: true, aoStrength: 0.04 });
 
-    const body = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.1, 0.21, 0.5, 12)), cloak.material);
-    body.position.y = 0.25;
-    this.group.add(body);
+    this.torso = new THREE.Group();
+    this.group.add(this.torso);
+    this.wings = [];
+    this.feet = [-1, 1].map(side => {
+      const foot = new THREE.Group();
+      const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.014, 0.17, 6), cloak.material);
+      shank.position.y = 0.095;
+      const toes = new THREE.Mesh(facet(new THREE.SphereGeometry(1, 8, 5)), beakPal.material);
+      toes.scale.set(0.034, 0.022, 0.067);
+      toes.position.set(0, 0.022, 0.024);
+      foot.position.x = side * 0.063;
+      foot.add(shank, toes);
+      this.group.add(foot);
+      return foot;
+    });
+
+    const body = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.1, 0.19, 0.39, 12)), cloak.material);
+    body.position.y = 0.305;
+    this.torso.add(body);
     this.bodyMesh = body;
 
     // Folded flanking wings
@@ -827,7 +923,8 @@ export class Crow {
       wing.position.set(side * 0.14, 0.3, -0.02);
       wing.rotation.z = side * 0.22;
       wing.rotation.x = Math.PI - 0.15;
-      this.group.add(wing);
+      this.torso.add(wing);
+      this.wings.push(wing);
     }
 
     const shoulders = new THREE.Mesh(
@@ -835,11 +932,11 @@ export class Crow {
       cloak.material
     );
     shoulders.position.y = 0.52;
-    this.group.add(shoulders);
+    this.torso.add(shoulders);
 
     const head = new THREE.Mesh(facet(new THREE.SphereGeometry(0.088, 12, 10)), cloak.material);
     head.position.y = 0.61;
-    this.group.add(head);
+    this.torso.add(head);
 
     const beak = new THREE.Mesh(
       facet(new THREE.ConeGeometry(0.048, 0.19, 6)),
@@ -853,7 +950,7 @@ export class Crow {
     const tail = new THREE.Mesh(facet(new THREE.ConeGeometry(0.1, 0.24, 6)), cloak.material);
     tail.rotation.x = -Math.PI / 2.5;
     tail.position.set(0, 0.34, -0.19);
-    this.group.add(tail);
+    this.torso.add(tail);
 
     const shadow = contactShadow(0.26, 0.18);
     shadow.position.y = 0.012;
@@ -881,28 +978,58 @@ export class Crow {
     if (next >= this.route.length) { this.forward = false; next = this.index - 1; }
     else if (next < 0) { this.forward = true; next = this.index + 1; }
 
-    const a = this.route[this.index], b = this.route[next];
-    const dx = b.x - a.x, dz = b.z - a.z;
-    if (Math.abs(dx) > 0.01 || Math.abs(dz) > 0.01) {
-      this.group.rotation.y = Math.atan2(dx, dz);
-    }
+    const b = this.route[next];
+    this.marchTo(b, () => {
+      this.index = next;
+      this.onStep?.(next, b);
+      if (Math.random() < 0.25) this.squawk();
+    });
+  }
 
+  marchTo(b, arrive) {
+    if (this.isMoving) return;
+    const a = this.group.position.clone();
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const distance = Math.hypot(dx, dz);
+    const yaw = this.group.rotation.y;
+    const turn = shortestTurn(Math.atan2(dx, dz) - yaw);
+    const pivot = Math.abs(turn) * 75;
+    const beats = Math.max(3, Math.round(distance * 3) + 1);
+    const ms = pivot + beats * 138;
+    const plant = n => THREE.MathUtils.clamp(n / (beats - 1), 0, 1);
+    const floor = p => THREE.MathUtils.lerp(a.y, b.y, smooth(Math.max(0, 1 - (1 - p) * distance / 0.44)));
+    const state = { elapsed: 0 };
     this.isMoving = true;
-    const prog = { t: 0 };
-    this._tween = new TWEEN.Tween(prog)
-      .to({ t: 1 }, 620)
-      .easing(TWEEN.Easing.Quadratic.InOut)
+    this._tween = new TWEEN.Tween(state)
+      .to({ elapsed: ms }, ms)
       .onUpdate(() => {
-        const t = prog.t;
-        this.group.position.lerpVectors(a, b, t);
-        this.group.position.y += Math.sin(t * Math.PI) * 0.06;
+        const u = pivot ? Math.min(1, state.elapsed / pivot) : 1;
+        this.group.rotation.y = yaw + turn * smooth(u);
+        this.head.rotation.y = Math.sign(turn) * 0.52 * Math.sin(Math.PI * u);
+        const phase = Math.max(0, (state.elapsed - pivot) / 138);
+        const step = Math.min(beats - 1, Math.floor(phase));
+        const f = phase - step, lift = Math.sin(Math.PI * f);
+        const side = step % 2 ? 1 : -1;
+        const p = (plant(step) + THREE.MathUtils.lerp(plant(step - 1), plant(step + 1), f)) / 2;
+        this.group.position.lerpVectors(a, b, p);
+        this.group.position.y = floor(p);
+        this.torso.position.set(side * 0.023 * lift, 0.029 * lift, 0);
+        this.torso.rotation.z = -side * lift * 0.07;
+        this.head.position.z = 0.054 * lift;
+        this.head.position.y = 0.61 - 0.022 * lift;
+        this.feet.forEach((foot, j) => {
+          const support = j === step % 2;
+          const contact = support ? plant(step) : THREE.MathUtils.lerp(plant(step - 1), plant(step + 1), smooth(f));
+          foot.position.z = (contact - p) * distance;
+          foot.position.y = floor(contact) - floor(p) + (support ? 0 : lift * 0.074);
+          this.wings[j].rotation.z = (j ? 1 : -1) * (0.22 + (support ? 0.1 : 0.26) * lift);
+        });
       })
       .onComplete(() => {
         this.group.position.copy(b);
-        this.index = next;
         this.isMoving = false;
-        if (this.onStep) this.onStep(this.index, b);
-        if (Math.random() < 0.25) this.squawk();
+        this._tween = null;
+        arrive?.();
       })
       .start();
   }

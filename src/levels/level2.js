@@ -175,7 +175,7 @@ export const level2 = {
       axis: 'z', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false,
       act: 2
     }).attach(act2.group);
-    a2Bridge.addTile(0, 0, 0, 'a2_db', gold, { thickness: 0.55 });
+    a2Bridge.addTile(0, 0, 0, 'a2_db', gold);
 
     // Lower East Island (y = 0) -> Cyan Portal
     const a2East1 = cloister.cell(4, 0, 2, { id: 'a2_east1' });

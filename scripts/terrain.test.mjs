@@ -114,3 +114,68 @@ test('stair contacts land on visible treads ascending and descending', () => {
     TWEEN.removeAll();
   }
 });
+
+test('a half-turn takes four alternating pivot steps with a fixed stance foot', () => {
+  const actor = new Ida();
+  actor.walkPath([0, -1].map(z => ({ id: String(z), position: new THREE.Vector3(0, 0, z) })));
+  const tween = actor._activeTweens[0];
+  const turnMs = 70 + Math.PI * 86;
+  for (let i = 0; i < 4; i++) {
+    let anchor;
+    for (const f of [0.15, 0.5, 0.85]) {
+      tween.update(tween._startTime + turnMs * (i + f) / 4);
+      const foot = actor.legs[i % 2].foot.getWorldPosition(new THREE.Vector3());
+      assert.equal(foot.y, 0);
+      if (anchor) assert.ok(foot.distanceTo(anchor) < 1e-6);
+      anchor = foot;
+      assert.ok(actor.legs[1 - i % 2].foot.position.y > 0);
+      assert.equal(actor.group.position.length(), 0);
+    }
+  }
+  actor.stopImmediate();
+  assert.ok(actor.legs.every(leg => leg.foot.rotation.y === 0));
+});
+
+const { Crow, Totem } = await import('../src/entities.js');
+
+test('patrolling crow turns before stepping and triggers arrival only on landing', () => {
+  let arrivals = 0;
+  const crow = new Crow([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)], () => arrivals++);
+  crow.stepPatrol();
+  let tween = crow._tween;
+  tween.update(tween._startTime + tween._duration * 0.4);
+  assert.equal(arrivals, 0);
+  assert.ok(crow.feet.some(f => f.position.y > 0.02));
+  tween.update(tween._startTime + tween._duration + 1);
+  assert.equal(arrivals, 1);
+  crow.stepPatrol();
+  tween = crow._tween;
+  tween.update(tween._startTime + 115);
+  assert.equal(crow.group.position.z, 1);
+  assert.ok(Math.abs(crow.group.rotation.y - Math.PI / 2) < 0.1);
+  crow.destroy();
+  TWEEN.removeAll();
+});
+
+test('Totem inertia stays between plinth and rigid rider surface', () => {
+  const totem = new Totem('passenger', { rideable: true });
+  const ferry = { group: new THREE.Group(), b: new Builder() };
+  totem.mount(ferry);
+  const tick = ferry.b.animators[0];
+  tick(0);
+  ferry.group.position.x = 1;
+  tick(0.05);
+  assert.ok(totem.blocks[2].position.x < 0);
+  totem.settleBounce();
+  for (let i = 1; i <= 60; i++) {
+    tick(0.05 + i / 60);
+    TWEEN.update(TWEEN.now() + i * 17);
+    assert.ok(Math.abs(totem.blocks[2].position.x) <= 0.055);
+    assert.equal(totem.blocks[3].position.x, 0);
+    assert.ok(Math.abs(totem.blocks[3].position.y + 0.36) < 1e-6);
+    assert.equal(totem.group.scale.y, 1);
+  }
+  assert.ok(Math.abs(totem.blocks[2].position.x) < 0.0001);
+  totem.destroy();
+  TWEEN.removeAll();
+});

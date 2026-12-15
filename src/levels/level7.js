@@ -110,8 +110,7 @@ export const level7 = {
       act: 1
     }).attach(act1.group);
     ferry.addTile(0, 0, 0, 'totem_top', gold, { thickness: 0.06, w: 0.84, d: 0.84, hitboxOnly: true });
-    ferry.group.add(totem.group);
-    totem.group.position.set(0, 0, 0);
+    totem.mount(ferry);
     b.pickers.push({ object: totem.group, kind: 'both', ref: ferry.tiles[0].object, mechanism: ferry, act: 1 });
 
     // Sanctuary Lift at (-6, y, 1) — handle retracted while tide is high
@@ -236,7 +235,7 @@ export const level7 = {
       axis: 'x', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false,
       act: 2
     }).attach(act2.group);
-    vaultBridge.addTile(0, 0, 0, 'vb_tile', gold, { thickness: 0.55 });
+    vaultBridge.addTile(0, 0, 0, 'vb_tile', gold);
 
     // Vault Lift (0, y, -3) & Final Altar
     vault.cell(0, -1, -3, { walkable: false, palette: 'deep' });
@@ -259,8 +258,7 @@ export const level7 = {
       act: 2
     }).attach(act2.group);
     ferry2.addTile(0, 0, 0, 'totem2_top', gold, { thickness: 0.06, w: 0.84, d: 0.84, hitboxOnly: true });
-    ferry2.group.add(totem2.group);
-    totem2.group.position.set(0, 0, 0);
+    totem2.mount(ferry2);
     b.pickers.push({ object: totem2.group, kind: 'both', ref: ferry2.tiles[0].object, mechanism: ferry2, act: 2 });
 
     // Vault Rotator at (-2, 0, 0); dial seated lower on pier (-1.02) for zero overlap with Totem #2
@@ -297,7 +295,8 @@ export const level7 = {
     g.rule(['va_w', a2Seal], () => vArm.stepIndex === 3);
     g.rule(['va_e', vs1, vs2], () => vsUp && vArm.stepIndex === 0);
     g.rule(['va_w', vs1, vs2], () => vsUp && vArm.stepIndex === 2);
-    g.rule([vs2, 'vb_tile', 'vlift_top'], () => a2SealPressed && vaultBridge.isOpen && vLift.index === 0);
+    g.rule([vs2, 'vb_tile'], () => vsUp && a2SealPressed && vaultBridge.isOpen);
+    g.rule(['vb_tile', 'vlift_top'], () => a2SealPressed && vaultBridge.isOpen && vLift.index === 0);
     g.rule(['vlift_top', a2Top, goalCell], () => a2SealPressed && vLift.index === 1);
 
     // Act II decor
@@ -341,8 +340,31 @@ export const level7 = {
     /* ============================================================ RUNTIME */
     let transitioned = false;
 
+    // A pressure plate can be released again before its stones finish rising.
+    // Keep the route unavailable until the latest animation physically docks.
+    const moveStones = (terrain, ids, up, depth, duration) => {
+      terrain.motion?.stop();
+      for (const id of ids) g.block(id);
+      terrain.motion = new TWEEN.Tween(terrain.parentGroup.position)
+        .to({ y: up ? 0 : depth }, duration)
+        .easing(up ? TWEEN.Easing.Cubic.Out : TWEEN.Easing.Quadratic.In)
+        .onComplete(() => {
+          terrain.motion = null;
+          terrain.syncNodes();
+          if (up) {
+            for (const id of ids) g.unblock(id);
+            sound.playRotateSnap();
+          }
+        }).start();
+    };
+    const causewayIds = Array.from({ length: 6 }, (_, i) => 'stone' + i);
+    const vaultIds = [vs1, vs2];
+    ferry.supportsTile = id => !causewayLatched && causewayIds.includes(id);
+    ferry2.supportsTile = id => vaultIds.includes(id);
+    for (const id of [...causewayIds, ...vaultIds]) g.block(id);
+
     const updateCauseway = () => {
-      const atMidPlate = !ferry.dragging && ferry.index === 1;
+      const atMidPlate = !ferry.inTransit && ferry.index === 1;
       const shouldBeUp = causewayLatched || atMidPlate;
       channelHoldProp.userData.setPressed(atMidPlate);
       if (shouldBeUp !== causewayUp) {
@@ -352,18 +374,10 @@ export const level7 = {
           totem.settleBounce();
           if (ctx && ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(0, -1.92, 2), 0xffd54f);
         }
-        causewayTerrain.syncNodes(new THREE.Vector3(0, shouldBeUp ? 0 : -3.6, 0));
-        new TWEEN.Tween(stones.position)
-          .to({ y: shouldBeUp ? 0 : -3.6 }, 780)
-          .easing(shouldBeUp ? TWEEN.Easing.Cubic.Out : TWEEN.Easing.Quadratic.In)
-          .onComplete(() => {
-            if (shouldBeUp) sound.playRotateSnap();
-            causewayTerrain.syncNodes();
-          })
-          .start();
+        moveStones(causewayTerrain, causewayIds, shouldBeUp, -3.6, 780);
       }
 
-      if (!ferry.dragging && ferry.index === 4 && !tideDrained) {
+      if (!ferry.inTransit && ferry.index === 4 && !tideDrained) {
         tideDrained = true;
         lift.locked = false;
         tideHoldProp.userData.setPressed(true);
@@ -437,7 +451,7 @@ export const level7 = {
     };
 
     const updateVaultStones = () => {
-      const atCenter = !ferry2.dragging && ferry2.index === 1;
+      const atCenter = !ferry2.inTransit && ferry2.index === 1;
       a2HoldProp.userData.setPressed(atCenter);
       if (atCenter === vsUp) return;
       vsUp = atCenter;
@@ -446,15 +460,7 @@ export const level7 = {
         totem2.settleBounce();
         if (ctx && ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(1, -2.92, 2), 0xffd54f);
       }
-      vsTerrain.syncNodes(new THREE.Vector3(0, vsUp ? 0 : -3.4, 0));
-      new TWEEN.Tween(vsGroup.position)
-        .to({ y: vsUp ? 0 : -3.4 }, 760)
-        .easing(vsUp ? TWEEN.Easing.Cubic.Out : TWEEN.Easing.Quadratic.In)
-        .onComplete(() => {
-          if (vsUp) sound.playRotateSnap();
-          vsTerrain.syncNodes();
-        })
-        .start();
+      moveStones(vsTerrain, vaultIds, vsUp, -3.4, 760);
     };
 
     ferry2.onChange = () => updateVaultStones();

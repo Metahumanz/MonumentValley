@@ -96,7 +96,7 @@ export const level1 = {
       builder: b, id: 'drawbridge', position: new THREE.Vector3(7, 2, 0),
       axis: 'x', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false
     }).attach(risers);
-    drawbridge.addTile(0, 0, 0, 'db_tile', terra, { thickness: 0.55 });
+    drawbridge.addTile(0, 0, 0, 'db_tile', terra);
 
     // Summit stone lift at (7, y, -1) carrying Ida from y = 2 up to sum_a (y = 3)
     const summitLift = new Elevator({

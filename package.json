@@ -8,6 +8,7 @@
     "serve": "python3 -B server.py --no-browser",
     "check": "node scripts/check.mjs",
     "test": "node --test scripts/terrain.test.mjs && node scripts/replay.mjs",
+    "audit:motion": "MV_AUDIT=1 node scripts/replay.mjs",
     "smoke": "node scripts/smoke.mjs",
     "build": "rm -rf dist && mkdir -p dist && cp index.html style.css dist/ && cp -R libs src dist/"
   },

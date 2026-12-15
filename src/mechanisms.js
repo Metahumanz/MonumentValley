@@ -197,6 +197,7 @@ class MechanismBase {
 
   /** True if Ida is standing on or stepping onto this mechanism (or a coupled partner) when disallowed. */
   isBlockedByRider(idaTileId, idaIsMoving = false, idaNextTileId = null) {
+    if (this.supportsTile?.(idaTileId) || this.supportsTile?.(idaNextTileId)) return true;
     const touches = (m) => !!(
       (idaTileId && m.tiles.some(t => t.id === idaTileId)) ||
       (idaNextTileId && m.tiles.some(t => t.id === idaNextTileId))
@@ -1192,11 +1193,20 @@ export class HingedBridge extends MechanismBase {
     this.closedAngle = opts.closedAngle !== undefined ? opts.closedAngle : Math.PI / 2;
     this.isOpen = !!opts.initialOpen;
     this.locked = !opts.handle;
-    this.group.rotation[this.axis] = this.isOpen ? this.openAngle : this.closedAngle;
+    this.landing = this.group.position.clone();
+    this.setAngle(this.isOpen ? this.openAngle : this.closedAngle);
+  }
+
+  // The 0.86 × 0.40 deck rotates around its centre, keeping its swept radius
+  // below half a cell. The group's origin still denotes the walking surface.
+  setAngle(angle) {
+    this.group.rotation[this.axis] = angle;
+    this.group.position.set(0, 0.2, 0).applyQuaternion(this.group.quaternion).add(this.landing);
+    this.group.position.y -= 0.2;
   }
 
   addTile(x, y, z, nodeId, pal, opts = {}) {
-    const obj = super.addTile(x, y, z, nodeId, pal, { rideable: false, ...opts });
+    const obj = super.addTile(x, y, z, nodeId, pal, { rideable: false, thickness: 0.4, ...opts });
     if (!this.isOpen) this.b.graph.block(nodeId);
     return obj;
   }
@@ -1207,6 +1217,7 @@ export class HingedBridge extends MechanismBase {
       if (done) done();
       return;
     }
+    this._hingeTween?.stop();
     this.isOpen = next;
     this.isBusy = true;
     const from = this.group.rotation[this.axis];
@@ -1218,15 +1229,16 @@ export class HingedBridge extends MechanismBase {
     }
     sound.playRotate();
 
-    new TWEEN.Tween(obj)
+    this._hingeTween = new TWEEN.Tween(obj)
       .to({ a: target }, duration)
-      .easing(next ? TWEEN.Easing.Back.Out : TWEEN.Easing.Cubic.InOut)
+      .easing(TWEEN.Easing.Cubic.InOut)
       .onUpdate(() => {
-        this.group.rotation[this.axis] = obj.a;
+        this.setAngle(obj.a);
         this.updateNodes();
       })
       .onComplete(() => {
-        this.group.rotation[this.axis] = target;
+        this.setAngle(target);
+        this._hingeTween = null;
         this.isBusy = false;
         if (next) {
           for (const t of this.tiles) this.b.graph.unblock(t.id);

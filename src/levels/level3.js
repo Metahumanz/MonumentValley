@@ -96,7 +96,7 @@ export const level3 = {
       builder: b, id: 'sum_bridge', position: new THREE.Vector3(2, 0, -3),
       axis: 'x', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false
     }).attach();
-    sumBridge.addTile(0, 0, 0, 'sum_db', gold, { thickness: 0.55 });
+    sumBridge.addTile(0, 0, 0, 'sum_db', gold);
 
     // Summit Lift at (2, y, -4) carrying Ida from y = 0 up to goal (2, 2, -5)
     const northLift = new Elevator({

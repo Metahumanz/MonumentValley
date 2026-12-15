@@ -189,11 +189,26 @@ console.log('orbit zoom ok: constant scale across 4 views on chapters 4, 5, 9, 1
 
 // The final chapter alone must not complete the whole journal.
 const order = [routes.length - 1, ...routes.slice(0, -1).map((_, i) => i)];
+const audit = process.env.MV_AUDIT ? await import('./motion.mjs') : null;
+const tick = audit?.virtualClock();
+if (audit) audit.trackStone((await import('../src/core/builder.js')).Terrain);
 for (const index of order) {
+  const scan = audit?.inspector(game);
+  const settleRoute = () => {
+    if (!scan) return settle();
+    for (let n = 0; TWEEN.getAll().length; n++) {
+      assert.ok(n < 2000, 'Unsettled animation');
+      tick();
+      game.syncRider();
+      game.syncMechanismHandles(false);
+      scan.sample();
+    }
+    scan.checkDock();
+  };
   const route = routes[index];
   const id = index + 1;
   game.loadLevel(id, { showCurtain: false });
-  settle();
+  settleRoute();
   const { mechanisms, graph: lvlGraph } = game.builder;
   const here = () => game.ida.currentTileId;
   try {
@@ -215,7 +230,7 @@ for (const index of order) {
         const delta = (targetView - game.cameraRig.viewIndex + 4) % 4;
         const steps = delta === 3 ? -1 : delta;
         game.orbitScene(steps);
-        settle();
+        settleRoute();
         assert.equal(game.cameraRig.viewIndex, targetView, `Ch ${id} failed to reach view ${targetView}`);
         const { sx, sz } = VIEW_SIGNS[targetView];
         for (const [nid, node] of lvlGraph.nodes) {
@@ -239,9 +254,16 @@ for (const index of order) {
         assert.ok(lvlGraph.findPath(here(), token), `${here()} cannot reach ${token}`);
         game.tapTile(token);
       }
-      settle();
+      settleRoute();
       if (id === 3 && here() === 'bell_seal') {
         assert.equal(lvlGraph.findPath('north_b', 'north_lift_top'), null, 'one beacon is insufficient');
+      }
+      if (id === 7 && game.activeAct === 2 && token === '#totem2_ferry') {
+        const ferry = mechanisms.find(m => m.id === 'totem2_ferry');
+        assert.equal(lvlGraph.isNodeActive(lvlGraph.nodes.get('vs_2')), ferry.index === 1);
+        assert.equal(ferry.isBlockedByRider('vs_1', false, null), true);
+        assert.equal(ferry.isBlockedByRider('va_w', true, 'vs_1'), true);
+        if (ferry.index !== 1) assert.equal(lvlGraph.isLinked('vs_2', 'vb_tile'), false);
       }
       if (id === 8 && here() === 'fb_tile') {
         const lift = mechanisms.find(x => x.id === 'core_lift');
@@ -254,6 +276,14 @@ for (const index of order) {
     const summary = game.getRunSummary();
     assert.equal(summary.clearedCount, order.indexOf(index) + 1);
     assert.equal(game.levelFlow.allCleared, index === order.at(-1));
+    if (scan) {
+      const report = scan.report();
+      console.log(id, JSON.stringify(report));
+      assert.deepEqual(report.hits, {}, 'moving deck collision');
+      assert.deepEqual(report.gaps, {}, 'misaligned docking edge');
+      assert.deepEqual(report.hidden, {}, 'head obscured during mechanism motion');
+      assert.deepEqual(report.moving.sort(), mechanisms.map(m => m.id).sort(), 'unobserved mechanism');
+    }
     game.restartLevel();
     assert.equal(game.stats.steps, 0);
     assert.equal(game.runStats[id].cleared, true);

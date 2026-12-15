@@ -104,7 +104,7 @@ export const level6 = {
       builder: b, id: 'roost_bridge', position: new THREE.Vector3(-2, 1, -2),
       axis: 'x', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false
     }).attach();
-    roostBridge.addTile(0, 0, 0, 'roost_db', gold, { thickness: 0.55 });
+    roostBridge.addTile(0, 0, 0, 'roost_db', gold);
 
     // Vertical Crow Hoist at (-2, y, 4) — initially occupied & blocked by Crow #2
     const crowLift = new Elevator({
@@ -167,8 +167,8 @@ export const level6 = {
     g.rule(['arm_e', 'nw_west'], () => arm.stepIndex === 2);
 
     // N-S (step 1 or 3): north tip at (1, 0, 5) meets hold_plate (1, 0, 4)
-    g.rule([holdNode, 'arm_e'], () => arm.stepIndex === 1 && !crowOnPlate);
-    g.rule([holdNode, 'arm_w'], () => arm.stepIndex === 3 && !crowOnPlate);
+    g.rule([holdNode, 'arm_e'], () => arm.stepIndex === 1 && !crowOnPlate && !crowMarching);
+    g.rule([holdNode, 'arm_w'], () => arm.stepIndex === 3 && !crowOnPlate && !crowMarching);
 
     // Amber Drawbridge (-2, 0, 1) & Hinged Starlight Bridge (-2, 1, -2)
     g.rule(['west2', gateStone, 'roost_step'], () => gateUp);
@@ -253,13 +253,16 @@ export const level6 = {
       gateUp = shouldBeUp;
       holdProp.userData.setPressed(shouldBeUp);
       sound.playSwitch();
-      gateTerrain.syncNodes(new THREE.Vector3(0, shouldBeUp ? 0 : -3.2, 0));
-      new TWEEN.Tween(gateGroup.position)
+      gateTerrain.motion?.stop();
+      g.block(gateStone);
+      gateTerrain.motion = new TWEEN.Tween(gateGroup.position)
         .to({ y: shouldBeUp ? 0 : -3.2 }, 680)
         .easing(shouldBeUp ? TWEEN.Easing.Cubic.Out : TWEEN.Easing.Quadratic.In)
         .onComplete(() => {
           if (shouldBeUp) sound.playRotateSnap();
           gateTerrain.syncNodes();
+          if (shouldBeUp) g.unblock(gateStone);
+          gateTerrain.motion = null;
         })
         .start();
     };
@@ -270,24 +273,15 @@ export const level6 = {
         crowMarching = true;
         // Lock the bridge briefly while the Crow marches across it onto hold_plate!
         arm.setLocked(true, { animate: false, silent: true });
-        crowOnPlate = true;
-        updateGateState();
         guideCrow.squawk();
-        const prog = { z: 8 };
-        new TWEEN.Tween(prog)
-          .to({ z: 4 }, 900)
-          .easing(TWEEN.Easing.Quadratic.InOut)
-          .onUpdate(() => {
-            guideCrow.group.position.set(1, Math.abs( Math.sin((8 - prog.z) * Math.PI) ) * 0.08, prog.z);
-          })
-          .onComplete(() => {
-            guideCrow.group.position.set(1, 0.06, 4);
-            crowMarching = false;
-            arm.setLocked(false, { animate: false, silent: true });
-            guideCrow.squawk();
-            b.graph.refresh();
-          })
-          .start();
+        guideCrow.marchTo(new THREE.Vector3(1, 0.072, 4), () => {
+          crowOnPlate = true;
+          updateGateState();
+          crowMarching = false;
+          arm.setLocked(false, { animate: false, silent: true });
+          guideCrow.squawk();
+          b.graph.refresh();
+        });
       }
     };
 
@@ -300,39 +294,30 @@ export const level6 = {
       if (crow2OnPlate || crow2Marching) return;
       if (!crowLift.moving && !crowLift.dragging && crowLift.index === 1) {
         crow2Marching = true;
-        crow2OnPlate = true;
         crowLift.setLocked(true, { animate: false, silent: true });
         sentryCrow.squawk();
-        const prog = { z: 4 };
-        new TWEEN.Tween(prog)
-          .to({ z: 3 }, 580)
-          .easing(TWEEN.Easing.Quadratic.InOut)
-          .onUpdate(() => {
-            sentryCrow.group.position.set(-2, 2 + Math.abs(Math.sin((4 - prog.z) * Math.PI)) * 0.08, prog.z);
-          })
-          .onComplete(() => {
-            sentryCrow.group.position.set(-2, 2.06, 3);
-            crow2Marching = false;
-            crowLift.setLocked(false, { animate: false, silent: true });
-            highHoldProp.userData.setPressed(true);
-            b.graph.unblock('crow_lift_top');
-            sentryCrow.squawk();
-            roostBridge.setOpen(true, 760);
-            if (ctx) {
-              if (ctx.spawnPulse) {
-                ctx.spawnPulse(new THREE.Vector3(-2, 2.06, 3), 0xffc078);
-                ctx.spawnPulse(new THREE.Vector3(-1, 2.06, -1), 0xffc078);
-              }
-              ctx.shiftAtmosphere({ skyTop: '#1d1638', skyBottom: '#7d5382', haze: '#4b3363', hazeAmount: 0.22 });
-              ctx.reframe({ floorY: -0.6 }, 850);
+        sentryCrow.marchTo(new THREE.Vector3(-2, 2.072, 3), () => {
+          crow2OnPlate = true;
+          crow2Marching = false;
+          crowLift.setLocked(false, { animate: false, silent: true });
+          highHoldProp.userData.setPressed(true);
+          b.graph.unblock('crow_lift_top');
+          sentryCrow.squawk();
+          roostBridge.setOpen(true, 760);
+          if (ctx) {
+            if (ctx.spawnPulse) {
+              ctx.spawnPulse(new THREE.Vector3(-2, 2.06, 3), 0xffc078);
+              ctx.spawnPulse(new THREE.Vector3(-1, 2.06, -1), 0xffc078);
             }
-          })
-          .start();
+            ctx.shiftAtmosphere({ skyTop: '#1d1638', skyBottom: '#7d5382', haze: '#4b3363', hazeAmount: 0.22 });
+            ctx.reframe({ floorY: -0.6 }, 850);
+          }
+        });
       }
     };
 
     crowLift.onChange = () => {
-      if (!crow2OnPlate) {
+      if (!crow2OnPlate && !crow2Marching) {
         sentryCrow.group.position.set(-2, crowLift.group.position.y + 0.02, 4);
       }
       checkCrow2March();
