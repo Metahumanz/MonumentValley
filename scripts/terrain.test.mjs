@@ -64,18 +64,63 @@ test('arched windows face outward on all sides and clear adjacent roofs', () => 
 runInThisContext(readFileSync('libs/tween.umd.js', 'utf8'));
 const { Ida } = await import('../src/entities.js');
 
+test('straight paths cruise across tile and illusion joins at different frame rates', () => {
+  for (const fps of [30, 60, 120]) {
+    for (const depth of [0, 2]) {
+      TWEEN.removeAll();
+      const actor = new Ida();
+      const path = [0, 1, 2, 3, 4].map(z => {
+        const y = z >= 2 ? depth : 0;
+        return { id: String(z), position: new THREE.Vector3(y, y, z + y) };
+      });
+      actor.walkPath(path);
+      const start = actor._activeTweens[0]._startTime;
+      for (let ms = 0; ms < 1344; ms += 1000 / fps) {
+        TWEEN.update(start + ms);
+        const { y, z } = actor.group.position;
+        if (ms >= 64 && ms <= 1280) assert.ok(Math.abs(z - y - (ms - 32) / 320) < 1e-6);
+      }
+      TWEEN.update(start + 1345);
+      assert.equal(actor.isMoving, false);
+      assert.equal(actor.currentTileId, '4');
+    }
+  }
+});
+
+test('extending a straight route mid-stride preserves speed and updates the goal', () => {
+  TWEEN.removeAll();
+  const { b, t } = fixture();
+  const ids = [0, 1, 2, 3].map(z => t.cell(0, 0, z));
+  b.graph.chain(ids);
+  b.graph.refresh();
+  const path = ids.map(id => b.graph.nodes.get(id));
+  const actor = new Ida();
+  let done = 0;
+  actor.walkPath(path.slice(0, 3), null, () => assert.fail('obsolete goal'), b.graph);
+  const start = actor._activeTweens[0]._startTime;
+  TWEEN.update(start + 180);
+  actor.walkPath(path, null, () => done++, b.graph);
+  TWEEN.update(start + 400);
+  assert.ok(Math.abs(actor.group.position.z - 1.15) < 1e-6);
+  TWEEN.update(start + 1025);
+  assert.equal(actor.currentTileId, ids[3]);
+  assert.equal(done, 1);
+});
+
 test('alternating support feet stay planted and the torso shifts over them', () => {
   const actor = new Ida();
-  const path = [0, 1, 2].map(z => ({ id: String(z), position: new THREE.Vector3(0, 0, z) }));
+  const path = [0, 1, 2, 3].map(z => ({ id: String(z), position: new THREE.Vector3(0, 0, z) }));
   actor.walkPath(path);
+  const first = actor._activeTweens[0];
+  first.update(first._startTime + first._duration + 1);
   const tween = actor._activeTweens[0];
-  for (const beat of [1, 2]) {
-    const side = beat === 1 ? 1 : -1;
+  for (const beat of [0, 1]) {
+    const side = beat === 0 ? 1 : -1;
     const support = actor.legs.find(l => l.side === side);
     const free = actor.legs.find(l => l.side !== side);
     let contact;
     for (const f of [0.15, 0.5, 0.85]) {
-      tween.update(tween._startTime + tween._duration * (beat + f) / 4);
+      tween.update(tween._startTime + tween._duration * (beat + f) / 2);
       const p = support.foot.getWorldPosition(new THREE.Vector3());
       if (contact) assert.ok(p.distanceTo(contact) < 1e-6);
       contact = p;
@@ -104,6 +149,11 @@ test('stair contacts land on visible treads ascending and descending', () => {
       assert.equal(actor._isCrossingIllusion, false);
       for (let k = 1; k < 40; k++) {
         tween.update(tween._startTime + tween._duration * k / 40);
+        if (i === 2) {
+          assert.equal(tween._duration, 460);
+          const expected = route === ids ? 0.125 + k / 40 : 1.125 - k / 40;
+          assert.ok(Math.abs(actor.group.position.x - expected) < 1e-6);
+        }
         const feet = actor.legs.map(l => l.foot.getWorldPosition(new THREE.Vector3()));
         const gaps = feet.map(p => p.y - surface(t, p.x, p.z).point.y);
         assert.ok(gaps.some(gap => Math.abs(gap) < 1e-5), 'missing support foot');
@@ -120,7 +170,8 @@ test('a half-turn takes four alternating pivot steps with a fixed stance foot', 
   const actor = new Ida();
   actor.walkPath([0, -1].map(z => ({ id: String(z), position: new THREE.Vector3(0, 0, z) })));
   const tween = actor._activeTweens[0];
-  const turnMs = 70 + Math.PI * 86;
+  const turnMs = tween._duration - 384;
+  assert.ok(turnMs > 240 && turnMs < 280);
   for (let i = 0; i < 4; i++) {
     let anchor;
     for (const f of [0.15, 0.5, 0.85]) {

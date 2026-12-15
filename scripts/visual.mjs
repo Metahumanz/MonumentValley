@@ -5,6 +5,7 @@ import { join } from 'node:path';
 export async function captureViews(cdp, dir) {
   mkdirSync(dir, { recursive: true });
   await cdp.evalJs('window.gameInstance.loop.stop(); true');
+  if (process.env.MV_TIDE) return captureTide(cdp, dir);
   if (process.env.MV_FEEDBACK) return captureFeedback(cdp, dir);
   if (process.env.MV_FACING) return captureFacing(cdp, dir);
   if (process.env.MV_ACTORS) return captureActors(cdp, dir);
@@ -118,7 +119,7 @@ async function motionFrames(id, route) {
         if (!m.inTransit || seen.has(m)) continue;
         const elapsed = (age.get(m) || 0) + 20;
         age.set(m, elapsed);
-        const at = m.isOpen !== undefined ? 320 : m.stations ? 280 : m.positions ? 180 : 80;
+        const at = m.id === 'fallen_tower' ? 540 : m.isOpen !== undefined ? 320 : m.stations ? 280 : m.positions ? 180 : 80;
         if (elapsed >= at) {
           names.push(m.id);
           seen.add(m);
@@ -128,6 +129,11 @@ async function motionFrames(id, route) {
         g._onFrame(time, 0.02);
         frames.push({ name: names.join('+'), png: g.renderer.domElement.toDataURL().split(',')[1] });
       }
+    }
+    if (id === 8 && (action === 'tide_toggle' || action === '#tide_arch')) {
+      g._onFrame(time, 0.02);
+      const index = frames.filter(f => f.name.startsWith('mural-')).length;
+      frames.push({ name: 'mural-' + index, png: g.renderer.domElement.toDataURL().split(',')[1] });
     }
     if (id === 6 && (action === 'plate' || action === '#roost_arm')) {
       g._onFrame(time, 0.02);
@@ -267,4 +273,50 @@ async function captureFeedback(cdp, dir) {
     })()`);
     writeFileSync(join(dir, cue + '.f32le'), Buffer.from(Float32Array.from(pcm).buffer));
   }
+}
+
+// Capture the actual low-tide repair and walk at 10 fps using the same
+// deterministic clock as the route audit. Stream frames to avoid large CDP replies.
+async function captureTide(cdp, dir) {
+  const route = readFileSync('scripts/routes.txt', 'utf8').trim().split('\n')[7].split(' ');
+  await cdp.evalJs(`(async () => {
+    const g = window.gameInstance;
+    window.tideTick = (await import('/scripts/motion.mjs')).virtualClock();
+    g.renderer.setPixelRatio(1);
+    g._handleResize(800,450);
+    g.loadLevel(8,{showCurtain:false});
+    g.levelFlow._fx.clearTimers();
+  })()`);
+  // Optional frame ranges keep long recordings within the browser GPU budget.
+  const first = Number(process.env.MV_FIRST_FRAME || 0);
+  const last = Number(process.env.MV_LAST_FRAME || Infinity);
+  let frame = 0, record = false;
+  for (const action of ['', ...route]) {
+    if (action === 'tide_toggle') record = true;
+    await cdp.evalJs(`(() => {
+      const g = window.gameInstance, token = ${JSON.stringify(action)};
+      if (token.startsWith('#')) g.builder.mechanisms.find(m => m.id === token.slice(1)).step();
+      else if (token) g.tapTile(token);
+    })()`);
+    for (let i = 0; ; i++) {
+      if (i > 500) throw Error('Tide capture did not settle at ' + action);
+      if (frame > last) return;
+      const capture = record && frame >= first;
+      const result = await cdp.evalJs(`(() => {
+        const g = window.gameInstance;
+        for (let n=0; n<${record ? 5 : 2000} && TWEEN.getAll().length; n++) {
+          window.tideTick();
+          g.syncRider();
+          g.syncMechanismHandles(false);
+        }
+        if (${capture}) g._onFrame(${frame*0.1},0.1);
+        return {busy:!!TWEEN.getAll().length, png:${capture} ? g.renderer.domElement.toDataURL('image/jpeg',0.94).split(',')[1] : null};
+      })()`);
+      if (result.png) writeFileSync(join(dir,String(frame).padStart(4,'0')+'.jpg'),Buffer.from(result.png,'base64'));
+      if (record) frame++;
+      if (!result.busy) break;
+    }
+    if (action === 'core_seal') break;
+  }
+  if (!await cdp.evalJs("window.gameInstance.ida.currentTileId === 'core_seal'")) throw Error('Tower crossing failed');
 }

@@ -22,14 +22,35 @@ const hemPal = makePalette(0xffe0a0, { plain: true, aoStrength: 0.04 });
 /* ------------------------------------------------------------------- Ida */
 
 const IDA_SCALE = 0.84;
+const FLAT_MS = 320, STAIR_MS = 460, RAMP_MS = 64;
+
+// Integrate a constant cruising speed with brief acceleration at each end.
+// Walking time depends on the distance, independently of the number of steps.
+function travelClock(distance, stairs, start, stop) {
+  const cruise = Math.max(1, distance * (stairs ? STAIR_MS : FLAT_MS));
+  const ramp = Math.min(RAMP_MS, cruise);
+  const enter = start ? ramp : 0, exit = stop ? ramp : 0;
+  const duration = cruise + (enter + exit) / 2;
+  return {
+    duration,
+    progress(ms) {
+      if (ms <= 0) return 0;
+      if (ms >= duration) return 1;
+      if (ms < enter) return ms * ms / (2 * enter * cruise);
+      const left = duration - ms;
+      if (left < exit) return 1 - left * left / (2 * exit * cruise);
+      return (ms - enter / 2) / cruise;
+    }
+  };
+}
 
 // The two outside samples describe the free foot at departure and arrival.
 // Carry it across straight tile boundaries, but bring both feet together at rest.
 function planFootfalls(from, to, a, b, distance, rise, continuing, through) {
   const stops = [];
   const stairs = a?.stairDir || b?.stairDir;
-  const count = Math.max(2, Math.round(distance * 3));
-  const half = 0.5 / count;
+  const count = Math.max(2, Math.round(distance * 2));
+  const half = stairs ? 0.25 / distance : 0.5 / count;
   if (stairs) {
     // Use the actual centres of the treads, in either direction of travel.
     for (const node of [a, b]) {
@@ -42,8 +63,8 @@ function planFootfalls(from, to, a, b, distance, rise, continuing, through) {
         if (p > 0.001 && p < 0.999) stops.push({ p, y: node.position.y + 0.5 - j / n - from.y });
       }
     }
-    if (!a?.stairDir) stops.push({ p: 0.29 / distance, y: 0 });
-    if (!b?.stairDir) stops.push({ p: 1 - 0.29 / distance, y: rise });
+    if (!a?.stairDir) stops.push({ p: half, y: 0 });
+    if (!b?.stairDir) stops.push({ p: 1 - half, y: rise });
     stops.sort((u, v) => u.p - v.p);
   } else {
     for (let j = 0; j < count; j++) {
@@ -51,9 +72,18 @@ function planFootfalls(from, to, a, b, distance, rise, continuing, through) {
       stops.push({ p, y: p * rise });
     }
   }
-  if (!continuing) stops.unshift({ p: 0, y: 0 });
-  if (!through) stops.push({ p: 1, y: rise });
-  return [{ p: continuing ? -half : 0, y: 0 }, ...stops, { p: through ? 1 + half : 1, y: rise }];
+  // The node on a staircase is a planted foot, not a pause with feet together.
+  // Split that stance across the two edges using the adjacent tread centres.
+  if (!continuing || a?.stairDir) stops.unshift({ p: 0, y: 0 });
+  if (!through || b?.stairDir) stops.push({ p: 1, y: rise });
+  const outside = (node, sign) => {
+    const n = node?.stairDir ? (node.treads || 4) : 0;
+    const offset = n ? 1 / (n * distance) : half;
+    const dy = n ? Math.sign(rise) / n : 0;
+    return sign < 0 ? { p: -offset, y: -dy } : { p: 1 + offset, y: rise + dy };
+  };
+  return [continuing ? outside(a, -1) : { p: 0, y: 0 }, ...stops,
+    through ? outside(b, 1) : { p: 1, y: rise }];
 }
 
 const smooth = x => x * x * (3 - 2 * x);
@@ -513,7 +543,7 @@ export class Ida {
       if (completedAll && onDone) onDone();
     };
 
-    const advance = () => {
+    const advance = previous => {
       // If player tapped a new destination while walking, switch paths smoothly at this node
       if (this._pendingRequest) {
         const req = this._pendingRequest;
@@ -521,10 +551,13 @@ export class Ida {
         if (req.graph) {
           const freshPath = req.graph.findPath(this.currentTileId, req.steps[req.steps.length - 1].id);
           if (freshPath && freshPath.length >= 2) {
-            const freshSteps = freshPath.map(id => ({ id, position: req.graph.pos(id).clone() }));
-            this.isMoving = false;
-            this.walkPath(freshSteps, req.onEnter, req.onDone, req.graph, req.getViewSigns || getViewSigns);
-            return;
+            // Preserve the planted foot and frame time when extending a straight walk.
+            graph = req.graph;
+            steps = freshPath.map(id => ({ id, position: graph.pos(id).clone() }));
+            onEnter = req.onEnter;
+            onDone = req.onDone;
+            getViewSigns = req.getViewSigns || getViewSigns;
+            i = 0;
           }
           if (freshPath?.length === 1) {
             finish(true);
@@ -548,7 +581,7 @@ export class Ida {
         if (reroute && reroute.length >= 2) {
           steps = reroute.map(id => ({ id, position: graph.pos(id).clone() }));
           i = 0;
-          advance();
+          advance(previous);
           return;
         }
         finish(false);
@@ -562,6 +595,8 @@ export class Ida {
       if (graph && graph.isPortal && graph.isPortal(curStep.id, nextStep.id)) {
         this.nextTileId = nextStep.id;
         this._isCrossingIllusion = false;
+        if (continuing) this.resetStride();
+        continuing = false;
         sound.playPortal();
         const metaA = graph.getPortalMeta ? graph.getPortalMeta(curStep.id) : null;
         const metaB = graph.getPortalMeta ? graph.getPortalMeta(nextStep.id) : null;
@@ -660,22 +695,39 @@ export class Ida {
       const yaw = this.group.rotation.y;
       const turn = distance > 1e-4 ? Math.atan2(dx, dz) - yaw : 0;
       const angle = shortestTurn(turn);
+      if (continuing && Math.abs(angle) > 0.01) {
+        continuing = false;
+        this.resetStride();
+      }
       const next = steps[i + 2];
-      const strideThrough = !onStairs && !isIllusion && next && !stairAt(next.id) &&
-        !graph?.isPortal?.(nextStep.id, next.id) &&
-        Math.abs(next.position.x - to.x - dx) < 0.01 &&
-        Math.abs(next.position.z - to.z - dz) < 0.01 &&
-        Math.abs(next.position.y - to.y) < 0.01;
+      // Compare headings in the currently visible plane, including illusion joins.
+      let nextDx = 0, nextDz = 0;
+      if (next && !graph?.isPortal?.(nextStep.id, next.id)) {
+        const point = (graph?.pos(next.id) || next.position).clone();
+        const nextStair = stairAt(next.id);
+        centerTread(point, nextStair, next.id);
+        nextDx = point.x - to.x;
+        nextDz = point.z - to.z;
+        const dy = point.y - to.y;
+        const sx = nextDx - dy * signs.sx, sz = nextDz - dy * signs.sz;
+        if (!toStair && !nextStair && Math.abs(dy) >= 0.9 &&
+            Math.abs(Math.abs(sx) + Math.abs(sz) - 1) < 0.18) {
+          nextDx = sx;
+          nextDz = sz;
+        }
+      }
+      const strideThrough = dx * nextDx + dz * nextDz > 0 && Math.abs(dx * nextDz - dz * nextDx) < 0.001;
       const contacts = planFootfalls(from, to, graph?.nodes?.get(curStep.id),
         graph?.nodes?.get(nextStep.id), distance, visDy, continuing, strideThrough);
       const beats = contacts.length - 2;
-      const walkMs = beats * (onStairs ? 190 : 164);
-      const turnMs = Math.abs(angle) > 0.01 ? 70 + Math.abs(angle) * 86 : 0;
-      const duration = turnMs + walkMs;
+      const clock = travelClock(distance, onStairs, !continuing, !strideThrough);
+      const turnMs = Math.abs(angle) > 0.01 ? 44 + Math.abs(angle) * 68 : 0;
+      const duration = turnMs + clock.duration;
       const initialLook = this.headGroup.rotation.y;
-      const lookAhead = next && !graph?.isPortal?.(nextStep.id, next.id)
-        ? THREE.MathUtils.clamp(shortestTurn(Math.atan2(next.position.x - to.x, next.position.z - to.z) - yaw - angle), -0.46, 0.46)
+      const lookAhead = nextDx || nextDz
+        ? THREE.MathUtils.clamp(shortestTurn(Math.atan2(nextDx, nextDz) - yaw - angle), -0.46, 0.46)
         : 0;
+      const boundaries = contacts.slice(1).map((c,j) => (contacts[j].p + c.p) / 2);
       let lastContact = 0;
       this.gown.scale.setScalar(1);
       this.presenceRing.visible = false;
@@ -689,17 +741,17 @@ export class Ida {
             this.pivot(yaw, angle, elapsed / turnMs, initialLook);
             return;
           }
-          const phase = THREE.MathUtils.clamp((elapsed - turnMs) / walkMs, 0, 1) * beats;
-          const beat = Math.min(beats - 1, Math.floor(phase));
-          const f = phase - beat;
-          const swing = Math.sin(Math.PI * f);
+          const p = clock.progress(elapsed - turnMs);
+          // Derive the leg phase from the hips passing each pair of contacts.
+          // Short gather steps no longer consume the time of a full stride.
+          let beat = 0;
+          while (beat < beats - 1 && p >= boundaries[beat + 1]) beat++;
+          const f = (p - boundaries[beat]) / (boundaries[beat + 1] - boundaries[beat]);
+          const phase = beat + f;
           const side = beat % 2 ? -lead : lead;
           const prev = contacts[beat], support = contacts[beat + 1], target = contacts[beat + 2];
-          // The pelvis passes over the planted foot at mid-stance.
-          let travel = f;
-          if (!continuing && beat === 0) travel = f * f;
-          if (!strideThrough && beat === beats - 1) travel = 1 - (1 - f) ** 2;
-          const p = (support.p + THREE.MathUtils.lerp(prev.p, target.p, travel)) / 2;
+          const amplitude = Math.min(1, (target.p - prev.p) * distance / (onStairs ? 0.5 : 0.8));
+          const swing = Math.sin(Math.PI * f) * amplitude;
           const ground = (support.y + THREE.MathUtils.lerp(prev.y, target.y, smooth(f))) / 2;
           this.group.rotation.y = yaw + angle;
           this.headGroup.rotation.y = (turnMs ? 0 : initialLook * (1 - smooth(Math.min(1, phase))))
@@ -733,7 +785,8 @@ export class Ida {
         })
         .onComplete(() => {
           this.group.position.copy(to);
-          if (beats % 2) lead = -lead;
+          if ((beats - (strideThrough && toStair ? 1 : 0)) % 2) lead = -lead;
+          if (strideThrough && !toStair) sound.playStep();
           continuing = !!strideThrough;
           if (!continuing) this.resetStride();
           this._isCrossingIllusion = false;
@@ -741,10 +794,12 @@ export class Ida {
           i++;
           this.currentTileId = steps[i].id;
           if (onEnter) onEnter(steps[i], steps[i - 1].id);
-          advance();
-        })
-        .start();
+          advance(moveTw);
+        });
 
+      // Tween chaining preserves the remainder of a frame at tile boundaries.
+      if (previous) previous.chain(moveTw);
+      else moveTw.start();
       this._activeTweens = [moveTw];
     };
 

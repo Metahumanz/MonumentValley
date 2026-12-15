@@ -346,7 +346,7 @@ export class GameApp {
       }
     }
     if (runtime && runtime.update) {
-      runtime.update(t, dt);
+      runtime.update(t, dt, this.ida?.group.position);
     }
     this.input.syncRider();
     this.input.syncMechanismHandles(true);

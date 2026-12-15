@@ -68,7 +68,7 @@ MonumentValley/
 | **05** | 迷城 · *The Labyrinth* | 潘洛斯视错觉回廊、反向耦合双齿轮与双视角 90° 旋转迷宫（Dorian） |
 | **06** | 鸦巢 · *The Rookery* | 乌鸦巡逻高垣、升降梯与栖木旋桥（Mystic） |
 | **07** | 同行者 · *The Totem* | 两幕水道与海底神殿：L 形滑轨拖拽两代可骑乘黄石图腾（Lydian / Major） |
-| **08** | 潮汐匣 · *The Box* | 水闸提拉、空舟泊环启台与两幕潮汐切换（Dorian / Suspended） |
+| **08** | 潮汐匣 · *The Box* | 水闸提拉、空舟泊环、退潮拼合金纹拱门与倒塔成桥（Dorian / Suspended） |
 | **09** | 观星台 · *The Observatory* | 星盘翻转、多门棱镜切换与跨幕 90°/270° 旋转星桥（Suspended / Celestial） |
 | **10** | 终殿 · *The Summit* | 三幕终局：耦合双旋桥、天平双梯乌鸦引路与 180° 旋转穹顶错视长桥（Celestial / Mystic / Celestial） |
 
@@ -124,11 +124,15 @@ MV_FEEDBACK=1 MV_VIEWS=/tmp/mv-feedback npm run smoke
 ```bash
 npm run audit:motion
 MV_MOTION=1 MV_VIEWS=/tmp/mv-motion npm run smoke
+# 第八章退潮、拼拱、倒塔与过桥，逐帧采样 10 fps
+MV_TIDE=1 MV_LAST_FRAME=79 MV_VIEWS=/tmp/mv-tide npm run smoke
+MV_TIDE=1 MV_FIRST_FRAME=80 MV_VIEWS=/tmp/mv-tide npm run smoke
 MV_ACTORS=1 MV_VIEWS=/tmp/mv-actors npm run smoke
 ```
 
 - 第一条命令沿 `scripts/routes.txt` 的十章路线，以 20 毫秒间隔推进动画。它检查移动桥板、底边和图腾主体与石柱、阶梯及其他平台的交叠，检查从角色头部朝镜头的遮挡，并在停靠后校验可通行连接。碰撞容差为 0.005 格，停靠中心的投影偏差容差为 0.02 格。运动中的平台不可作为寻路节点。
 - 第二条命令保存每个机关首次运动时的一张场景图，联动机关同屏记录。可用 `MV_CHAPTERS=6,7,10` 指定章节。
-- 第三条命令分别采集第一章转角、第六章乌鸦过桥和第七章图腾载人的近景，每段 12 帧。
+- 两条 `MV_TIDE` 命令分段录制第八章内庭，使用同一个输出目录。文件从 `0000.jpg` 开始，按每秒 10 帧播放。
+- `MV_ACTORS` 分别采集第一章转角、第六章乌鸦过桥和第七章图腾载人的近景，每段 12 帧。
 
 这些检查只覆盖回放经过的状态。装饰构件、逐像素遮挡、手动拖拽的任意反转和全部机关组合仍需另行验证。

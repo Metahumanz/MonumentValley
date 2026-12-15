@@ -6,10 +6,11 @@
 //     1. Ride the buoyant barge at High Tide (y = 1) across to the West Portal,
 //        emerging beside the Tide Crystal.
 //     2. Drain the Tide (y = 0) to expose the submerged Sluice Causeway and
-//        step on the North Lock Seal, unlocking the Inner Aqueduct Rotator & Lift.
+//        restore the mural arch to lower the tower, then reach the North Lock Seal.
 //     3. Re-flood the Tide to raise the Buoyant Gate, return through the Portal,
 //        align the Inner Aqueduct, and ascend to the Inner Water Altar!
 
+import { tideRuin } from './tideRuin.js';
 import { brokenBelfry } from '../core/ruins.js';
 import {
   dome, minaret, pillar, lantern, cypress, banner,
@@ -23,7 +24,7 @@ export const level8 = {
   id: 8,
   title: '第八章 · 潮汐匣',
   subtitle: 'The Box',
-  description: '潮水退去后，藏在石匣底部的阶梯才会浮现。',
+  description: '退潮露出旧阶，残画里的金色弧线指向渡水之路。',
   theme: {
     masonry: 'tide', shadow: 0x315d59, breeze: 0.94,
     skyTop: '#e9f8f0', skyBottom: '#9bd2c3', accent: '#2f8f7a',
@@ -235,12 +236,18 @@ export const level8 = {
     const a2PortalB = core.cell(5, 1, 2, { id: 'a2_portal_b' });
     const tideToggle = core.cell(5, 1, 1, { id: 'tide_toggle', palette: 'gold' });
     const a2Stair = core.stairs(5, 1, 0, 'z-', 1, { palette: 'warm' });
-    const lowE1 = core.cell(5, 0, -1, { id: 'low_e1' });
-    const lowE2 = core.cell(5, 0, -2, { id: 'low_e2' });
-    const dryIds = [];
-    for (let x = 4; x >= -1; x--) {
-      dryIds.push(core.cell(x, 0, -2, { id: x === -1 ? 'core_seal' : `dry_${x}`, palette: x === -1 ? 'gold' : 'warm' }));
+    // Keep the mural and its dial clear of the entry portal in projection.
+    const channelZ = -5;
+    const eastBank = [], westBank = [];
+    for (let z = -1; z >= channelZ; z--) {
+      eastBank.push(core.cell(5,0,z,{ id: 'low_e' + (-z) }));
     }
+    const ruin = tideRuin(b, act2.group, channelZ, { warm, moss, gold, deep });
+    for (const x of [4,3,0]) core.cell(x,0,channelZ,{ id: 'dry_' + x, palette: 'warm' });
+    for (let z = channelZ + 1; z <= -2; z++) {
+      westBank.push(core.cell(0,0,z,{ id: 'return_' + (-z), palette: 'warm' }));
+    }
+    core.cell(-1,0,-2,{ id: 'core_seal', palette: 'gold' });
     core.cell(6, 1, 2, { walkable: false });
     core.cell(-1, 0, -3, { walkable: false });
 
@@ -305,7 +312,8 @@ export const level8 = {
     g.chain([a2Entry, a2E0]);
     g.portal(a2PortalA, a2PortalB);
     g.chain([a2PortalB, tideToggle, a2Stair[0]]);
-    g.rule([a2Stair[0], lowE1, lowE2, ...dryIds], () => !tideHigh);
+    g.rule([a2Stair[0], ...eastBank, 'dry_4', 'dry_3'], () => !tideHigh);
+    g.rule(['dry_3', 'dry_2', 'dry_1', 'dry_0', ...westBank, 'core_seal'], () => !tideHigh && ruin.passable());
     g.chain(['ca_w', 'ca_c', 'ca_e']);
 
     g.rule([a2E0, 'fb_tile'], () => tideHigh && floatBarge.index === 0);
@@ -427,6 +435,7 @@ export const level8 = {
 
     const toggleTide = () => {
       tideHigh = !tideHigh;
+      ruin.setLowTide(!tideHigh);
       tideCrystalProp.userData.setState(!tideHigh);
       sound.playTide();
       const targetY = tideHigh ? 1 : 0;
@@ -488,6 +497,7 @@ export const level8 = {
 
     return {
       initialAct: 1,
+      update: (_t, _dt, position) => ruin.updateVisibility(position),
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: -1.9 },

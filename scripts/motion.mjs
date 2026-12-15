@@ -75,6 +75,13 @@ export function inspector(g) {
       }
     }
   };
+  const foundations = [];
+  g.builder.group.traverse(group => {
+    if (!group.userData.fixedMasonry) return;
+    group.traverse(mesh => {
+      if (mesh.isMesh) foundations.push({ mesh, group });
+    });
+  });
   const sample = () => {
     const { builder, activeAct } = g;
     elapsed += 0.02;
@@ -85,6 +92,9 @@ export function inspector(g) {
     frames++;
     builder.group.updateMatrixWorld(true);
     const stone = [];
+    for (const { mesh, group } of foundations) {
+      if (active(group.userData)) stone.push(box(mesh, group.name, group));
+    }
     for (const t of builder.terrains.filter(active)) {
       for (const mesh of t.inspected) {
         mesh.updateMatrix();
@@ -95,7 +105,9 @@ export function inspector(g) {
     const decks = [];
     for (const m of mechanisms) {
       for (const part of m.group.children) {
-        if (part.userData.archFragment) decks.push(box(part, m.id + '/arch', m));
+        if (!part.userData.archFragment) continue;
+        if (m.inTransit) seen.add(m.id);
+        decks.push(box(part, m.id + '/arch', m));
       }
       const totem = m.group.children.find(o => o.userData.isTotem);
       if (totem) {

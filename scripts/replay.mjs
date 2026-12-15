@@ -249,6 +249,73 @@ for (const rotId of [4, 5, 9, 10]) {
 }
 console.log('orbit zoom ok: constant scale across 4 views on chapters 4, 5, 9, 10');
 
+// The restored gate must survive tide cycles but reset on chapter restart.
+game.loadLevel(8, { showCurtain: false });
+settle();
+game.setActImmediate(2);
+const arch = game.builder.mechanisms.find(m => m.id === 'tide_arch');
+const tower = game.builder.mechanisms.find(m => m.id === 'fallen_tower');
+const canCross = () => !!game.builder.graph.findPath('dry_3','core_seal');
+const changeTide = () => { game.levelRuntime.onEnterNode('tide_toggle'); settle(); };
+assert.ok(arch.locked && !canCross());
+changeTide();
+assert.ok(!arch.locked && !canCross());
+for (const [width,height] of [[320,568],[844,390],[1280,800]]) {
+  game._handleResize(width,height);
+  game._onFrame(1,0);
+  const p = game.worldToScreen(arch.handle.getWorldPosition(new THREE.Vector3()));
+  assert.ok(p.x > 12 && p.x < width-12 && p.y > 12 && p.y < height-12);
+  const down = {pointerType:'touch',pointerId:1,clientX:p.x,clientY:p.y,preventDefault(){}};
+  game.input.onPointerDown(down);
+  assert.equal(game.input.gesture?.mechanism?.id, 'tide_arch');
+  game.input.onPointerMove({...down,clientX:p.x-16});
+  game.input.onPointerMove({...down,clientX:p.x-70});
+  assert.ok(arch.dragging);
+  game.input.onPointerCancel(down);
+  assert.ok(!tower.isOpen && !canCross());
+}
+arch.step();
+settle();
+assert.equal(arch.stepIndex,2);
+assert.ok(!tower.isOpen && !canCross());
+changeTide();
+assert.ok(arch.locked && !canCross());
+changeTide();
+arch.step(2);
+TWEEN.update(TWEEN.now()+500);
+assert.ok(tower.inTransit && !canCross());
+settle();
+assert.ok(arch.locked && canCross());
+changeTide();
+assert.ok(!canCross());
+changeTide();
+assert.ok(arch.locked && canCross());
+
+// A fresh chapter needs repair again. Solve directly by swiping the hub
+// on a narrow phone, including release and the tower's landing callback.
+game.loadLevel(8, { showCurtain: false });
+settle();
+game.setActImmediate(2);
+game._handleResize(320,568);
+changeTide();
+game._onFrame(1,0);
+const freshArch = game.builder.mechanisms.find(m => m.id === 'tide_arch');
+assert.ok(!freshArch.locked && !canCross());
+const hub = game.worldToScreen(freshArch.handle.getWorldPosition(new THREE.Vector3()));
+const swipe = dx => ({ pointerType:'touch',pointerId:5,clientX:hub.x-dx,clientY:hub.y,preventDefault(){} });
+game.input.onPointerDown(swipe(0));
+for (const dx of [14,38,72,100,130]) game.input.onPointerMove(swipe(dx));
+game.input.onPointerUp(swipe(130));
+settle();
+assert.ok(freshArch.locked && canCross());
+const nearStone = freshArch.group.children.filter(m => m.userData.archFragment).at(-1);
+game.levelRuntime.update(0, 0, new THREE.Vector3(2.39, 0, -5));
+assert.ok(nearStone.material.opacity < 0.2 && !nearStone.material.depthWrite);
+game.levelRuntime.update(0, 0, game.builder.graph.pos('core_seal'));
+assert.equal(nearStone.material.opacity, 1);
+assert.ok(nearStone.material.depthWrite);
+game._handleResize(1280,800);
+
 // The final chapter alone must not complete the whole journal.
 const order = [routes.length - 1, ...routes.slice(0, -1).map((_, i) => i)];
 const audit = process.env.MV_AUDIT ? await import('./motion.mjs') : null;
