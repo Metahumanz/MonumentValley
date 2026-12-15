@@ -104,10 +104,14 @@ export function inspector(g) {
     }
     const decks = [];
     for (const m of mechanisms) {
-      for (const part of m.group.children) {
-        if (!part.userData.archFragment) continue;
+      if (m.handle?.userData.pullGrip && m.handle.visible) {
         if (m.inTransit) seen.add(m.id);
-        decks.push(box(part, m.id + '/arch', m));
+        decks.push(box(m.handle.children[0], m.id + '/grip', m));
+      }
+      for (const part of m.group.children) {
+        if (!part.userData.archFragment && !part.userData.bridgeLeaf) continue;
+        if (m.inTransit) seen.add(m.id);
+        decks.push(box(part, m.id + (part.userData.bridgeLeaf ? '/leaf' : '/arch'), m));
       }
       const totem = m.group.children.find(o => o.userData.isTotem);
       if (totem) {

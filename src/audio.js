@@ -388,6 +388,16 @@ class SoundEngine {
   }
 
   // Temple bronze gong & harmonic bell when stepping on a pressure plate
+  playBell() {
+    if (this.muted) return;
+    this.init();
+    if (!this.ctx) return;
+    const hz = this.noteHz(0, 2);
+    this._strike(hz, hz, .15, 1.4);
+    this._strike(hz*2.01, hz*2, .068, .8);
+    this._strike(hz*2.74, hz*2.74, .032, .38);
+  }
+
   playSwitch() {
     if (this.muted) return;
     this.init();

@@ -1,13 +1,7 @@
 // Level 6 · 乌鸦迷阵 — The Crow's Gambit
-// Dual-Crow Fortress puzzle:
-//   1. Crow #1 on the North Perch (1, 0, 8) marches onto Hold Plate #1 (1, 0, 4)
-//      once the Release Seal (1, 2, 1) unlocks roost_arm and aligns it N-S,
-//      raising the Amber Drawbridge (-2, 0, 1).
-//   2. Crow #2 (sentryCrow) stands blocking the West Hoist (crow_lift at (-2, y, 4)).
-//      Raise crow_lift to y = 2 so Crow #2 marches onto High Hold Plate #2
-//      (-2, 2, 3), unfolding the Hinged Starlight Bridge (-2, 1, -2) to the Roost!
-//   3. Lower the cleared hoist back to y = 0, turn roost_arm back to E-W, and
-//      cross both bridges to the Sanctuary Altar!
+// Align the perch and pull the bell down to call the first crow. Cross
+// to the west winch, raise the hoist, then return the rope to its upper
+// stop. Only the second sentry can release the two stone leaves.
 
 import {
   dome, minaret, lantern, pressurePlate, holdPlate, goalAltar, banner, water,
@@ -16,13 +10,14 @@ import {
 import { Rotator, Elevator, HingedBridge } from '../mechanisms.js';
 import { brokenBelfry, brokenCrossing } from '../core/ruins.js';
 import { Crow } from '../entities.js';
+import { bell, crossing } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level6 = {
   id: 6,
   title: '第六章 · 鸦巢',
   subtitle: 'The Rookery',
-  description: '借黑鸦的脚步唤醒旧阶，再让两岸的断拱重合。',
+  description: '拉铃迎鸦，过桥踏西印。升梯提铃，再合拢断桥。',
   theme: {
     masonry: 'star', shadow: 0x211b4d, breeze: 0.52,
     skyTop: '#241d3c', skyBottom: '#6b4870', accent: '#ffb454',
@@ -76,7 +71,9 @@ export const level6 = {
     rock.cell(-2, 0, 5, { id: 'west5' });
     ledge(-2, -1, 4); // shaft base for crow_lift
     rock.cell(-2, 0, 3, { id: 'west3' });
-    rock.cell(-2, 0, 2, { id: 'west2' });
+    const span = crossing(b, 0, 'west2', [-2,0,2], amber, { initial: 2 });
+    const winchPlate = pressurePlate({ color: 0xffd54f, pal: amber });
+    b.decor(winchPlate, { x:-2, y:0, z:5, w:.88, h:.2, d:.88, soft:true, name:'westWinch' });
     ledge(-4, -1, 4);
     ledge(-4, -1, 5);
     ledge(-4, -1, 2);
@@ -115,6 +112,7 @@ export const level6 = {
       handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f,
       noRiderMove: true
     }).attach();
+    crowLift.locked = true;
     crowLift.addTile(0, 0, 0, 'crow_lift_top', amber, { thickness: 0.65 });
     b.graph.block('crow_lift_top');
 
@@ -287,8 +285,15 @@ export const level6 = {
       }
     };
 
+    // The same rope calls the low sentry down and the high sentry up.
+    const call = bell(b, 0, [1.95,1.36,4.45], down => {
+      call.locked = true;
+      if (down) checkCrowMarch();
+      else checkCrow2March();
+    }, true);
+    arm.supportsTile = crowLift.supportsTile = () => call.inTransit;
     arm.onChange = () => {
-      if (!arm.isBusy && !arm.dragging) checkCrowMarch();
+      if (!crowOnPlate && !crowMarching) call.locked = arm.inTransit || arm.stepIndex % 2 === 0;
     };
 
     let crow2Marching = false;
@@ -300,6 +305,7 @@ export const level6 = {
         sentryCrow.squawk();
         sentryCrow.marchTo(new THREE.Vector3(-2, 2.072, 3), () => {
           crow2OnPlate = true;
+          span.locked = false;
           crow2Marching = false;
           crowLift.setLocked(false, { animate: false, silent: true });
           highHoldProp.userData.setPressed(true);
@@ -321,8 +327,8 @@ export const level6 = {
     crowLift.onChange = () => {
       if (!crow2OnPlate && !crow2Marching) {
         sentryCrow.group.position.set(-2, crowLift.group.position.y + 0.02, 4);
+        call.locked = crowLift.inTransit || crowLift.index !== 1;
       }
-      checkCrow2March();
     };
 
     const tripPlate = () => {
@@ -331,8 +337,6 @@ export const level6 = {
       arm.locked = false;
       sound.playSwitch();
       new TWEEN.Tween(plateProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-      // Automatically turn 90° to N-S to show the player the Crow marching onto hold_plate!
-      arm.step(1);
     };
 
     let crowClock = 0;
@@ -344,7 +348,10 @@ export const level6 = {
 
       onEnterNode(id) {
         if (id === 'plate') tripPlate();
-        else if (id === 'hold_plate') {
+        else if (id === 'west5' && crowOnPlate && !crow2Marching) {
+          winchPlate.userData.pad.position.y = .02;
+          crowLift.locked = false;
+        } else if (id === 'hold_plate') {
           idaOnPlate = true;
           updateGateState();
         }

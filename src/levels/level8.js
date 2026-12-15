@@ -18,13 +18,14 @@ import {
   windmillSail, waterfallRibbon, sliderHandle, waterChannelTrack
 } from '../core/props.js';
 import { Elevator, Rotator, Ferry } from '../mechanisms.js';
+import { pull } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level8 = {
   id: 8,
   title: '第八章 · 潮汐匣',
   subtitle: 'The Box',
-  description: '退潮露出旧阶，残画里的金色弧线指向渡水之路。',
+  description: '站上金台，拖闸退潮。拼拱后拉下塔扣，归来再提闸。',
   theme: {
     masonry: 'tide', shadow: 0x315d59, breeze: 0.94,
     skyTop: '#e9f8f0', skyBottom: '#9bd2c3', accent: '#2f8f7a',
@@ -391,7 +392,6 @@ export const level8 = {
       gateMid.locked = false;
       sound.playSwitch();
       new TWEEN.Tween(highSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-      gateMid.step(1);
     };
 
     const releaseGate = () => {
@@ -433,42 +433,43 @@ export const level8 = {
       }
     };
 
-    const toggleTide = () => {
-      tideHigh = !tideHigh;
-      ruin.setLowTide(!tideHigh);
-      tideCrystalProp.userData.setState(!tideHigh);
-      sound.playTide();
-      const targetY = tideHigh ? 1 : 0;
-      const waterY = tideHigh ? 0.15 : -1.45;
-      const buoyY = tideHigh ? 0 : -0.85;
-
-      floatBarge.stations.forEach(s => { s.y = targetY; });
-      new TWEEN.Tween(water2.position).to({ y: waterY }, 820).easing(TWEEN.Easing.Quadratic.InOut).start();
-      new TWEEN.Tween(bargeTrack.position).to({ y: waterY + 0.01 }, 820).easing(TWEEN.Easing.Quadratic.InOut).start();
-      new TWEEN.Tween(moorSocket.position).to({ y: waterY + 0.02 }, 820).easing(TWEEN.Easing.Quadratic.InOut).start();
-      new TWEEN.Tween(buoyGroup.position)
-        .to({ y: buoyY }, 820)
-        .easing(TWEEN.Easing.Quadratic.InOut)
-        .onComplete(() => {
-          buoyTerrain.syncNodes();
-          g.refresh();
-        })
-        .start();
-      new TWEEN.Tween(floatBarge.group.position)
-        .to({ y: targetY }, 820)
-        .easing(TWEEN.Easing.Quadratic.InOut)
-        .onUpdate(() => floatBarge.updateNodes())
-        .onComplete(() => {
-          floatBarge.updateNodes();
-          g.refresh();
-        })
-        .start();
-
-      g.refresh();
-      if (ctx && ctx.spawnPulse) {
-        ctx.spawnPulse(new THREE.Vector3(-4, 0.06, 2), tideHigh ? 0x52e0d4 : 0xffd54f);
+    // The operator stands on the dry balcony. Cancel restores the entire
+    // waterline and both floating decks, without changing the route.
+    // Three broken traces on the high water sit directly over the old road.
+    const glints = new THREE.Group();
+    act2.group.add(glints);
+    const glint = new THREE.MeshBasicMaterial({ color: 0xffdf89, transparent: true, depthWrite: false });
+    for (const x of [1,2,3]) {
+      const arc = new THREE.Mesh(new THREE.RingGeometry(.286,.32,24,1,.25,Math.PI*1.55)
+        .rotateX(-Math.PI/2),glint);
+      arc.position.set(x,0,channelZ);
+      glints.add(arc);
+    }
+    glints.position.y = .185;
+    const tidePull = pull(b, 2, 'sluice', [5.86,1.64,1.08], {
+      repeat: true, travel: 1.22,
+      pose: low => {
+        water2.position.y = .15 - 1.6*low;
+        glints.position.y = water2.position.y + .035;
+        glint.opacity = 1-THREE.MathUtils.smoothstep(low,0,.13);
+        bargeTrack.position.y = water2.position.y + .015;
+        moorSocket.position.y = water2.position.y + .045;
+        buoyGroup.position.y = -.85*low;
+        floatBarge.group.position.y = 1-low;
+        floatBarge.updateNodes();
+        buoyTerrain.syncNodes();
+      },
+      arrive: low => {
+        tideHigh = !low;
+        floatBarge.stations.forEach(s => { s.y = 1-low; });
+        ruin.setLowTide(low);
+        tideCrystalProp.userData.setState(!!low);
+        sound.playTide();
+        g.refresh();
       }
-    };
+    });
+    tidePull.supportsTile = id => (id && id !== tideToggle) || floatBarge.inTransit || ruin.busy();
+    floatBarge.supportsTile = () => tidePull.inTransit;
 
     const activateCoreSeal = () => {
       if (coreUnlocked) return;
@@ -503,6 +504,7 @@ export const level8 = {
       frame: { floorY: -1.9 },
       onLeaveNode(id) {
         if (id === 'fb_tile') bargeAboard = false;
+        if (id === tideToggle) tidePull.locked = true;
       },
       onEnterNode(id) {
         if (id === 'high_seal') unlockMidGate();
@@ -510,7 +512,7 @@ export const level8 = {
         else if (id === 'act_portal') enterInnerBox();
         else if (id === 'fb_tile') bargeAboard = true;
         else if (id === 'a2_portal_a') bargeLanded = true;
-        else if (id === 'tide_toggle') toggleTide();
+        else if (id === tideToggle) tidePull.locked = false;
         else if (id === 'core_seal') activateCoreSeal();
       }
     };

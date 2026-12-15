@@ -23,7 +23,7 @@ export const level7 = {
   id: 7,
   title: '第七章 · 同行者',
   subtitle: 'The Totem',
-  description: '沉默的石柱从不说话，却一路托你过海。',
+  description: '图腾压住水中央的金盘，走过浮堤，点亮两枚印记。',
   theme: {
     masonry: 'tide', shadow: 0x145366, breeze: 1.42,
     skyTop: '#eefcf8', skyBottom: '#a9e7d9', accent: '#0f9c8c',
@@ -126,6 +126,10 @@ export const level7 = {
 
     let causewayUp = false;
     let causewayLatched = false;
+    let midSealed = false;
+    const midSeal = pressurePlate({ color: 0xffcd65, pal: gold });
+    midSeal.position.set(0,1,0);
+    stones.add(midSeal);
     let tideDrained = false;
 
     g.chain(['quay_a', 'dock_east', 'quay_c', 'quay_n']);
@@ -378,7 +382,7 @@ export const level7 = {
         moveStones(causewayTerrain, causewayIds, shouldBeUp, -3.6, 780);
       }
 
-      if (!ferry.inTransit && ferry.index === 4 && !tideDrained) {
+      if (!ferry.inTransit && ferry.index === 4 && midSealed && causewayLatched && !tideDrained) {
         tideDrained = true;
         lift.locked = false;
         tideHoldProp.userData.setPressed(true);
@@ -486,7 +490,12 @@ export const level7 = {
       frame: { floorY: 0.45 },
 
       onEnterNode(id) {
-        if (id === 'west_seal') latchWestSeal();
+        if (id === 'stone3' && !midSealed) {
+          midSealed = true;
+          sound.playSwitch();
+          midSeal.userData.pad.position.y = .02;
+          updateCauseway();
+        } else if (id === 'west_seal') latchWestSeal();
         else if (id === 'act_portal') enterVault();
         else if (id === 'a2_seal') activateA2Seal();
       },

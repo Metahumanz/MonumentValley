@@ -135,9 +135,9 @@ async function motionFrames(id, route) {
       const index = frames.filter(f => f.name.startsWith('mural-')).length;
       frames.push({ name: 'mural-' + index, png: g.renderer.domElement.toDataURL().split(',')[1] });
     }
-    if (id === 6 && (action === 'plate' || action === '#roost_arm')) {
+    if (id === 6 && action === '#roost_arm') {
       g._onFrame(time, 0.02);
-      const name = action === 'plate' ? 'broken' : 'rejoined';
+      const name = mechanisms.find(m => m.id === 'roost_arm').stepIndex % 2 ? 'broken' : 'rejoined';
       frames.push({ name, png: g.renderer.domElement.toDataURL().split(',')[1] });
     }
   }
@@ -172,6 +172,10 @@ async function captureActors(cdp, dir) {
         window.subject = g.ida.group;
       } else if (${id} === 6) {
         g.tapTile('plate');
+        settle();
+        g.builder.mechanisms.find(m=>m.id==='roost_arm').step();
+        settle();
+        g.builder.mechanisms.find(m=>m.id==='crow_bell').step();
         window.subject = g.builder.group.children.find(o=>o.name==='Crow' && o.position.z===8);
         for(let i=0;i<1000 && window.subject.position.z===8;i++) tick();
       } else {

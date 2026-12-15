@@ -1,3 +1,4 @@
+import { pull } from './crossings.js';
 import { HingedBridge, Rotator } from '../mechanisms.js';
 import { facet } from '../core/materials.js';
 
@@ -115,6 +116,10 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
     }
   }
 
+  const latch = pull(b, act, 'tower_latch', [0.86,1.24,z+1], {
+    pose: t => tower.setAngle(Math.PI/2 - t*.28),
+    arrive: () => tower.setOpen(true, 880)
+  });
   let restored = false;
   rotor.onChange = () => {
     pose();
@@ -123,7 +128,7 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
     rotor.locked = true;
     paint.color.setHex(0xfff6b0);
     nearPaint.color.copy(paint.color);
-    tower.setOpen(true, 1100);
+    latch.locked = false;
   };
   return {
     updateVisibility(position) {
@@ -133,7 +138,11 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
       nearStone.opacity = nearPaint.opacity = opacity;
       nearStone.depthWrite = nearPaint.depthWrite = opacity === 1;
     },
-    setLowTide(low) { rotor.locked = restored || !low; },
+    busy() { return rotor.inTransit || latch.inTransit || tower.inTransit; },
+    setLowTide(low) {
+      rotor.locked = restored || !low;
+      latch.locked = !restored || !low || tower.isOpen;
+    },
     passable() { return tower.isOpen && !tower.inTransit; }
   };
 }

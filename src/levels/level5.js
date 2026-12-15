@@ -14,14 +14,15 @@ import {
   portalDoor, goalAltar, cypress, banner, water, gearRing, lotusBeacon,
   waterfallRibbon, windmillSail, compassRing, opticalMarker
 } from '../core/props.js';
-import { Rotator, HingedBridge, coupleRotators } from '../mechanisms.js';
+import { Rotator, coupleRotators } from '../mechanisms.js';
+import { crossing } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level5 = {
   id: 5,
   title: '第五章 · 迷城',
   subtitle: 'The Labyrinth',
-  description: '高处与低处随视角相接，咬合的齿轮牵动远方。',
+  description: '分开齿轮，转动断桥，让两片金纹合拢。',
   theme: {
     masonry: 'tide', shadow: 0x334f52, breeze: 0.81,
     skyTop: '#e7f3ea', skyBottom: '#b6d9c6', accent: '#2f7d5c',
@@ -191,13 +192,7 @@ export const level5 = {
     const a2Clutch = vault.cell(3, 0, -4, { id: 'a2_clutch', palette: 'gold' });
     vault.cell(3, 0, -5, { walkable: false });
 
-    // Hinged Optical Wing at (7, 2, 0) — optically fuses (+2·(1,1,1)) with gear_b east tip (4, 0, -2)!
-    const optWing = new HingedBridge({
-      builder: b, id: 'opt_wing', position: new THREE.Vector3(7, 2, 0),
-      axis: 'z', openAngle: 0, closedAngle: -Math.PI / 2, initialOpen: false,
-      act: 2
-    }).attach(act2.group);
-    optWing.addTile(0, 0, 0, 'a2_opt', gold);
+    const span = crossing(b, 2, 'a2_opt', [7,2,0], ivory);
 
     // Upper Escher Terrace (y = 2) -> View 3 (270°) Optical Sanctuary (y = 4)
     const a2Top = vault.cell(7, 2, -1, { id: 'a2_top', palette: 'moss' });
@@ -243,7 +238,7 @@ export const level5 = {
     gearB.updateNodes();
 
     let gearsCoupled = true;
-    let wingOpen = false;
+    let spanReleased = false;
     coupleRotators(gearA, gearB, { ratio: -1, isEnabled: () => gearsCoupled });
 
     g.chain([a2Entry, a2W]);
@@ -263,12 +258,12 @@ export const level5 = {
     g.rule(['gb_w', a2Clutch], () => gearB.stepIndex === 3);
 
     // gear_b E-W optical illusion at View 0 (step 0 or 2): east tip (4,0,-2) fuses with a2_opt (7,2,0)
-    g.rule(['gb_e', 'a2_opt'], () => gearB.stepIndex === 0 && wingOpen && optWing.isOpen && ctx.getViewIndex() === 0);
-    g.rule(['gb_w', 'a2_opt'], () => gearB.stepIndex === 2 && wingOpen && optWing.isOpen && ctx.getViewIndex() === 0);
-    g.rule(['a2_opt', a2Top], () => wingOpen && optWing.isOpen);
+    g.rule(['gb_e', 'a2_opt'], () => gearB.stepIndex === 0 && spanReleased && ctx.getViewIndex() === 0);
+    g.rule(['gb_w', 'a2_opt'], () => gearB.stepIndex === 2 && spanReleased && ctx.getViewIndex() === 0);
+    g.rule(['a2_opt', a2Top], () => spanReleased);
 
     // View 3 (sx = +1, sz = -1): a2_top (7,2,-1) + (0,0,-1) + 2*(+1,+1,-1) = (9,4,-4) = escher_opt
-    g.rule([a2Top, escherOpt], () => wingOpen && optWing.isOpen && ctx.getViewIndex() === 3);
+    g.rule([a2Top, escherOpt], () => spanReleased && ctx.getViewIndex() === 3);
 
     // Act II decor
     b.decor(portalDoor({ color: 0xffd54f, pal: jade, back: 'z-' }),
@@ -362,9 +357,9 @@ export const level5 = {
       if (ctx && ctx.spawnPulse) {
         ctx.spawnPulse(new THREE.Vector3(3, 0.06, -4), gearsCoupled ? 0xffd54f : 0x52e0d4);
       }
-      if (!wingOpen) {
-        wingOpen = true;
-        optWing.setOpen(true, 760);
+      if (!spanReleased) {
+        spanReleased = true;
+        span.locked = false;
         if (ctx) {
           if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(7, 2.06, 0), 0xffd54f);
           ctx.reframe({ floorY: -0.6 }, 850);

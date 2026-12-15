@@ -11,7 +11,7 @@
 
 import {
   dome, minaret, pillar, lantern, banner,
-  pressurePlate, holdPlate, portalDoor, goalAltar, water, contactShadow, gearRing, couplingCollar,
+  pressurePlate, holdPlate, prismRelay, portalDoor, goalAltar, water, contactShadow, gearRing, couplingCollar,
   lotusBeacon, counterweightChain, waterChannelTrack, armillaryRing, floatingObelisk, compassRing,
   opticalMarker
 } from '../core/props.js';
@@ -19,13 +19,14 @@ import {
   Rotator, Elevator, Ferry, HingedBridge, coupleRotators, coupleElevators
 } from '../mechanisms.js';
 import { Crow, Totem } from '../entities.js';
+import { bell, crossing, pull } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level10 = {
   id: 10,
   title: '第十章 · 终殿',
   subtitle: 'The Summit',
-  description: '走过最后三座高庭，所有机关归于寂静。',
+  description: '横移棱镜换门，拼桥。引鸦倒塔。西岸退潮后，送图腾独自压印，转日晷接通星路。',
   theme: {
     masonry: 'star', shadow: 0x211344, breeze: 0.61,
     skyTop: '#2b2055', skyBottom: '#7a5fb8', accent: '#f0c14b',
@@ -82,8 +83,10 @@ export const level10 = {
     rock.cell(-1, 1, 1, { walkable: false });
 
     // --- 5. Temple Court (y = 2) -> court_arm (-3, 2, -5) -> rising act1_portal (-3, 2, -7)
+    const portalC = rock.cell(-1, 2, -3, { id: 'portal_c', palette: 'marble' });
     const cA = rock.cell(-2, 2, -3, { id: 'cA' });
-    const cC = rock.cell(-3, 2, -3, { id: 'cC' });
+    const cC = 'cC';
+    const span = crossing(b, 1, cC, [-3,2,-3], marble, { initial: 2 });
     const cD = rock.cell(-3, 2, -2, { id: 'cD' });
     rock.cell(-3, 1, -5, { walkable: false }); // court_arm pier
 
@@ -167,6 +170,7 @@ export const level10 = {
       post.position.set(ox, 0.02, -0.38);
       bargeTile.add(post);
     });
+    ferry.locked = true;
     ferry.updateNodes();
 
     g.chain([start, startOpt]);
@@ -176,7 +180,10 @@ export const level10 = {
     g.chain(['arm_w', 'arm_c', 'arm_e']);
     g.chain(['ca_w', 'ca_c', 'ca_e']);
     g.chain([northSeal, portalB]);
-    g.portal(portalA, portalB);
+    let redirected = false;
+    g.portal(portalA, portalB, () => !redirected);
+    g.portal(portalB, portalC, () => redirected);
+    g.link(portalC, cA);
     g.chain([plate, t1, t2]);
     g.chain([cD, portalA]);
     g.chain([cA, cC]);
@@ -197,11 +204,37 @@ export const level10 = {
     g.rule([cC, 'ca_e'], () => courtArm.stepIndex === 3);
     g.rule(['ca_w', act1Portal], () => courtArm.stepIndex === 3 && a1SealPressed && a1ExitUp);
 
-    // Act I decor
-    b.decor(portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' }),
-      { x: 1, y: 0, z: -5, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB', soft: true, act: 1 });
-    b.decor(portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' }),
-      { x: -4, y: 2, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorA', soft: true, act: 1 });
+    // The north seal releases a transverse prism. Its return path ends on
+    // the far side of the ferry and powers the two broken leaves.
+    const doorA = portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' });
+    const doorB = portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' });
+    const doorC = portalDoor({ color: 0x7df0ea, pal: violet, back: 'x+', initialOpen: false });
+    for (const [door, node] of [[doorA,portalA],[doorB,portalB],[doorC,portalC]]) {
+      const {x,y,z} = g.pos(node);
+      b.decor(door, { x,y,z,w:.8,h:.95,d:.8,name:'door_'+node,soft:true,act:1 });
+    }
+    const relay = new Elevator({
+      builder:b, id:'prism_slide', act:1, axis:'x', positions:[2,3],
+      position:new THREE.Vector3(2,0,-5), handleOffset:{x:0,y:0,z:.37}, noRiderMove:true
+    }).attach();
+    const prism = prismRelay({colors:[0xffd76b,0x7df0ea],pal:violet});
+    relay.group.add(prism);
+    relay.locked = true;
+    relay.handle.userData.pullGrip = true;
+    const track = new THREE.Mesh(new THREE.BoxGeometry(2,.23,.7), obsidian.material);
+    track.position.set(2.5,-.13,-5);
+    act1.group.add(track);
+    relay.onChange = () => {
+      if (relay.inTransit || relay.index !== 1 || redirected) return;
+      redirected = true;
+      relay.locked = true;
+      prism.userData.setMode(1);
+      doorA.userData.setActive(false);
+      doorB.userData.setColor(0x7df0ea);
+      doorC.userData.setActive(true);
+      sound.playPrismShift();
+      g.refresh();
+    };
     const act1DoorProp = portalDoor({ color: 0xffe08a, pal: marble, back: 'z-', initialOpen: false });
     b.decor(act1DoorProp,
       { x: -3, y: 2, z: -7, w: 0.8, h: 0.95, d: 0.8, name: 'act1Door', parent: act1ExitGroup, soft: true, act: 1 });
@@ -334,12 +367,26 @@ export const level10 = {
     crowArm.updateNodes();
 
     // Hinged Sanctum Drawbridge at (-2, 0, -1)
-    const a2Bridge = new HingedBridge({
-      builder: b, id: 'a2_bridge', position: new THREE.Vector3(-2, 0, -1),
+    // Rotate the short ruin about its foot, leaving the lift shaft clear.
+    class SanctumTower extends HingedBridge {
+      setAngle(angle) { this.group.rotation.x = angle; }
+    }
+    const a2Bridge = new SanctumTower({
+      builder: b, id: 'a2_bridge', position: new THREE.Vector3(-2, 0, -.54),
       axis: 'x', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false,
       act: 2
     }).attach(act2.group);
-    a2Bridge.addTile(0, 0, 0, 'a2_db', gold);
+    const shaft = a2Bridge.addTile(0, 0, -.46, 'a2_db', marble, { thickness: .26, d: .86 });
+    for (const z of [-.29,.29]) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(.87,.24,.055),gold.material);
+      band.position.set(0,-.115,z);
+      shaft.add(band);
+    }
+    a2Bridge.updateNodes();
+    const latch = pull(b, 2, 'tower_latch', [-2.86,1.03,-.62], {
+      pose: t => a2Bridge.setAngle(Math.PI/2 - t*.32),
+      arrive: () => a2Bridge.setOpen(true, 760)
+    });
 
     let a2CrowOnPlate = false;
     g.chain([a2Start, a2S1]);
@@ -424,7 +471,8 @@ export const level10 = {
     crown.cell(-5, -1, -11, { walkable: false, palette: 'violet' }); // final lift pier
     // Floating Golden Dawn Crown Sanctuary (y = 3): View 2 (180°) non-Euclidean bridge from a3_lift_top (-5, 1, -11)!
     const crownFloat = b.terrain({ name: 'crownFloat', support: 'z', palette: 'marble', grounded: false, act: 3 });
-    const crownOpt = crownFloat.cell(-7, 3, -14, { id: 'crown_opt', palette: 'gold' });
+    const crownOpt = 'crown_opt';
+    const sun = crossing(b, 3, crownOpt, [-7,3,-14], obsidian, { shadow: true, initial: 1 });
     const goalCell = crownFloat.cell(-7, 3, -15, { id: 'goal', palette: 'gold' });
     crownFloat.cell(-8, 3, -15, { walkable: false, palette: 'violet' });
     crownFloat.cell(-7, 3, -16, { walkable: false, palette: 'violet' });
@@ -516,9 +564,6 @@ export const level10 = {
 
     // Optical seam (View 0): a3_launch (-4, 1, -2) + (0,0,-1) - 1*(1,1,1) = (-5, 0, -4) = a3_opt_0!
     g.rule([a3Launch, a3Opt0], () => a3OptUp && ctx.getViewIndex() === 0);
-    // Optical seam (View 0): a3_barge_tile at S3 (-3, 1, -3) + (-1,0,0) - 1*(1,1,1) = (-5, 0, -4) = a3_opt_0
-    g.rule(['a3_barge_tile', a3Opt0], () => a3Barge.index === 3 && a3OptUp && ctx.getViewIndex() === 0);
-
     g.rule([a3C0, 'a3_aw'], () => a3Arm.stepIndex === 1 && a3OptUp);
     g.rule(['a3_ae', a3C1], () => a3Arm.stepIndex === 1);
     g.rule([a3C0, 'a3_ae'], () => a3Arm.stepIndex === 3 && a3OptUp);
@@ -538,8 +583,9 @@ export const level10 = {
 
     b.decor(dome({ radius: 0.48, height: 1.35, bodyPal: violet, gold: 0xffe08a }),
       { x: -7, y: 3, z: -16, w: 0.96, h: 1.85, d: 0.96, name: 'greatDome', act: 3 });
-    b.decor(minaret({ height: 1.65, radius: 0.2, pal: obsidian, gold: 0xffe08a }),
-      { x: -8, y: 3, z: -15, w: 0.56, h: 2.15, d: 0.56, name: 'crownSpire', act: 3 });
+    // Keep the dial visible from the final 180-degree approach.
+    b.decor(lotusBeacon({ color: 0xffdf89, petalColor: 0xa69ae7, scale: .58 }),
+      { x: -8, y: 3, z: -15, w: .56, h: .32, d: .56, name: 'crownBeacon', act: 3 });
     b.decor(goalAltar({ gem: 0xffd76b, pal: marble, halo: 0xfff4d0 }),
       { x: -7, y: 3, z: -15, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 3 });
     b.decor(contactShadow(0.9, 0.14),
@@ -550,11 +596,11 @@ export const level10 = {
       { x: -5, y: 1, z: -1, w: 0.4, h: 0.95, d: 0.4, name: 'a3Lamp1', act: 3 });
 
     const voidSea3 = water({ size: 44, deep: 0x2a1f52, shallow: 0xb8846c, opacity: 0.94 });
-    voidSea3.position.set(0, -2.45, 0);
+    voidSea3.position.set(0, -.46, 0);
     voidSea3.userData.noFrame = true;
     act3.group.add(voidSea3);
     const compass3 = compassRing({ radius: 8.2, color: 0xffd76b, accent: 0xc9a6ff });
-    compass3.position.set(-2, -2.41, -5);
+    compass3.position.set(-2, -.42, -5);
     compass3.userData.noFrame = true;
     act3.group.add(compass3);
 
@@ -575,9 +621,7 @@ export const level10 = {
       { x: -8.2, y: 1.6, z: -12.5, w: 0.8, h: 1.8, d: 0.8, name: 'crownObeliskL', soft: true, noFrame: true, act: 3 });
     b.decor(floatingObelisk({ height: 1.65, pal: violet, gemColor: 0xffd76b }),
       { x: -1.8, y: 1.6, z: -12.5, w: 0.8, h: 1.8, d: 0.8, name: 'crownObeliskR', soft: true, noFrame: true, act: 3 });
-    [[-4, 1, -2], [-7, 3, -14]].forEach(([mx, my, mz], i) => {
-      b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l10Opt3_${i}`, soft: true, act: 3 });
-    });
+    b.decor(opticalMarker(), { x: -4, y: 1, z: -2, w: .8, h: .02, d: .8, name: 'l10Opt3_0', soft: true, act: 3 });
     b.decor(opticalMarker(), { x: -5, y: 0, z: -4, w: 0.8, h: 0.02, d: 0.8, name: 'l10Opt3R_0', parent: a3Risers, soft: true, act: 3 });
 
     /* ============================================================ RUNTIME */
@@ -591,6 +635,7 @@ export const level10 = {
       if (a1SealPressed) return;
       a1SealPressed = true;
       a1Coupled = false;
+      relay.locked = false;
       ringPivot.userData.setCoupled(false);
       ringCourt.userData.setCoupled(false);
       sound.playToggle(true);
@@ -650,7 +695,7 @@ export const level10 = {
           crowMarching = false;
           crowArm.setLocked(false, { animate: false, silent: true });
           templeCrow.squawk();
-          a2Bridge.setOpen(true, 760);
+          latch.locked = false;
           if (ctx && ctx.spawnPulse) {
             ctx.spawnPulse(new THREE.Vector3(2, 2.06, 0), 0xf0c14b);
             ctx.spawnPulse(new THREE.Vector3(-2, 0.06, -1), 0xf0c14b);
@@ -660,8 +705,10 @@ export const level10 = {
       }
     };
 
+    const call = bell(b, 2, [3.14,3.37,-.52], checkA2CrowMarch);
+    crowArm.supportsTile = () => call.inTransit;
     crowArm.onChange = () => {
-      if (!crowArm.isBusy && !crowArm.dragging) checkA2CrowMarch();
+      if (!a2CrowOnPlate && !crowMarching) call.locked = crowArm.inTransit || crowArm.stepIndex % 2 === 0;
     };
 
     const unlockA2Crow = () => {
@@ -670,7 +717,6 @@ export const level10 = {
       crowArm.locked = false;
       sound.playSwitch();
       new TWEEN.Tween(a2UnlockProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-      crowArm.step(1);
     };
 
     const enterAct3 = () => {
@@ -694,8 +740,23 @@ export const level10 = {
       }
     };
 
+    let drained = false;
+    let onWestBank = false;
+    const sluice = pull(b, 3, 'sluice', [-5,1.6,-2], {
+      travel: 1.35,
+      pose: t => {
+        voidSea3.position.y = -.46 - 1.99*t;
+        compass3.position.y = voidSea3.position.y + .04;
+      },
+      arrive: () => {
+        drained = true;
+        sound.playTide();
+        checkA3Plate();
+      }
+    });
     const checkA3Plate = () => {
-      if (a3OptTriggered || a3Barge.dragging || a3Barge.index !== 3) return;
+      if (!drained || !onWestBank || a3OptTriggered || a3Barge.inTransit || a3Barge.index !== 3) return;
+      a3Barge.locked = true;
       a3OptTriggered = true;
       a3HoldProp.userData.setPressed(true);
       a3Totem.settleBounce();
@@ -720,6 +781,8 @@ export const level10 = {
         .start();
     };
 
+    sluice.supportsTile = id => id === 'a3_barge_tile' || a3Barge.inTransit;
+    a3Barge.supportsTile = () => sluice.inTransit;
     a3Barge.onChange = () => checkA3Plate();
 
     return {
@@ -728,28 +791,32 @@ export const level10 = {
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: -0.7, padding: 1.15 },
-      onEnterNode(id) {
-        if (id === 'north_seal') {
+      onEnterNode(id, previous) {
+        if (id === portalC && previous === portalB && g.blocked.has(cC)) {
+          span.locked = false;
+        } else if (id === 'north_seal') {
           unlockAct1Court();
         } else if (id === 'plate' && !summoned) {
           summoned = true;
           sound.playSwitch();
           new TWEEN.Tween(plateProp.userData.pad.position).to({ y: 0.02 }, 180).start();
+          ferry.locked = false;
           ferry.goTo(0, 720);
-        } else if (id === 'barge' && ferry.index === 0 && !ferry.moving) {
-          ferry.goTo(1, 780);
         } else if (id === 'act1_portal') {
           enterAct2();
         } else if (id === 'a2_unlock') {
           unlockA2Crow();
         } else if (id === 'act2_portal') {
           enterAct3();
-        } else if ((id === 'a3_ge' || id === 'a3_gw') && !a3Gimbal.isBusy) {
-          const p = b.graph.pos(id);
-          if (p && p.y < 0.25) {
-            sound.playSwitch();
-            a3Gimbal.step(1);
-          }
+        } else if (id === a3West || id === a3Launch) {
+          onWestBank = true;
+          if (!drained) sluice.locked = false;
+          checkA3Plate();
+        } else if (id === 'a3_barge_tile') {
+          onWestBank = false;
+          sluice.locked = true;
+        } else if (id === 'a3_lift_top' && g.blocked.has(crownOpt)) {
+          sun.locked = false;
         }
       },
       destroy() {

@@ -12,13 +12,14 @@ import {
   compassRing, opticalMarker
 } from '../core/props.js';
 import { Rotator, coupleRotators } from '../mechanisms.js';
+import { crossing } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level9 = {
   id: 9,
   title: '第九章 · 观星台',
   subtitle: 'The Observatory',
-  description: '星盘与穹顶皆可旋转，换一面望去，星桥自现。',
+  description: '翻过星轨，转动日晷。让金星排成通往祭坛的路。',
   theme: {
     masonry: 'star', shadow: 0x402367, breeze: 0.76,
     skyTop: '#efe4ff', skyBottom: '#b9a3e8', accent: '#6a3fb5',
@@ -276,7 +277,8 @@ export const level9 = {
     // Astral Crown Summit (y = 3) -> Floating Star Dais (y = 5) at View 3 (270°)
     const a2Top = orrery.cell(-1, 3, -4, { id: 'a2_top', palette: 'bone' });
     const starDais = b.terrain({ name: 'starDais', support: 'z', palette: 'bone', grounded: false, act: 2 });
-    const starOpt = starDais.cell(1, 5, -7, { id: 'star_opt', palette: 'gold' });
+    const starOpt = 'star_opt';
+    const sun = crossing(b, 2, starOpt, [1,5,-7], ink, { shadow: true, initial: 2 });
     const goalCell = starDais.cell(1, 5, -8, { id: 'goal', palette: 'gold' });
     starDais.cell(0, 5, -8, { walkable: false });
     starDais.cell(1, 5, -9, { walkable: false });
@@ -386,7 +388,7 @@ export const level9 = {
 
     const a2ClutchProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0x52e0d4, pal: ink });
     b.decor(a2ClutchProp, { x: -7, y: 4, z: 5, w: 0.88, h: 0.65, d: 0.88, name: 'a2ClutchProp', soft: true, act: 2 });
-    [[-4, 2, 2], [-6, 4, 5], [-1, 3, -4], [1, 5, -7]].forEach(([mx, my, mz], i) => {
+    [[-4, 2, 2], [-6, 4, 5], [-1, 3, -4]].forEach(([mx, my, mz], i) => {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l9Opt2_${i}`, soft: true, act: 2 });
     });
 
@@ -512,19 +514,7 @@ export const level9 = {
       goalNodeId: 'goal',
       frame: { floorY: 1.0 },
       onEnterNode(id) {
-        if ((id === 'grav_a' || id === 'grav_b') && !mono.isBusy) {
-          const p = b.graph.pos(id);
-          if (p && p.y > 2.6) {
-            sound.playSwitch();
-            mono.step(1);
-          }
-        } else if ((id === 'xg_a' || id === 'xg_b') && !xGimbal.isBusy && !xGimbal.locked) {
-          const p = b.graph.pos(id);
-          if (p && p.y < 2.2) {
-            sound.playSwitch();
-            xGimbal.step(1);
-          }
-        } else if (id === 'plate') {
+        if (id === 'plate') {
           raiseSanctuary();
         } else if (id === 'act_portal') {
           enterInnerOrrery();
@@ -532,12 +522,8 @@ export const level9 = {
           toggleA2Prism();
         } else if (id === 'a2_clutch') {
           toggleA2Clutch();
-        } else if ((id === 'cg_w' || id === 'cg_e') && !crownGimbal.isBusy && !crownGimbal.locked) {
-          const p = b.graph.pos(id);
-          if (p && p.y < 2.2) {
-            sound.playSwitch();
-            crownGimbal.step(1);
-          }
+        } else if (id === 'a2_top' && g.blocked.has(starOpt)) {
+          sun.locked = false;
         }
       }
     };

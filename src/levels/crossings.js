@@ -1,0 +1,130 @@
+// Counterweighted pulls share the game's drag projection, detents and cancel path.
+import { Elevator, Rotator } from '../mechanisms.js';
+import { sound } from '../audio.js';
+
+const V = THREE.Vector3;
+const glow = color => new THREE.MeshBasicMaterial({ color });
+function part(parent, geometry, material, x, y, z) {
+  const m = new THREE.Mesh(geometry, material);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+
+export function pull(b, act, id, [x,y,z], { travel = 0.92, pose, arrive, repeat = false }) {
+  const parent = act ? b.acts.get(act).group : b.group;
+  const lever = new Elevator({
+    builder: b, id, act, position: new V(x,y,z), positions: [y,y-travel],
+    handleOffset: { x: 0, y: 0, z: 0 }, noRiderMove: true
+  }).attach(parent);
+  lever.locked = true;
+  lever.handle.userData.pullGrip = true;
+  const brass = b.get('gold').material;
+  const rail = part(parent, new THREE.CylinderGeometry(.028,.028,travel+.44,8),
+    brass, x, y-travel/2-.06, z-.09);
+  for (const sign of [-1,1]) {
+    part(rail, new THREE.CylinderGeometry(.11,.11,.07,8), brass, 0,sign*(travel/2+.22),0);
+  }
+  let last = 0;
+  lever.onChange = () => {
+    const amount = THREE.MathUtils.clamp((y-lever.group.position.y)/travel,0,1);
+    pose?.(amount);
+    if (lever.inTransit || lever.index === last) return;
+    last = lever.index;
+    if (!repeat) lever.locked = true;
+    arrive(last);
+  };
+  return lever;
+}
+
+export function bell(b, act, position, call, repeat = false) {
+  const parent = act ? b.acts.get(act).group : b.group;
+  const [x,y,z] = position;
+  const brass = b.get('gold').material;
+  const bell = part(parent, new THREE.CylinderGeometry(.105,.25,.32,12), brass,x,y+.43,z);
+  part(bell,new THREE.CylinderGeometry(.26,.27,.055,12),brass,0,-.16,0);
+  part(bell,new THREE.SphereGeometry(.078,8,6),brass,0,-.235,0);
+  return pull(b,act,'crow_bell',position,{
+    repeat,
+    pose: t => { bell.rotation.z = .54*Math.sin(Math.PI*t); },
+    arrive: stop => { sound.playBell(); call(stop); }
+  });
+}
+
+// Only the snapped, correctly oriented deck owns a live walk node. Keep the
+// picking plane level while the two stone leaves fold or the light sweeps.
+export function crossing(b, act, tile, position, palette, { shadow = false, initial = 3 } = {}) {
+  const dial = new Rotator({
+    builder: b, act, id: shadow ? 'sun_dial' : 'split_span',
+    position: new V(...position), initialStep: initial, noRiderMove: true,
+    dialPos: new V(.68,.38,.68), dialRadius:.32, dialColor: shadow ? 0x514078 : 0x30616e
+  }).attach();
+  dial.addTile(0,0,0,tile,palette,{hitboxOnly:true,w:.68,d:.68});
+  dial.updateNodes();
+  b.graph.block(tile);
+  dial.locked = true;
+  const gold = glow(0xffda80);
+  const leaves = [];
+  for (const side of [-1,1]) {
+    const leaf = part(dial.group, new THREE.BoxGeometry(.444,shadow ? .062 : .24,.89),
+      shadow ? glow(0x342758) : palette.material,0,0,0);
+    leaf.userData.bridgeLeaf = true;
+    leaves.push({leaf,side});
+    const y = shadow ? .035 : .124;
+    part(leaf,new THREE.BoxGeometry(.035,.008,.88),gold,side*.155,y,0);
+    for (let j=-1;j<=1;j++) {
+      part(leaf,new THREE.OctahedronGeometry(.052),gold,-side*.18,y,j*.26).scale.y=.2;
+    }
+  }
+  let lightPose;
+  if (shadow) {
+    // The sun orbits above the gnomon. The projected line always points away
+    // from the light, along the centre of the shadow towards the traveller.
+    const sun = part(dial.group,new THREE.SphereGeometry(.17,16,10),glow(0xffefac),0,2.38,-.85);
+    part(sun,new THREE.TorusGeometry(.258,.015,6,24),gold,0,0,0);
+    const needle = part(dial.group,new THREE.ConeGeometry(.085,.85,6),gold,0,.43,-.38);
+    const ray = part(dial.group,new THREE.CylinderGeometry(.008,.015,1.6,6),gold,0,1.615,-.615);
+    ray.rotation.x = -.298;
+    const stars = new THREE.Group();
+    dial.group.add(stars);
+    for (let j=0;j<5;j++) {
+      part(stars,new THREE.OctahedronGeometry(.038),glow(0xfff6d5),0,.016,-.21+j*.135);
+    }
+    lightPose = (gap, aligned = false) => {
+      needle.visible = !aligned;
+      needle.scale.y = 1-gap*.32;
+      needle.position.y = .43*needle.scale.y;
+      stars.scale.z = 1-.72*gap;
+      stars.position.z = -.17*gap;
+      ray.visible = !aligned && gap < .1;
+    };
+  }
+  const pose = () => {
+    const angle = dial.group.rotation.y;
+    const gap = (1-Math.cos(angle))/2;
+    // Retract both leaves towards the hub as their corners sweep past the banks.
+    lightPose?.(gap);
+    const width = Math.abs(Math.sin(angle)) + Math.abs(Math.cos(angle));
+    const reach = .48 / (.45*width);
+    const fit = Math.min(1, reach);
+    for (const {leaf,side} of leaves) {
+      const fold = shadow ? 0 : gap*Math.PI*.46;
+      leaf.rotation.z = side*fold;
+      leaf.scale.z = fit*(1-.43*Math.sqrt(gap));
+      leaf.scale.x = fit*(shadow ? 1-.72*gap : 1-.55*gap);
+      leaf.position.set(side*(.224*leaf.scale.x+.058*Math.sin(fold)),
+        shadow ? -.031 : -.12+.23*Math.sin(fold), shadow ? -.17*gap*fit : 0);
+    }
+  };
+  pose();
+  dial.onChange = () => {
+    pose();
+    if (dial.locked || dial.inTransit || dial.stepIndex !== 0) return;
+    dial.locked = true;
+    lightPose?.(0, true);
+    gold.color.setHex(0xfff9bf);
+    b.graph.unblock(tile);
+    sound.playSwitch();
+  };
+  return dial;
+}

@@ -256,7 +256,18 @@ game.setActImmediate(2);
 const arch = game.builder.mechanisms.find(m => m.id === 'tide_arch');
 const tower = game.builder.mechanisms.find(m => m.id === 'fallen_tower');
 const canCross = () => !!game.builder.graph.findPath('dry_3','core_seal');
-const changeTide = () => { game.levelRuntime.onEnterNode('tide_toggle'); settle(); };
+const pullLever = id => {
+  const m = game.builder.mechanisms.find(m => m.id === id);
+  assert.ok(!m.locked && !m.inTransit, id);
+  m.beginDrag();
+  m.dragBy(m.positions[1-m.index] - m.positions[m.index]);
+  m.endDrag();
+};
+const changeTide = () => {
+  game.levelRuntime.onEnterNode('tide_toggle');
+  pullLever('sluice');
+  settle();
+};
 assert.ok(arch.locked && !canCross());
 changeTide();
 assert.ok(!arch.locked && !canCross());
@@ -282,6 +293,9 @@ changeTide();
 assert.ok(arch.locked && !canCross());
 changeTide();
 arch.step(2);
+settle();
+assert.ok(!tower.isOpen && !canCross());
+pullLever('tower_latch');
 TWEEN.update(TWEEN.now()+500);
 assert.ok(tower.inTransit && !canCross());
 settle();
@@ -307,7 +321,10 @@ game.input.onPointerDown(swipe(0));
 for (const dx of [14,38,72,100,130]) game.input.onPointerMove(swipe(dx));
 game.input.onPointerUp(swipe(130));
 settle();
-assert.ok(freshArch.locked && canCross());
+assert.ok(freshArch.locked && !canCross());
+pullLever('tower_latch');
+settle();
+assert.ok(canCross());
 const nearStone = freshArch.group.children.filter(m => m.userData.archFragment).at(-1);
 game.levelRuntime.update(0, 0, new THREE.Vector3(2.39, 0, -5));
 assert.ok(nearStone.material.opacity < 0.2 && !nearStone.material.depthWrite);
@@ -315,6 +332,79 @@ game.levelRuntime.update(0, 0, game.builder.graph.pos('core_seal'));
 assert.equal(nearStone.material.opacity, 1);
 assert.ok(nearStone.material.depthWrite);
 game._handleResize(1280,800);
+
+// Play the new controls through the pointer state machine. A tap or a cancelled
+// swipe must leave the same mechanism available at its previous stop.
+const pointerControls = new Set([
+  'split_span', 'sun_dial', 'sluice', 'crow_bell', 'tower_latch', 'roost_arm',
+  'crown_gimbal', 'upper_arm', 'monolith', 'x_gimbal', 'gate_mid'
+]);
+const dragControl = (m, scan) => {
+  const rotate = m.dragMode === 'rotate';
+  const before = m.stepIndex ?? m.index;
+  const after = rotate ? (before + 1) % m.steps : m.stations ? before + 1 : 1 - before;
+  const travel = rotate ? null : m.stations
+    ? m.stations[after].clone().sub(m.stations[before])
+    : m.worldAxis.multiplyScalar(m.positions[after] - m.positions[before]);
+  for (const [w,h] of [[320,568],[844,390],[1280,800]]) {
+    game._handleResize(w,h);
+    game._onFrame(1,0);
+    const grip = m.stations ? m.tiles[0].object : rotate ? m.handle : m.handle.children[0];
+    const pos = grip.getWorldPosition(new THREE.Vector3());
+    const {x,y} = game.worldToScreen(pos);
+    assert.ok(x>0 && x<w && y>0 && y<h, m.id+' offscreen '+w);
+    const event = (dx,dy) => ({pointerType:'touch',pointerId:3,clientX:x+dx,clientY:y+dy,preventDefault(){}});
+    const down = event(0,0);
+    game.input.onPointerDown(down);
+    assert.equal(game.input.gesture?.mechanism?.id,m.id,m.id+' pickup '+w+' '+game.input.gesture?.mechanism?.id);
+    game.input.onPointerUp(down);
+    assert.ok(!m.locked && !m.inTransit && (m.stepIndex ?? m.index) === before);
+    game.input.onPointerDown(down);
+    const end = rotate ? null : game.worldToScreen(pos.clone().add(travel));
+    const distance = rotate ? 68*m.snapAngle*.9 : Math.hypot(end.x-x,end.y-y);
+    const dx = rotate ? (game.cameraRig.getCamDir()[m.axis] < 0 ? -1 : 1) : (end.x-x)/distance;
+    const dy = rotate ? 0 : (end.y-y)/distance;
+    game.input.onPointerMove(event(14*dx,14*dy));
+    for(let j=1;j<=8;j++){
+      const d=14+distance*j/8;
+      game.input.onPointerMove(event(d*dx,d*dy));
+      game.syncRider();
+      scan?.sample();
+    }
+    assert.ok(m.dragging, m.id);
+    if(w===1280) game.input.onPointerUp(event((14+distance)*dx,(14+distance)*dy));
+    else {
+      game.input.onPointerCancel(down);
+      assert.ok(!m.locked && !m.inTransit && (m.stepIndex ?? m.index) === before);
+    }
+  }
+  return () => assert.equal(m.stepIndex ?? m.index, after, m.id+' detent');
+};
+
+// Replay the finale with one control missing at a time. Continue issuing
+// every other legal action, even if an earlier waypoint is unreachable.
+const finale = routes[9].split(' ');
+const controls = new Set(finale.filter(t => t.startsWith('#')));
+assert.equal(controls.size, 16);
+for (const missing of controls) {
+  game.loadLevel(10, { showCurtain: false });
+  settle();
+  for (const token of finale) {
+    if (token === missing) continue;
+    if (token.startsWith('#')) {
+      const m = game.builder.mechanisms.find(m => m.id === token.slice(1));
+      if (m.act === game.activeAct && game.input.canOperateMechanism(m)) m.step(1);
+    } else if (token.startsWith('@')) {
+      const delta = (Number(token.slice(1)) - game.cameraRig.viewIndex + 4) % 4;
+      if (delta) game.orbitScene(delta === 3 ? -1 : delta);
+    } else if (game.builder.graph.findPath(game.ida.currentTileId, token)) {
+      game.tapTile(token);
+    }
+    settle();
+  }
+  assert.ok(!game.levelFlow.victoryFired, 'finale skipped ' + missing);
+}
+console.log('finale ok: removing any manual control breaks the winning route');
 
 // The final chapter alone must not complete the whole journal.
 const order = [routes.length - 1, ...routes.slice(0, -1).map((_, i) => i)];
@@ -344,12 +434,18 @@ for (const index of order) {
     assert.deepEqual(game.clipReport, []);
     assert.equal(game.currentLevel.id, id);
     const tokens = route.split(' ');
+    if (id === 10) {
+      const manual = mechanisms.filter(m => m.isOpen === undefined).map(m => '#' + m.id);
+      assert.deepEqual(new Set(manual), controls);
+    }
     for (let idx = 0; idx < tokens.length; idx++) {
       const token = tokens[idx];
+      let checkDetent;
       if (token.startsWith('#')) {
         const m = mechanisms.find(x => x.id === token.slice(1));
         assert.ok(m && (!m.act || m.act === game.activeAct) && game.input.canOperateMechanism(m), token);
-        m.step(1);
+        if (id === 10 || pointerControls.has(m.id)) checkDetent = dragControl(m,scan);
+        else m.step(1);
       } else if (token.startsWith('@')) {
         const targetView = Number(token.slice(1));
         const nextTile = tokens.slice(idx + 1).find(t => !t.startsWith('#') && !t.startsWith('@'));
@@ -384,10 +480,19 @@ for (const index of order) {
         game.tapTile(token);
       }
       settleRoute();
-      if (id === 6 && (token === 'plate' || token === '#roost_arm')) {
+      checkDetent?.();
+      if (id === 10) {
+        if (token === 'north_seal') assert.equal(lvlGraph.getPortalTarget('portal_b'), 'portal_a');
+        if (token === '#prism_slide') assert.equal(lvlGraph.getPortalTarget('portal_b'), 'portal_c');
+        if (token === 'portal_c') assert.equal(lvlGraph.findPath(here(), 'cC'), null);
+        if (token === '#crow_bell') assert.equal(lvlGraph.isNodeActive(lvlGraph.nodes.get('a2_db')), false);
+        if (token === '#sluice') assert.equal(lvlGraph.findPath(here(), 'a3_opt_0'), null);
+        if (token === '@2') assert.equal(lvlGraph.findPath(here(), 'goal'), null);
+      }
+      if (id === 6 && (token === '#crow_bell' || token === '#roost_arm')) {
         game._onFrame(1, 0.016);
         const joint = game.builder.group.getObjectByName('roost_joint');
-        const connected = token === '#roost_arm';
+        const connected = mechanisms.find(m=>m.id==='roost_arm').stepIndex % 2 === 0;
         assert.equal(joint.userData.complete, connected);
         assert.equal(!!lvlGraph.findPath('east6', 'nw_west'), connected);
       }

@@ -17,7 +17,7 @@ export const level2 = {
   id: 2,
   title: '第二章 · 双门回廊',
   subtitle: 'The Cloister',
-  description: '推开一扇石门，往往会站在另一座高墙之上。',
+  description: '踏印解开高处的折桥，转半圈，等滑台归位。',
   theme: {
     masonry: 'tide', shadow: 0x285f70, breeze: 1.15,
     skyTop: '#dff3ee', skyBottom: '#9fd9d0', accent: '#0f8f83',
@@ -262,7 +262,6 @@ export const level2 = {
       arm.locked = false;
       sound.playSwitch();
       new TWEEN.Tween(plateProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-      arm.step(2);
     };
 
     const enterCloister = () => {
