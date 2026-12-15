@@ -162,6 +162,9 @@ export class CameraRig {
 
   computeStableFrame(builder, activeAct = 0, opts = {}, orbitAngle = this.orbitAngle) {
     if (!builder || !builder.group) return { target: new THREE.Vector3(0, 0, 0), zoom: FRUSTUM };
+    // A resize or orbit must keep the framing used when entering this act.
+    const actFrame = builder.acts?.get(activeAct)?.frame;
+    if (actFrame) opts = { ...opts, ...actFrame };
     if (!this.rotatable) {
       return this.computeFrame(builder, activeAct, opts, orbitAngle);
     }

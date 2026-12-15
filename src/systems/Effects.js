@@ -89,9 +89,9 @@ export class TransientEffects {
     const mat = new THREE.MeshBasicMaterial({
       color: 0xfff8e6,
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.13,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.NormalBlending,
       side: THREE.DoubleSide
     });
     const beam = new THREE.Mesh(geom, mat);
@@ -100,7 +100,7 @@ export class TransientEffects {
     beam.renderOrder = 4;
     this.group.add(beam);
 
-    const obj = { op: 0.28, s: 1.0 };
+    const obj = { op: mat.opacity, s: 1.0 };
     new TWEEN.Tween(obj)
       .to({ op: 0, s: 1.35 }, 1400)
       .easing(TWEEN.Easing.Cubic.Out)

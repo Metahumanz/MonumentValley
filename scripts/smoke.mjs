@@ -129,6 +129,10 @@ async function connectCdp(debugPort) {
   const pending = new Map();
   const listeners = new Map();
 
+  ws.addEventListener('close', () => {
+    for (const request of pending.values()) request.reject(new Error('Chrome debugging connection closed'));
+    pending.clear();
+  });
   ws.addEventListener('message', (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.id && pending.has(msg.id)) {
@@ -147,6 +151,7 @@ async function connectCdp(debugPort) {
   function send(method, params = {}) {
     const id = nextId++;
     return new Promise((resolve, reject) => {
+      if (ws.readyState !== WebSocket.OPEN) return reject(new Error('Chrome disconnected'));
       pending.set(id, { resolve, reject });
       ws.send(JSON.stringify({ id, method, params }));
     });
@@ -273,6 +278,12 @@ async function run() {
     assert(curtainDismissed.curtainActive === false, 'Expected curtainActive === false');
     assert(curtainDismissed.inputLocked === false, 'Expected inputLocked === false after dismiss');
     assert(curtainDismissed.hudHidden === false, 'Expected HUD visible after dismiss');
+
+    if (process.env.MV_VIEWS) {
+      const { captureViews } = await import("./visual.mjs");
+      await captureViews(cdp, process.env.MV_VIEWS);
+      return;
+    }
 
     // c. Load all 10 levels (1..10) and check geometry stability
     const geoCounts = [];
@@ -432,7 +443,6 @@ async function run() {
         ch1HintRot,
         ch4HintRot,
         viewBefore: g.cameraRig.viewIndex,
-        zoomBefore: g.camera.zoom,
         blockedInView0
       };
     })()`);
@@ -441,7 +451,14 @@ async function run() {
     assert(orbitCheck.ch4HintRot === 'true', 'Expected hint-panel data-rotatable="true" on Chapter 4');
     assert(orbitCheck.viewBefore === 0, 'Expected Chapter 4 initial viewIndex === 0');
     assert(orbitCheck.blockedInView0 === true, 'Expected Chapter 4 route start->a blocked in View 0');
-    await delay(550);
+    // loadLevel starts 5% wider and eases into the settled frame over 520 ms.
+    // Compare settled views so the entrance animation cannot skew the baseline.
+    let zoomBefore = null;
+    for (let i = 0; i < 40 && zoomBefore === null; i++) {
+      await delay(100);
+      zoomBefore = await cdp.evalJs('window.gameInstance.cameraRig._camTween ? null : window.gameInstance.camera.zoom');
+    }
+    assert(zoomBefore > 0, 'Expected Chapter 4 entrance camera tween to finish');
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 220, y: 420 });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 220, y: 420, button: 'left', clickCount: 1 });
     for (let step = 1; step <= 10; step++) {
@@ -471,8 +488,8 @@ async function run() {
     })()`);
     assert(orbitAfter.viewAfter === 1, `Expected Chapter 4 viewIndex === 1 after dragging scene, got ${orbitAfter.viewAfter}`);
     assert(orbitAfter.unblockedInView1 === true, 'Expected Chapter 4 route start->a unblocked after rotating to View 1');
-    assert(Math.abs(orbitAfter.zoomAfter - orbitCheck.zoomBefore) / orbitCheck.zoomBefore < 0.05,
-      `Expected constant zoom on View 0 -> View 1 (${orbitCheck.zoomBefore.toFixed(3)} vs ${orbitAfter.zoomAfter.toFixed(3)})`);
+    assert(Math.abs(orbitAfter.zoomAfter - zoomBefore) / zoomBefore < 0.05,
+      `Expected constant zoom on View 0 -> View 1 (${zoomBefore.toFixed(3)} vs ${orbitAfter.zoomAfter.toFixed(3)})`);
     assert(Math.abs(orbitAfter.topArmSpinY + Math.PI / 2) < 0.05,
       `Expected top_arm dial spin.rotation.y to orient toward View 1 (-pi/2), got ${orbitAfter.topArmSpinY}`);
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: orbitAfter.ax, y: orbitAfter.ay });

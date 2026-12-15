@@ -19,6 +19,39 @@ const hemPal = makePalette(0xffe0a0, { plain: true, aoStrength: 0.04 });
 
 const IDA_SCALE = 0.84;
 
+// The two outside samples describe the free foot at departure and arrival.
+// Carry it across straight tile boundaries, but bring both feet together at rest.
+function planFootfalls(from, to, a, b, distance, rise, continuing, through) {
+  const stops = [];
+  const stairs = a?.stairDir || b?.stairDir;
+  const count = Math.max(2, Math.round(distance * 3));
+  const half = 0.5 / count;
+  if (stairs) {
+    // Use the actual centres of the treads, in either direction of travel.
+    for (const node of [a, b]) {
+      if (!node?.stairDir) continue;
+      const axis = node.stairDir[0], sign = node.stairDir[1] === '+' ? 1 : -1;
+      const n = node.treads || 4;
+      for (let j = 0; j < n; j++) {
+        const coord = node.position[axis] + sign * ((j + 0.5) / n - 0.5);
+        const p = (coord - from[axis]) / (to[axis] - from[axis]);
+        if (p > 0.001 && p < 0.999) stops.push({ p, y: node.position.y + 0.5 - j / n - from.y });
+      }
+    }
+    if (!a?.stairDir) stops.push({ p: 0.29 / distance, y: 0 });
+    if (!b?.stairDir) stops.push({ p: 1 - 0.29 / distance, y: rise });
+    stops.sort((u, v) => u.p - v.p);
+  } else {
+    for (let j = 0; j < count; j++) {
+      const p = (j + 0.5) / count;
+      stops.push({ p, y: p * rise });
+    }
+  }
+  if (!continuing) stops.unshift({ p: 0, y: 0 });
+  if (!through) stops.push({ p: 1, y: rise });
+  return [{ p: continuing ? -half : 0, y: 0 }, ...stops, { p: through ? 1 + half : 1, y: rise }];
+}
+
 export class Ida {
   constructor() {
     this.group = new THREE.Group();
@@ -38,33 +71,49 @@ export class Ida {
     const gownMat = gownPal.material;
     const hatMat = hatPal.material;
 
-    // Flared conical gown + subtle golden hem band
-    const skirt = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.105, 0.218, 0.42, 22)), gownMat);
-    skirt.position.y = 0.22;
-    this.group.add(skirt);
+    // Keep the ground anchor independent of the hips, fabric and foot contacts.
+    const body = this.body = new THREE.Group();
+    this.group.add(body);
+    const skirt = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.105, 0.203, 0.27, 22)), gownMat);
+    skirt.position.y = 0.305;
+    body.add(skirt);
+    const hem = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.197, 0.207, 0.025, 22)), hemPal.material);
+    hem.position.y = -0.129;
+    skirt.add(hem);
 
-    const hem = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.212, 0.222, 0.032, 22)), hemPal.material);
-    hem.position.y = 0.025;
-    this.group.add(hem);
-
-    // Subtle white leggings under hem
-    const legL = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.024, 0.02, 0.09, 8)), gownMat);
-    legL.position.set(-0.045, 0.045, 0);
-    const legR = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.024, 0.02, 0.09, 8)), gownMat);
-    legR.position.set(0.045, 0.045, 0);
-    this.group.add(legL, legR);
-    this.legL = legL;
-    this.legR = legR;
+    const bootMat = new THREE.MeshBasicMaterial({ color: 0x563e3a });
+    const legMat = new THREE.MeshBasicMaterial({ color: 0xa08982 });
+    const limb = (top, bottom) => new THREE.Mesh(
+      facet(new THREE.CylinderGeometry(top, bottom, 1, 8)), legMat
+    );
+    this.legs = [-1, 1].map(side => {
+      const foot = new THREE.Group();
+      const shoe = new THREE.Mesh(facet(new THREE.SphereGeometry(1, 10, 6)), bootMat);
+      shoe.scale.set(0.049, 0.038, 0.085);
+      shoe.position.set(0, 0.038, 0.024);
+      foot.add(shoe);
+      const thigh = limb(0.041, 0.03), shin = limb(0.031, 0.025);
+      this.group.add(foot, thigh, shin);
+      const arm = new THREE.Group();
+      arm.position.set(side * 0.117, 0.56, 0);
+      const sleeve = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.041, 0.033, 0.19, 9)), gownMat);
+      sleeve.position.y = -0.088;
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 6), dark);
+      hand.position.y = -0.194;
+      arm.add(sleeve, hand);
+      body.add(arm);
+      return { side, foot, thigh, shin, arm };
+    });
 
     // Bodice & capelet collar
     const bodice = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.088, 0.108, 0.17, 16)), gownMat);
     bodice.position.y = 0.5;
-    this.group.add(bodice);
+    body.add(bodice);
     this.bodice = bodice;
 
     const capelet = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.098, 0.145, 0.085, 18)), hatMat);
     capelet.position.y = 0.56;
-    this.group.add(capelet);
+    body.add(capelet);
     this.capelet = capelet;
 
     // Shoulders
@@ -73,17 +122,17 @@ export class Ida {
       gownMat
     );
     shoulders.position.y = 0.575;
-    this.group.add(shoulders);
+    body.add(shoulders);
     this.shoulders = shoulders;
 
     const neck = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.036, 0.042, 0.06, 10)), dark);
     neck.position.y = 0.635;
-    this.group.add(neck);
+    body.add(neck);
 
     // Articulated head + conical hat pivot group for expressive idle looking & greeting
     const headGroup = new THREE.Group();
     headGroup.position.y = 0.65;
-    this.group.add(headGroup);
+    body.add(headGroup);
     this.headGroup = headGroup;
 
     // Head (local y = 0.05 -> world y = 0.70)
@@ -131,10 +180,74 @@ export class Ida {
     this.presenceMat = presenceMat;
 
     this.gown = skirt;
-    this.body = this.group;
+    this.resetStride();
+    this.addOcclusionSilhouette();
     this.currentTileId = null;
     this.nextTileId = null;
     this._isCrossingIllusion = false;
+  }
+
+  addOcclusionSilhouette() {
+    // Draw after opaque architecture. Visible body pixels mark the stencil,
+    // then only the remaining (occluded) pixels receive one translucent layer.
+    const ghost = new THREE.MeshBasicMaterial({
+      color: 0xffefba, transparent: true, opacity: 0.64,
+      depthTest: false, depthWrite: false, stencilWrite: true,
+      stencilRef: 0, stencilFunc: THREE.EqualStencilFunc,
+      stencilZPass: THREE.IncrementStencilOp
+    });
+    const parts = [];
+    this.group.traverse(o => {
+      if (o.isGroup) o.renderOrder = 10;
+      if (!o.isMesh || o.material.transparent) return;
+      Object.assign(o.material, {
+        stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc,
+        stencilZPass: THREE.ReplaceStencilOp
+      });
+      parts.push(o);
+    });
+    for (const part of parts) {
+      const mask = new THREE.Mesh(part.geometry, ghost);
+      mask.renderOrder = 12;
+      part.add(mask);
+    }
+  }
+
+  // Two linked segments meet at a forward-facing knee. The ankle is driven
+  // by the planted shoe, so torso sway never drags the support foot along.
+  poseLeg(leg, z, lift, swing) {
+    const { foot, thigh, shin, side, arm } = leg;
+    const hip = new THREE.Vector3(side * 0.064 + this.body.position.x, 0.35 + this.body.position.y, 0);
+    foot.position.set(side * 0.069, lift, z);
+    foot.rotation.x = swing * 0.27;
+    arm.rotation.x = z * 2.9;
+    arm.rotation.z = side * 0.21;
+    const ankle = foot.position.clone();
+    ankle.y += 0.052;
+    const axis = ankle.clone().sub(hip);
+    const bend = Math.sqrt(Math.max(0, 0.181 ** 2 - axis.lengthSq() / 4));
+    const knee = hip.clone().lerp(ankle, 0.5)
+      .addScaledVector(new THREE.Vector3(0, axis.z, -axis.y).normalize(), bend);
+    // Keep the bent knee inside the skirt, especially when clearing a riser.
+    knee.z = Math.min(knee.z, 0.072);
+    knee.x = THREE.MathUtils.lerp(knee.x, hip.x, 0.72);
+    const connect = (mesh, a, b) => {
+      mesh.position.lerpVectors(a, b, 0.5);
+      mesh.scale.y = a.distanceTo(b) + 0.012;
+      mesh.quaternion.setFromUnitVectors(mesh.up, axis.subVectors(b, a).normalize());
+    };
+    connect(thigh, hip, knee);
+    connect(shin, knee, ankle);
+  }
+
+  resetStride() {
+    this.body.position.set(0, 0, 0);
+    this.body.rotation.set(0, 0, 0);
+    this.gown.rotation.set(0, 0, 0);
+    this.hatRig.rotation.x = -0.06;
+    for (const leg of this.legs) this.poseLeg(leg, 0, 0, 0);
+    this.presenceRing.visible = true;
+    this.shadow.visible = true;
   }
 
   stopImmediate() {
@@ -150,11 +263,8 @@ export class Ida {
     this._celebrating = false;
     this.group.scale.setScalar(IDA_SCALE);
     this.gown.scale.set(1, 1, 1);
-    this.gown.position.y = 0.22;
-    if (this.legL && this.legR) {
-      this.legL.position.z = 0;
-      this.legR.position.z = 0;
-    }
+    this.gown.position.y = 0.305;
+    this.resetStride();
     if (this.headGroup) {
       this.headGroup.position.y = 0.65;
       this.headGroup.rotation.set(0, 0, 0);
@@ -210,12 +320,12 @@ export class Ida {
       .onUpdate(() => {
         const s = Math.sin(hop.t * Math.PI);
         this.gown.scale.set(1 - s * 0.05, 1 + s * 0.09, 1 - s * 0.05);
-        this.gown.position.y = 0.22 + s * 0.07;
+        this.gown.position.y = 0.305 + s * 0.07;
         if (this.headGroup) this.headGroup.position.y = 0.65 + s * 0.11;
       })
       .onComplete(() => {
         this.gown.scale.set(1, 1, 1);
-        this.gown.position.y = 0.22;
+        this.gown.position.y = 0.305;
         if (this.headGroup) this.headGroup.position.y = 0.65;
       })
       .start();
@@ -257,7 +367,7 @@ export class Ida {
    * Follow a list of { id, position } steps produced by the walk graph.
    * Handles:
    *  • Isometric optical-illusion seams (zero screen jump, foreground depth sorting)
-   *  • Stair tread clearance (smooth arc over stair edges)
+   *  • Alternating foot contacts and stair tread clearance
    *  • Mid-walk redirection if the player taps a new destination while walking
    *  • Dynamic link validation before each step
    */
@@ -272,8 +382,11 @@ export class Ida {
       return true;
     }
 
+    if (this._greeting) this.stopImmediate();
     this.isMoving = true;
     let i = 0;
+    let lead = -1;
+    let continuing = false;
 
     const finish = (completedAll) => {
       this.isMoving = false;
@@ -281,11 +394,8 @@ export class Ida {
       this._isCrossingIllusion = false;
       this._activeTweens = [];
       this.gown.scale.set(1, 1, 1);
-      this.gown.position.y = 0.22;
-      if (this.legL && this.legR) {
-        this.legL.position.z = 0;
-        this.legR.position.z = 0;
-      }
+      this.gown.position.y = 0.305;
+      this.resetStride();
       if (this.headGroup) {
         this.headGroup.position.y = 0.65;
         this.headGroup.rotation.set(0, 0, 0);
@@ -393,6 +503,19 @@ export class Ida {
         return;
       }
 
+      const stairAt = id => graph?.nodes?.get(id)?.stairDir;
+      const fromStair = stairAt(curStep.id), toStair = stairAt(nextStep.id);
+      const onStairs = !!(fromStair || toStair);
+      // Graph nodes sit on riser edges. Stand at the centre of the lower tread.
+      const centerTread = (point, dir, id) => {
+        if (!dir) return;
+        const count = graph.nodes.get(id).treads || 4;
+        const offset = (Math.floor(count / 2) + 0.5) / count - 0.5;
+        point[dir[0]] += dir[1] === '+' ? offset : -offset;
+        point.y += 0.5 - Math.floor(count / 2) / count;
+      };
+      centerTread(from, fromStair, curStep.id);
+      centerTread(to, toStair, nextStep.id);
       const rawDx = to.x - from.x;
       const rawDy = to.y - from.y;
       const rawDz = to.z - from.z;
@@ -403,7 +526,7 @@ export class Ida {
       const k = rawDy;
       const visDx = rawDx - k * signs.sx;
       const visDz = rawDz - k * signs.sz;
-      const isIllusion = Math.abs(k) >= 0.9 && Math.abs(Math.abs(visDx) + Math.abs(visDz) - 1) < 0.18;
+      const isIllusion = !onStairs && Math.abs(k) >= 0.9 && Math.abs(Math.abs(visDx) + Math.abs(visDz) - 1) < 0.18;
 
       const visDy = isIllusion ? rawDy - k : rawDy;
       this.nextTileId = nextStep.id;
@@ -426,59 +549,68 @@ export class Ida {
       }
       this.group.position.copy(startPos);
 
-      // Facing direction follows the visual step direction
-      if (Math.abs(visDx) > 1e-4 || Math.abs(visDz) > 1e-4) {
-        let targetAngle = Math.atan2(visDx, visDz);
-        let curAngle = this.group.rotation.y;
-        while (targetAngle - curAngle > Math.PI) targetAngle -= Math.PI * 2;
-        while (targetAngle - curAngle < -Math.PI) targetAngle += Math.PI * 2;
-        const rotTw = new TWEEN.Tween(this.group.rotation)
-          .to({ y: targetAngle }, 130)
-          .easing(TWEEN.Easing.Quadratic.Out)
-          .start();
-        this._activeTweens.push(rotTw);
-      }
-
-      const stepDist = Math.hypot(visDx, visDz) + Math.abs(visDy) * 0.35;
-      const dur = THREE.MathUtils.clamp(stepDist * 265, 220, 380);
-      sound.playStep();
-
-      // Subtle stair-clearance arc so Ida's skirt glides cleanly over stair treads
-      const stairArc = Math.abs(visDy) > 0.1 ? Math.abs(visDy) * 0.24 : 0.035;
-
-      this.gown.scale.set(1, 1, 1);
-      const gownTw = new TWEEN.Tween(this.gown.scale)
-        .to({ y: 0.94, x: 1.05, z: 1.05 }, dur * 0.45)
-        .yoyo(true).repeat(1)
-        .easing(TWEEN.Easing.Quadratic.InOut)
-        .start();
-      const hatTw = new TWEEN.Tween(this.hatRig.rotation)
-        .to({ x: -0.14 }, dur * 0.45)
-        .yoyo(true).repeat(1)
-        .easing(TWEEN.Easing.Quadratic.InOut)
-        .start();
-      const shTw = new TWEEN.Tween(this.shadow.scale)
-        .to({ x: 0.85, z: 0.85 }, dur * 0.45)
-        .yoyo(true).repeat(1)
-        .start();
-
+      const dx = endPos.x - startPos.x, dz = endPos.z - startPos.z;
+      const distance = Math.hypot(dx, dz);
+      const yaw = this.group.rotation.y;
+      const turn = distance > 1e-4 ? Math.atan2(dx, dz) - yaw : 0;
+      const angle = Math.atan2(Math.sin(turn), Math.cos(turn));
+      const next = steps[i + 2];
+      const strideThrough = !onStairs && !isIllusion && next && !stairAt(next.id) &&
+        !graph?.isPortal?.(nextStep.id, next.id) &&
+        Math.abs(next.position.x - to.x - dx) < 0.01 &&
+        Math.abs(next.position.z - to.z - dz) < 0.01 &&
+        Math.abs(next.position.y - to.y) < 0.01;
+      const contacts = planFootfalls(from, to, graph?.nodes?.get(curStep.id),
+        graph?.nodes?.get(nextStep.id), distance, visDy, continuing, strideThrough);
+      const beats = contacts.length - 2;
+      const duration = beats * (onStairs ? 178 : 148);
+      const smooth = x => x * x * (3 - 2 * x);
+      let lastContact = 0;
+      this.gown.scale.setScalar(1);
+      this.presenceRing.visible = false;
+      this.shadow.visible = !onStairs;
       const prog = { t: 0 };
       const moveTw = new TWEEN.Tween(prog)
-        .to({ t: 1 }, dur)
-        .easing(TWEEN.Easing.Linear.None)
+        .to({ t: 1 }, duration)
         .onUpdate(() => {
-          const t = prog.t;
-          this.group.position.x = THREE.MathUtils.lerp(startPos.x, endPos.x, t);
-          this.group.position.z = THREE.MathUtils.lerp(startPos.z, endPos.z, t);
-          this.group.position.y = THREE.MathUtils.lerp(startPos.y, endPos.y, t) + Math.sin(t * Math.PI) * stairArc;
-          if (this.legL && this.legR) {
-            const stride = Math.sin(t * Math.PI * 2) * 0.055;
-            this.legL.position.z = stride;
-            this.legR.position.z = -stride;
+          const phase = prog.t * beats;
+          const beat = Math.min(beats - 1, Math.floor(phase));
+          const f = phase - beat;
+          const swing = Math.sin(Math.PI * f);
+          const side = beat % 2 ? -lead : lead;
+          const prev = contacts[beat], support = contacts[beat + 1], target = contacts[beat + 2];
+          // The pelvis passes over the planted foot at mid-stance.
+          const p = (support.p + THREE.MathUtils.lerp(prev.p, target.p, f)) / 2;
+          const ground = (support.y + THREE.MathUtils.lerp(prev.y, target.y, smooth(f))) / 2;
+          this.group.rotation.y = yaw + angle * smooth(Math.min(1, phase));
+          this.group.position.lerpVectors(startPos, endPos, p);
+          this.group.position.y = startPos.y + ground;
+          this.body.position.set(side * swing * 0.031, swing * (onStairs ? 0.095 : 0.037), 0);
+          this.body.rotation.set(0.045 * swing, side * 0.12 * swing, -side * swing * 0.045);
+          this.gown.rotation.set(-0.09 * swing, 0, side * 0.08 * swing);
+          this.hatRig.rotation.x = -0.06 - 0.07 * swing;
+          for (const leg of this.legs) {
+            const planted = leg.side === side;
+            const z = planted ? support.p : THREE.MathUtils.lerp(prev.p, target.p, smooth(f));
+            // Clear a riser early going up, and delay dropping the toe going down.
+            const rise = target.y - prev.y;
+            const vertical = !onStairs ? smooth(f) : rise > 0 ? 1 - (1 - f) ** 2 : f * f;
+            const clearance = onStairs && Math.abs(rise) > 0.01
+              ? (Math.abs(rise) > 0.4 ? 0.076 : 0.14) : 0.087;
+            const lift = planted ? support.y : prev.y + rise * vertical + swing * clearance;
+            this.poseLeg(leg, (z - p) * distance / IDA_SCALE, (lift - ground) / IDA_SCALE, planted ? 0 : swing);
+          }
+          const contact = Math.floor(phase);
+          if (contact > lastContact && contact < beats) {
+            lastContact = contact;
+            sound.playStep();
           }
         })
         .onComplete(() => {
           this.group.position.copy(to);
+          if (beats % 2) lead = -lead;
+          continuing = !!strideThrough;
+          if (!continuing) this.resetStride();
           this._isCrossingIllusion = false;
           this.nextTileId = null;
           i++;
@@ -488,7 +620,7 @@ export class Ida {
         })
         .start();
 
-      this._activeTweens = [gownTw, hatTw, shTw, moveTw];
+      this._activeTweens = [moveTw];
     };
 
     advance();

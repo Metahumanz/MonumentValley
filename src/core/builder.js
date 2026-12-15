@@ -26,7 +26,7 @@ export class Builder {
     this.env = { baseY: -6 };
   }
 
-  createAct(actId, { visible = true, hiddenY = -12 } = {}) {
+  createAct(actId, { visible = true, hiddenY = -12, frame = null } = {}) {
     const group = new THREE.Group();
     group.name = `Act_${actId}`;
     group.userData.act = actId;
@@ -35,7 +35,7 @@ export class Builder {
     group.userData.pickDisabled = !visible;
     group.position.set(0, 0, 0);
     this.group.add(group);
-    const act = { id: actId, group, hiddenY, terrains: [], mechanisms: [] };
+    const act = { id: actId, group, hiddenY, frame, terrains: [], mechanisms: [] };
     this.acts.set(actId, act);
     return act;
   }
@@ -342,6 +342,39 @@ export class Builder {
   }
 }
 
+// The arch, recessed jambs and stone sill share a single face. No overlapping
+// caps or coplanar trim, and one material batch per palette across all sides.
+function windowMaterial(palette) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      stone: { value: palette.lit },
+      recess: { value: palette.core.clone().multiplyScalar(0.72) }
+    },
+    vertexShader: `
+      varying vec2 local;
+      void main() {
+        local = (uv - 0.5) * vec2(0.34, 0.66);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 stone, recess;
+      varying vec2 local;
+      void main() {
+        vec2 p = local - vec2(0., 0.17);
+        float r = length(vec2(p.x, max(p.y, 0.)));
+        if (local.y < -0.24) {
+          if (local.y < -0.305 || abs(p.x) > 0.156) discard;
+          gl_FragColor = vec4(stone * (local.y > -0.26 ? 1.18 : 0.88), 1.);
+        } else {
+          if (r > 0.135) discard;
+          float bevel = smoothstep(0.082, 0.101, r);
+          vec3 frame = stone * (0.97 + 0.14 * p.x / 0.135);
+          gl_FragColor = vec4(mix(recess, frame, bevel), 1.);
+        }
+      }`
+  });
+}
+
 export class Terrain {
   constructor(builder, opts = {}) {
     this.b = builder;
@@ -355,7 +388,6 @@ export class Terrain {
     this.baseY = opts.baseY !== undefined ? opts.baseY : -6;
     this.grounded = opts.grounded !== false;
     this.cells = new Map();   // `${x}|${z}` -> Map(y -> cell)
-    this.extra = [];          // chiselled stair meshes { x, y, z, dir, steps, palette }
   }
 
   _col(x, z) {
@@ -413,6 +445,7 @@ export class Terrain {
       }
       if (opts.palette) existing.palette = this.b.get(opts.palette) || existing.palette;
       if (opts.nodeY !== undefined) existing.nodeY = opts.nodeY;
+      if (opts.full !== undefined) existing.full = opts.full;
       if (opts.stairDir !== undefined) existing.stairDir = opts.stairDir;
       existing.walkable = opts.walkable !== false;
       if (existing.walkable) {
@@ -467,16 +500,11 @@ export class Terrain {
     const ids = [];
     for (let i = 0; i < n; i++) {
       const cx = x + dx * i, cz = z + dz * i, cy = y - i;
-      const preexisting = this._col(cx, cz).has(cy);
       const cellId = opts.id && n === 1 ? opts.id : (opts.id ? `${opts.id}_${i}` : undefined);
       const id = this.cell(cx, cy, cz, { ...opts, id: cellId, full: false, nodeY: cy - 0.5, stairDir: dir });
-      if (!preexisting) {
-        this.extra.push({
-          x: cx, y: cy, z: cz, dir,
-          steps: opts.steps || 4,
-          palette: opts.palette ? (this.b.get(opts.palette) || this.palette) : this.palette
-        });
-      }
+      this._col(cx, cz).get(cy).steps = opts.steps || 4;
+      const node = this.b.graph.nodes.get(id);
+      if (node) node.treads = opts.steps || 4;
       ids.push(id);
     }
     this.b.graph.chain(ids);
@@ -502,7 +530,7 @@ export class Terrain {
         const cell = col.get(y);
         if (cell.full) {
           const last = runs[runs.length - 1];
-          if (last && Math.abs(last.top - (y - 1)) < 1e-6) last.top = y;
+          if (last && last.palette === cell.palette && Math.abs(last.top - (y - 1)) < 1e-6) last.top = y;
           else runs.push({ bottom: y - 1, top: y, palette: cell.palette });
         } else if (!runs.length || runs[runs.length - 1].top < y - 1) {
           runs.push({ bottom: y - 1, top: y - 1, palette: cell.palette, hollow: true });
@@ -542,50 +570,45 @@ export class Terrain {
           const openW = !hasNeighborAt(x - 1, z);
           const openS = !hasNeighborAt(x, z + 1);
           const openN = !hasNeighborAt(x, z - 1);
-          const hasEast = !openE;
-          const hasSouth = !openS;
-          if (openE || openW || openS || openN) {
+          // A staircase already has an exposed riser. Trim on the backing
+          // column otherwise cuts through the treads of the next stair cell.
+          if (!run.hollow && (openE || openW || openS || openN)) {
             const xMin = -0.5 + (openW ? -0.018 : 0.002);
             const xMax = 0.5 + (openE ? 0.018 : -0.002);
             const zMin = -0.5 + (openN ? -0.018 : 0.002);
             const zMax = 0.5 + (openS ? 0.018 : -0.002);
             const cornice = new THREE.Mesh(
-              new THREE.BoxGeometry(xMax - xMin, 0.075, zMax - zMin),
+              new THREE.CylinderGeometry(Math.SQRT1_2, Math.SQRT1_2 * 0.965, 0.105, 4, 1, false, Math.PI / 4)
+                .scale(xMax - xMin, 1, zMax - zMin),
               run.palette.material
             );
             cornice.position.set(x + (xMin + xMax) * 0.5, run.top - 0.14, z + (zMin + zMax) * 0.5);
             this.group.add(cornice);
 
             if (!windowMaterials.has(run.palette)) {
-              windowMaterials.set(run.palette, new THREE.MeshBasicMaterial({
-                color: run.palette.core.clone().multiplyScalar(0.72)
-              }));
+              windowMaterials.set(run.palette, windowMaterial(run.palette));
             }
             const slitMat = windowMaterials.get(run.palette);
             const winY = run.top - 1.15;
-            if (!hasSouth && winY > run.bottom + 0.6) {
-              const slitZ = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.44, 0.016), slitMat);
-              slitZ.position.set(x, winY, z + 0.506);
-              this.group.add(slitZ);
-              const archTopZ = new THREE.Mesh(
-                new THREE.CircleGeometry(0.09, 12, 0, Math.PI),
-                slitMat
-              );
-              archTopZ.position.set(x, winY + 0.22, z + 0.517);
-              this.group.add(archTopZ);
-            }
-            if (!hasEast && winY > run.bottom + 0.6) {
-              const slitX = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.44, 0.18), slitMat);
-              slitX.position.set(x + 0.506, winY, z);
-              this.group.add(slitX);
-              const archTopX = new THREE.Mesh(
-                new THREE.CircleGeometry(0.09, 12, 0, Math.PI),
-                slitMat
-              );
-              archTopX.rotation.y = Math.PI / 2;
-              archTopX.position.set(x + 0.517, winY + 0.22, z);
-              this.group.add(archTopX);
-            }
+            // A single continuous arch avoids a seam between the slit and its cap.
+            const addWindow = (dx, dz) => {
+              const neighbor = this.cells.get(`${x + dx}|${z + dz}`);
+              // A lower adjoining roof can still cut across the window.
+              if (neighbor) {
+                for (const [y, adjacent] of neighbor) {
+                  if (adjacent.stairDir && Math.abs(y - winY) < 1.5) return;
+                  if (y > winY - 0.27 && (this.grounded || y - 1 < winY + 0.37)) return;
+                }
+              }
+              const slit = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.66), slitMat);
+              slit.rotation.y = Math.atan2(dx, dz);
+              slit.position.set(x + dx * 0.514, winY, z + dz * 0.514);
+              this.group.add(slit);
+            };
+            if (openE) addWindow(1, 0);
+            if (openW) addWindow(-1, 0);
+            if (openS) addWindow(0, 1);
+            if (openN) addWindow(0, -1);
           }
         }
       }
@@ -593,6 +616,21 @@ export class Terrain {
       // Invisible pick volume ONLY on walkable surfaces so non-walkable walls never block clicks.
       for (const y of ys) {
         const cell = col.get(y);
+        if (!cell.full && cell.stairDir) {
+          const stairs = buildStairMesh(cell.stairDir, cell.steps, cell.palette);
+          // Keep each tread in terrain space so it joins the static material batch.
+          for (const tread of [...stairs.children]) {
+            tread.position.set(x, y - 1, z);
+            this.group.add(tread);
+          }
+          this.b.reserve(
+            `${this.name}:stair_${x}_${y}_${z}`,
+            new THREE.Vector3(x - 0.5, y - 1, z - 0.5).add(parentOffset),
+            new THREE.Vector3(x + 0.5, y, z + 0.5).add(parentOffset),
+            false,
+            this.act
+          );
+        }
         if (!cell.walkable) continue;
         const pickH = cell.full ? 0.22 : 0.56;
         const pickY = cell.full ? (y - pickH / 2) : (y - 0.5);
@@ -612,18 +650,6 @@ export class Terrain {
       }
     }
 
-    for (const s of this.extra) {
-      const mesh = buildStairMesh(s.dir, s.steps, s.palette);
-      mesh.position.set(s.x, s.y - 1, s.z);
-      this.group.add(mesh);
-      this.b.reserve(
-        `${this.name}:stair_${s.x}_${s.y}_${s.z}`,
-        new THREE.Vector3(s.x - 0.5, s.y - 1, s.z - 0.5).add(parentOffset),
-        new THREE.Vector3(s.x + 0.5, s.y, s.z + 0.5).add(parentOffset),
-        false,
-        this.act
-      );
-    }
     // Batch static stonework inside one terrain while keeping pick volumes, doors, and mechanisms separate.
     batchStonework(this.group);
   }
@@ -640,22 +666,32 @@ function batchStonework(group) {
   for (const [material, meshes] of batches) {
     if (meshes.length < 2) continue;
     const geometry = new THREE.BufferGeometry();
+    const vertices = meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0);
     const count = meshes.reduce((n, m) => n + m.geometry.index.count, 0);
-    const positions = new Float32Array(count * 3);
-    const normals = new Float32Array(count * 3);
+    const positions = new Float32Array(vertices * 3);
+    const normals = new Float32Array(vertices * 3);
+    const uv = material.uniforms?.recess ? new Float32Array(vertices * 2) : null;
+    const indices = vertices > 65535 ? new Uint32Array(count) : new Uint16Array(count);
     const v = new THREE.Vector3();
-    let offset = 0;
+    const normalMatrix = new THREE.Matrix3();
+    let base = 0, cursor = 0;
     for (const mesh of meshes) {
       mesh.updateMatrix();
+      normalMatrix.getNormalMatrix(mesh.matrix);
       const { attributes, index } = mesh.geometry;
-      for (const i of index.array) {
+      for (let i = 0; i < attributes.position.count; i++) {
+        const offset = (base + i) * 3;
         v.fromBufferAttribute(attributes.position, i).applyMatrix4(mesh.matrix).toArray(positions, offset);
-        v.fromBufferAttribute(attributes.normal, i).applyQuaternion(mesh.quaternion).toArray(normals, offset);
-        offset += 3;
+        v.fromBufferAttribute(attributes.normal, i).applyNormalMatrix(normalMatrix).toArray(normals, offset);
       }
+      if (uv) uv.set(attributes.uv.array, base * 2);
+      for (const i of index.array) indices[cursor++] = base + i;
+      base += attributes.position.count;
       group.remove(mesh);
       mesh.geometry.dispose();
     }
+    if (uv) geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geometry.setIndex(new THREE.BufferAttribute(indices, 1));
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     const batch = new THREE.Mesh(geometry, material);

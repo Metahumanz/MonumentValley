@@ -210,7 +210,7 @@ export const level8 = {
       { x: -6.0, y: 0.35, z: 3.78, w: 2.0, h: 2.0, d: 0.32, name: 'waterWheel', soft: true, noFrame: true, act: 1 });
 
     /* ============================================================== ACT II */
-    const act2 = b.createAct(2, { visible: false, hiddenY: -12 });
+    const act2 = b.createAct(2, { visible: false, hiddenY: -12, frame: { floorY: -1.0 } });
     const core = b.terrain({ name: 'core', palette: 'stone', baseY: -9, act: 2 });
 
     // East entry (y = 1)
@@ -418,7 +418,7 @@ export const level8 = {
           hazeAmount: 0.18,
           ambientFreq: 196.0,
           ambientMode: 'suspended',
-          frameOpts: { floorY: -1.0 }
+          frameOpts: act2.frame
         });
       }
     };

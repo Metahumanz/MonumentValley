@@ -184,9 +184,9 @@ export const level1 = {
       { x: 6, y: 3, z: -2, w: 0.5, h: 1.2, d: 0.5, name: 'sumPillar', parent: summitGroup });
 
     b.decor(dome({ radius: 0.48, height: 1.2, bodyPal: stone, gold: 0xffe0a0 }),
-      { x: 2, y: 3, z: -3, w: 0.96, h: 1.7, d: 0.96, name: 'farDome', noFrame: true });
+      { x: 2, y: 3, z: -3, w: 0.96, h: 1.7, d: 0.96, name: 'farDome' });
     b.decor(minaret({ height: 1.5, radius: 0.24, pal: terra, gold: 0xffd98a }),
-      { x: -3, y: 2, z: -1, w: 0.65, h: 2.1, d: 0.65, name: 'farSpire', noFrame: true });
+      { x: -3, y: 2, z: -1, w: 0.65, h: 2.1, d: 0.65, name: 'farSpire' });
 
     const plate1Prop = pressurePlate({ color: 0xd96a3f, pal: gold });
     b.decor(plate1Prop, { x: 4, y: 0, z: 4, w: 0.88, h: 0.2, d: 0.88, name: 'plate1Prop', soft: true });

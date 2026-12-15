@@ -166,7 +166,7 @@ export class GameApp {
     const dpr = (this._viewport && this._viewport.devicePixelRatio) || 1;
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true, alpha: true, powerPreference: 'high-performance'
+      antialias: true, stencil: true, alpha: true, powerPreference: 'high-performance'
     });
     this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(Math.min(dpr, 2));

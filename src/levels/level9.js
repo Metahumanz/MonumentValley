@@ -201,9 +201,9 @@ export const level9 = {
 
     // Act I decor
     b.decor(dome({ radius: 0.48, height: 1.25, bodyPal: ink, gold: 0xffe0a0 }),
-      { x: 2, y: 4, z: -4, w: 0.96, h: 1.75, d: 0.96, name: 'skyDome', noFrame: true, act: 1 });
+      { x: 2, y: 4, z: -4, w: 0.96, h: 1.75, d: 0.96, name: 'skyDome', act: 1 });
     b.decor(minaret({ height: 1.7, radius: 0.24, pal: violet, gold: 0xffd98a }),
-      { x: -5, y: 5, z: -4, w: 0.65, h: 2.3, d: 0.65, name: 'skySpire', noFrame: true, act: 1 });
+      { x: -5, y: 5, z: -4, w: 0.65, h: 2.3, d: 0.65, name: 'skySpire', act: 1 });
     [[8, 5, -2], [5, 3, 0]].forEach(([mx, my, mz], i) => {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l9Opt1_${i}`, soft: true, act: 1 });
     });
@@ -245,7 +245,7 @@ export const level9 = {
       { x: 5.2, y: 4.5, z: -4.5, w: 0.8, h: 1.8, d: 0.8, name: 'a1Obelisk', soft: true, noFrame: true, act: 1 });
 
     /* ============================================================== ACT II */
-    const act2 = b.createAct(2, { visible: false, hiddenY: -12 });
+    const act2 = b.createAct(2, { visible: false, hiddenY: -12, frame: { floorY: 0.2 } });
     const orrery = b.terrain({ name: 'orrery', palette: 'violet', baseY: -9, act: 2 });
 
     // Entry & Central Prism Isle (y = 1)
@@ -468,7 +468,7 @@ export const level9 = {
           hazeAmount: 0.22,
           ambientFreq: 220.0,
           ambientMode: 'celestial',
-          frameOpts: { floorY: 0.2 }
+          frameOpts: act2.frame
         });
       }
     };

@@ -209,7 +209,7 @@ export const level7 = {
       { x: -7.55, y: 3.0, z: 1.57, w: 0.6, h: 5.4, d: 0.2, name: 'sancFall', soft: true, noFrame: true, act: 1 });
 
     /* ============================================================== ACT II */
-    const act2 = b.createAct(2, { visible: false, hiddenY: -12 });
+    const act2 = b.createAct(2, { visible: false, hiddenY: -12, frame: { floorY: -0.6 } });
     const vault = b.terrain({ name: 'vault', palette: 'jade', baseY: -7, act: 2 });
 
     const a2Entry = vault.cell(4, 0, 2, { id: 'a2_entry' });
@@ -430,7 +430,7 @@ export const level7 = {
           hazeAmount: 0.2,
           ambientFreq: 196.0,
           ambientMode: 'major',
-          frameOpts: { floorY: -0.6 },
+          frameOpts: act2.frame,
           onComplete: () => emergeTotem2()
         });
       }
