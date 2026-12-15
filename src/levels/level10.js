@@ -225,6 +225,7 @@ export const level10 = {
     track.position.set(2.5,-.13,-5);
     act1.group.add(track);
     relay.onChange = () => {
+      span.setFeed(relay.group.position.x - relay.positions[0], !relay.inTransit);
       if (relay.inTransit || relay.index !== 1 || redirected) return;
       redirected = true;
       relay.locked = true;
@@ -363,7 +364,6 @@ export const level10 = {
     crowArm.addTile(-1, 0, 0, 'cwa_w', marble);
     crowArm.addTile(0, 0, 0, 'cwa_c', marble);
     crowArm.addTile(1, 0, 0, 'cwa_e', marble);
-    crowArm.locked = true;
     crowArm.updateNodes();
 
     // Hinged Sanctum Drawbridge at (-2, 0, -1)
@@ -383,12 +383,22 @@ export const level10 = {
       shaft.add(band);
     }
     a2Bridge.updateNodes();
-    const latch = pull(b, 2, 'tower_latch', [-2.86,1.03,-.62], {
-      pose: t => a2Bridge.setAngle(Math.PI/2 - t*.32),
-      arrive: () => a2Bridge.setOpen(true, 760)
-    });
-
     let a2CrowOnPlate = false;
+    const tryLower = () => {
+      if (!a2CrowOnPlate || latch.inTransit || latch.index !== 1 || a2Bridge.isOpen) return;
+      latch.locked = true;
+      a2Bridge.setOpen(true, 760);
+    };
+    const latch = pull(b, 2, 'tower_latch', [-2.86,1.03,-.62], {
+      repeat: true,
+      pose: t => {
+        a2Bridge.setAngle(Math.PI/2 - t*.32);
+        a2Bridge.updateNodes();
+      },
+      arrive: tryLower
+    });
+    latch.locked = false;
+
     g.chain([a2Start, a2S1]);
     g.chain([a2Start, a2W1, a2W2, a2W3, a2W4]);
     g.chain([a2E1, a2Unlock]);
@@ -545,6 +555,8 @@ export const level10 = {
     }).attach(act3.group);
     a3Lift.addTile(0, 0, 0, 'a3_lift_top', gold, { thickness: 0.72 });
     a3Lift.locked = true;
+    a3Lift.supportsTile = id => id === crownOpt;
+    a3Lift.onChange = () => sun.setFeed(a3Lift.group.position.y, !a3Lift.inTransit);
 
     let a3OptTriggered = false;
     let a3OptUp = false;
@@ -696,7 +708,7 @@ export const level10 = {
         crowMarching = false;
         crowArm.setLocked(false, { animate: false, silent: true });
         templeCrow.squawk();
-        latch.locked = false;
+        tryLower();
         if (ctx && ctx.spawnPulse) {
           ctx.spawnPulse(new THREE.Vector3(2, 2.06, 0), 0xf0c14b);
           ctx.spawnPulse(new THREE.Vector3(-2, 0.06, -1), 0xf0c14b);
@@ -713,7 +725,6 @@ export const level10 = {
       if (a2Unlocked) return;
       a2Unlocked = true;
       call.locked = false;
-      crowArm.locked = false;
       sound.playSwitch();
       new TWEEN.Tween(a2UnlockProp.userData.pad.position).to({ y: 0.02 }, 180).start();
     };
@@ -795,10 +806,8 @@ export const level10 = {
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: -0.7, padding: 1.15 },
-      onEnterNode(id, previous) {
-        if (id === portalC && previous === portalB && g.blocked.has(cC)) {
-          span.locked = false;
-        } else if (id === 'north_seal') {
+      onEnterNode(id) {
+        if (id === 'north_seal') {
           unlockAct1Court();
         } else if (id === 'plate' && !summoned) {
           summoned = true;
@@ -819,8 +828,6 @@ export const level10 = {
         } else if (id === 'a3_barge_tile') {
           onWestBank = false;
           sluice.locked = true;
-        } else if (id === 'a3_lift_top' && g.blocked.has(crownOpt)) {
-          sun.locked = false;
         }
       },
       destroy() {

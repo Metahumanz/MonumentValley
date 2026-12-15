@@ -65,12 +65,12 @@ MonumentValley/
 | **01** | 折角花园 · *The Garden* | 旋转旋臂、视错觉连廊与两段踏板升台（Lydian） |
 | **02** | 双门回廊 · *The Cloister* | 双层横移滑台、折桥半转与双门穿梭（Major / Lydian） |
 | **03** | 水宫 · *Water Palace* | 舵轮旋臂、秘门棱镜换向与双星灯塔开关，两幕水宫解谜（Mystic） |
-| **04** | 衡塔 · *The Spire* | 配重联动双升降塔、离合切换、高层旋臂与 90° 旋转浮塔接缝（Suspended） |
-| **05** | 迷城 · *The Labyrinth* | 潘洛斯视错觉回廊、反向耦合双齿轮、断桥合拢与视角接缝（Dorian） |
-| **06** | 鸦巢 · *The Rookery* | 栖木旋桥、回弹铃绳、双鸦压印与断桥复位（Mystic） |
+| **04** | 衡塔 · *The Spire* | 双塔配重、钟楼离合与东侧印台可任选先后、旋臂接路（Suspended） |
+| **05** | 迷城 · *The Labyrinth* | 潘洛斯视错觉回廊、反向耦合双齿轮、齿轮与转盘分控两半桥面（Dorian） |
+| **06** | 鸦巢 · *The Rookery* | 双鸦各自判断通路、共用铃绳，升降台带动断桥（Mystic） |
 | **07** | 同行者 · *The Totem* | 图腾托起浮堤、双印退潮与海底神殿配重（Lydian / Major） |
-| **08** | 潮汐匣 · *The Box* | 水闸提拉、空舟泊环、退潮拼拱、拉扣倒塔与涨潮返航（Dorian / Suspended） |
-| **09** | 观星台 · *The Observatory* | 多轴翻台、棱镜换门、星盘耦合与日影成桥（Suspended / Celestial） |
+| **08** | 潮汐匣 · *The Box* | 水闸提拉、空舟泊环、退潮后拼拱与拉扣可交换顺序与涨潮返航（Dorian / Suspended） |
+| **09** | 观星台 · *The Observatory* | 多轴翻台、棱镜换门、金环翻台与日晷共架影桥（Suspended / Celestial） |
 | **10** | 终殿 · *The Summit* | 外庭移棱镜拼桥，秘殿引鸦倒塔，穹顶退潮后由图腾压印、日影接路（Celestial / Mystic / Celestial） |
 
 ---

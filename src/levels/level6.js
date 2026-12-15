@@ -1,6 +1,5 @@
 // Level 6 · 乌鸦迷阵 — The Crow's Gambit
-// Align the perch and pull the bell down to call the first crow. Cross
-// to the west winch, raise the hoist and ring again for the second sentry.
+// Both sentries hear the same bell. Each crosses only when its path is ready.
 
 import {
   dome, minaret, lantern, pressurePlate, holdPlate, goalAltar, banner, water,
@@ -71,8 +70,6 @@ export const level6 = {
     ledge(-2, -1, 4); // shaft base for crow_lift
     rock.cell(-2, 0, 3, { id: 'west3' });
     const span = crossing(b, 0, 'west2', [-2,0,2], amber, { initial: 2 });
-    const winchPlate = pressurePlate({ color: 0xffd54f, pal: amber });
-    b.decor(winchPlate, { x:-2, y:0, z:5, w:.88, h:.2, d:.88, soft:true, name:'westWinch' });
     ledge(-4, -1, 4);
     ledge(-4, -1, 5);
     ledge(-4, -1, 2);
@@ -111,7 +108,6 @@ export const level6 = {
       handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f,
       noRiderMove: true
     }).attach();
-    crowLift.locked = true;
     crowLift.addTile(0, 0, 0, 'crow_lift_top', amber, { thickness: 0.65 });
     b.graph.block('crow_lift_top');
 
@@ -269,13 +265,13 @@ export const level6 = {
     const checkCrowMarch = () => {
       if (crowOnPlate || crowMarching || arm.isBusy || arm.dragging) return;
       if (arm.stepIndex % 2 === 0) return guideCrow.squawk();
-      call.locked = true;
       crowMarching = true;
       // Lock the bridge briefly while the Crow marches across it onto hold_plate!
       arm.setLocked(true, { animate: false, silent: true });
       guideCrow.squawk();
       guideCrow.marchTo(new THREE.Vector3(1, 0.072, 4), () => {
         crowOnPlate = true;
+        call.locked = crow2OnPlate;
         updateGateState();
         crowMarching = false;
         arm.setLocked(false, { animate: false, silent: true });
@@ -285,24 +281,24 @@ export const level6 = {
     };
 
     const call = bell(b, 0, [1.95,1.36,4.45], () => {
-      if (crowOnPlate) checkCrow2March();
-      else checkCrowMarch();
+      checkCrowMarch();
+      checkCrow2March();
     });
-    arm.supportsTile = crowLift.supportsTile = () => call.inTransit;
-    call.supportsTile = () => arm.inTransit || crowLift.inTransit;
+    arm.supportsTile = () => call.inTransit;
+    crowLift.supportsTile = id => call.inTransit || id === 'west2';
+    call.supportsTile = () => arm.inTransit || crowLift.inTransit || crowMarching || crow2Marching;
 
     let crow2Marching = false;
     const checkCrow2March = () => {
       if (crow2OnPlate || crow2Marching) return;
       if (crowLift.inTransit) return;
       if (crowLift.index === 0) return sentryCrow.squawk();
-      call.locked = true;
       crow2Marching = true;
       crowLift.setLocked(true, { animate: false, silent: true });
       sentryCrow.squawk();
       sentryCrow.marchTo(new THREE.Vector3(-2, 2.072, 3), () => {
         crow2OnPlate = true;
-        span.locked = false;
+        call.locked = crowOnPlate;
         crow2Marching = false;
         crowLift.setLocked(false, { animate: false, silent: true });
         highHoldProp.userData.setPressed(true);
@@ -321,6 +317,7 @@ export const level6 = {
     };
 
     crowLift.onChange = () => {
+      if (crow2OnPlate) span.setFeed(1 - crowLift.group.position.y / 2, !crowLift.inTransit);
       if (!crow2OnPlate && !crow2Marching) {
         sentryCrow.group.position.set(-2, crowLift.group.position.y + 0.02, 4);
       }
@@ -344,11 +341,7 @@ export const level6 = {
 
       onEnterNode(id) {
         if (id === 'plate') tripPlate();
-        else if (id === 'west5' && crowOnPlate && !crow2Marching && !crow2OnPlate) {
-          call.locked = false;
-          winchPlate.userData.pad.position.y = .02;
-          crowLift.locked = false;
-        } else if (id === 'hold_plate') {
+        else if (id === 'hold_plate') {
           idaOnPlate = true;
           updateGateState();
         }

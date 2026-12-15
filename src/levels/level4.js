@@ -1,14 +1,8 @@
 // Level 4 · 天秤配重 — The Counterweight Towers
 // Two 3-stop stone elevators (lift_a and lift_b, y ∈ [0, 2, 4]) are coupled
 // as an inverse counterweight balance (y_a + y_b = 4):
-//   1. Board lift_a at y = 0 and raise to y = 2 -> lift_b counter-drops to y = 2.
-//      Cross the Middle Courtyard to press the East Seal (6, 2, 0), raising
-//      both the Upper West Belfry (y = 4) and the Summit Keystone (5, 4, -1)!
-//   2. Ride lift_a up to y = 4 (dropping lift_b to y = 0) to reach the Upper
-//      West Belfry and step on the Clutch Crystal (1, 4, 2) — disengaging the
-//      counterweight coupling and unlocking the Summit Rotator (5, 4, -3)!
-//   3. Descend on lift_a to y = 2, cross to lift_b, raise lift_b independently
-//      to y = 4, turn the Summit Rotator to N-S, and claim the Altar!
+// Visit the belfry or the shrine first. Uncoupling frees the two lifts
+// and the summit arm. The eastern seal raises the final keystone.
 
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, goalAltar, cypress, banner, water,
@@ -63,13 +57,12 @@ export const level4 = {
     const eastSeal = eastShrine.cell(9, 4, 2, { id: 'east_seal', palette: 'gold' });
     eastShrine.cell(9, 4, 1, { walkable: false });
 
-    // Rising Upper West Belfry (y = 4, over open water z = 3) holding the Clutch Toggle Crystal
+    // Upper West Belfry (y = 4, over the middle courtyard) holding the Clutch Toggle Crystal
     const belfryGroup = new THREE.Group();
-    belfryGroup.position.y = -9.5;
     b.group.add(belfryGroup);
     const belfryTerrain = b.terrain({ name: 'belfry', support: 'x', palette: 'clay', grounded: false, parent: belfryGroup });
-    const belf1 = belfryTerrain.cell(3, 4, 3, { id: 'belf_1' });
-    const clutchTile = belfryTerrain.cell(2, 4, 3, { id: 'clutch_tile', palette: 'gold' });
+    const belf1 = belfryTerrain.cell(3, 4, 1, { id: 'belf_1' });
+    const clutchTile = belfryTerrain.cell(2, 4, 1, { id: 'clutch_tile', palette: 'gold' });
 
     // Sunken Golden Keystone at (5, 4, -1) that rises when east_seal is pressed
     const keyGroup = new THREE.Group();
@@ -165,7 +158,7 @@ export const level4 = {
     g.rule([entryOpt, a], () => ctx.getViewIndex() === 1);
     g.rule([bb, 'lift_a_top'], () => liftA.index === 0);
     g.rule(['lift_a_top', m1], () => liftA.index === 1);
-    g.rule(['lift_a_top', belf1], () => liftA.index === 2 && sealPressed);
+    g.rule(['lift_a_top', belf1], () => liftA.index === 2);
     g.rule([m3, 'lift_b_top'], () => liftB.index === 1);
     // View 0 (sx = +1, sz = +1): lift_b_top (5,2,0) + (+1,0,0) + 2*(+1,+1,+1) = (8,4,2) = east_opt
     g.rule(['lift_b_top', eastOpt], () => liftB.index === 1 && ctx.getViewIndex() === 0);
@@ -185,7 +178,7 @@ export const level4 = {
     b.decor(sealProp, { x: 9, y: 4, z: 2, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true });
 
     const clutchProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0x52e0d4, pal: rust });
-    b.decor(clutchProp, { x: 2, y: 4, z: 3, w: 0.88, h: 0.65, d: 0.88, name: 'clutchProp', parent: belfryGroup, soft: true });
+    b.decor(clutchProp, { x: 2, y: 4, z: 1, w: 0.88, h: 0.65, d: 0.88, name: 'clutchProp', parent: belfryGroup, soft: true });
 
     const altar = goalAltar({ gem: 0xffc061, pal: rust, halo: 0xfff0d8 });
     b.decor(altar, { x: 7, y: 6, z: -9, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true });
@@ -243,16 +236,8 @@ export const level4 = {
         .easing(TWEEN.Easing.Cubic.Out)
         .onComplete(() => {
           sound.playRotateSnap();
-          keyTerrain.syncNodes();
-          b.graph.refresh();
-        })
-        .start();
-      new TWEEN.Tween(belfryGroup.position)
-        .to({ y: 0 }, 900)
-        .easing(TWEEN.Easing.Cubic.Out)
-        .onComplete(() => {
           sealPressed = true;
-          belfryTerrain.syncNodes();
+          keyTerrain.syncNodes();
           b.graph.refresh();
         })
         .start();
@@ -272,7 +257,7 @@ export const level4 = {
         }
       }
       if (ctx && ctx.spawnPulse) {
-        ctx.spawnPulse(new THREE.Vector3(2, 4.06, 3), coupled ? 0xffd54f : 0x52e0d4);
+        ctx.spawnPulse(new THREE.Vector3(2, 4.06, 1), coupled ? 0xffd54f : 0x52e0d4);
       }
     };
 

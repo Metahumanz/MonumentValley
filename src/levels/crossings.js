@@ -70,18 +70,19 @@ export function crossing(b, act, tile, position, palette, { shadow = false, init
   dial.addTile(0,0,0,tile,palette,{hitboxOnly:true,w:.68,d:.68});
   dial.updateNodes();
   b.graph.block(tile);
-  dial.locked = true;
+  let feed = 0, docked = false;
   const gold = glow(0xffda80);
   const leaves = [];
   for (const side of [-1,1]) {
     const leaf = part(dial.group, new THREE.BoxGeometry(.444,shadow ? .062 : .24,.89),
       shadow ? glow(0x342758) : palette.material,0,0,0);
     leaf.userData.bridgeLeaf = true;
-    leaves.push({leaf,side});
+    const inlay = gold.clone();
+    leaves.push({leaf,side,inlay});
     const y = shadow ? .035 : .124;
-    part(leaf,new THREE.BoxGeometry(.035,.008,.88),gold,side*.155,y,0);
+    part(leaf,new THREE.BoxGeometry(.035,.008,.88),inlay,side*.155,y,0);
     for (let j=-1;j<=1;j++) {
-      part(leaf,new THREE.OctahedronGeometry(.052),gold,-side*.18,y,j*.26).scale.y=.2;
+      part(leaf,new THREE.OctahedronGeometry(.052),inlay,-side*.18,y,j*.26).scale.y=.2;
     }
   }
   let lightPose;
@@ -109,13 +110,17 @@ export function crossing(b, act, tile, position, palette, { shadow = false, init
   }
   const pose = () => {
     const angle = dial.group.rotation.y;
-    const gap = (1-Math.cos(angle))/2;
+    const turn = (1-Math.cos(angle))/2;
+    const ready = docked && !dial.inTransit && dial.stepIndex === 0;
     // Retract both leaves towards the hub as their corners sweep past the banks.
-    lightPose?.(gap);
+    lightPose?.(Math.max(turn,1-feed), ready);
     const width = Math.abs(Math.sin(angle)) + Math.abs(Math.cos(angle));
     const reach = .48 / (.45*width);
     const fit = Math.min(1, reach);
-    for (const {leaf,side} of leaves) {
+    for (const {leaf,side,inlay} of leaves) {
+      // Each bank drives its own half. A closed seam is the walkability cue.
+      const gap = side < 0 ? 1-feed : turn;
+      inlay.color.setHex(0x856348).lerp(gold.color,1-gap);
       const fold = shadow ? 0 : gap*Math.PI*.46;
       leaf.rotation.z = side*fold;
       leaf.scale.z = fit*(1-.43*Math.sqrt(gap));
@@ -123,16 +128,19 @@ export function crossing(b, act, tile, position, palette, { shadow = false, init
       leaf.position.set(side*(.224*leaf.scale.x+.058*Math.sin(fold)),
         shadow ? -.031 : -.12+.23*Math.sin(fold), shadow ? -.17*gap*fit : 0);
     }
+    if (ready === b.graph.blocked.has(tile)) {
+      if (ready) {
+        b.graph.unblock(tile);
+        sound.playSwitch();
+      } else b.graph.block(tile);
+    }
+  };
+  dial.onChange = pose;
+  dial.setFeed = (amount, settled = true) => {
+    feed = THREE.MathUtils.clamp(amount,0,1);
+    docked = settled && feed > .99999;
+    pose();
   };
   pose();
-  dial.onChange = () => {
-    pose();
-    if (dial.locked || dial.inTransit || dial.stepIndex !== 0) return;
-    dial.locked = true;
-    lightPose?.(0, true);
-    gold.color.setHex(0xfff9bf);
-    b.graph.unblock(tile);
-    sound.playSwitch();
-  };
   return dial;
 }

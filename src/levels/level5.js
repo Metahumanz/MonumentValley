@@ -239,6 +239,11 @@ export const level5 = {
 
     let gearsCoupled = true;
     let spanReleased = false;
+    const syncSpan = () => span.setFeed(spanReleased ? Math.abs(Math.cos(gearB.group.rotation.y)) : 0, !gearB.inTransit);
+    gearB.supportsTile = id => id === 'a2_opt';
+    gearA.supportsTile = id => gearsCoupled && id === 'a2_opt';
+    gearB.onChange = syncSpan;
+    gearA.onChange = () => { if (gearsCoupled) syncSpan(); };
     coupleRotators(gearA, gearB, { ratio: -1, isEnabled: () => gearsCoupled });
 
     g.chain([a2Entry, a2W]);
@@ -359,7 +364,7 @@ export const level5 = {
       }
       if (!spanReleased) {
         spanReleased = true;
-        span.locked = false;
+        syncSpan();
         if (ctx) {
           if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(7, 2.06, 0), 0xffd54f);
           ctx.reframe({ floorY: -0.6 }, 850);

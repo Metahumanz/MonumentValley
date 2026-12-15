@@ -315,16 +315,21 @@ changeTide();
 game._onFrame(1,0);
 const freshArch = game.builder.mechanisms.find(m => m.id === 'tide_arch');
 assert.ok(!freshArch.locked && !canCross());
+const freshTower = game.builder.mechanisms.find(m => m.id === 'fallen_tower');
+const upright = freshTower.group.rotation.z;
+for (const tensioned of [true, false, true]) {
+  pullLever('tower_latch');
+  settle();
+  assert.equal(freshTower.group.rotation.z < upright, tensioned);
+  assert.ok(!freshArch.locked && !canCross());
+}
 const hub = game.worldToScreen(freshArch.handle.getWorldPosition(new THREE.Vector3()));
 const swipe = dx => ({ pointerType:'touch',pointerId:5,clientX:hub.x-dx,clientY:hub.y,preventDefault(){} });
 game.input.onPointerDown(swipe(0));
 for (const dx of [14,38,72,100,130]) game.input.onPointerMove(swipe(dx));
 game.input.onPointerUp(swipe(130));
 settle();
-assert.ok(freshArch.locked && !canCross());
-pullLever('tower_latch');
-settle();
-assert.ok(canCross());
+assert.ok(freshArch.locked && canCross());
 const nearStone = freshArch.group.children.filter(m => m.userData.archFragment).at(-1);
 game.levelRuntime.update(0, 0, new THREE.Vector3(2.39, 0, -5));
 assert.ok(nearStone.material.opacity < 0.2 && !nearStone.material.depthWrite);
@@ -411,7 +416,22 @@ const order = [routes.length - 1, ...routes.slice(0, -1).map((_, i) => i)];
 const audit = process.env.MV_AUDIT ? await import('./motion.mjs') : null;
 const tick = audit?.virtualClock();
 if (audit) audit.trackStone((await import('../src/core/builder.js')).Terrain);
-for (const index of order) {
+// Repeat the same touch, camera and motion checks with different dependencies.
+const alternatives = [
+  [4, '@1 lift_a_top #lift_a #lift_a clutch_tile #top_arm lift_a_top -lift_a #lift_b @0 east_seal lift_b_top #lift_b t1 @3 goal'],
+  [5, routes[4].replace('#split_span ', '').replace('act_portal ', 'act_portal #split_span ')],
+  [6, 'plate #crow_lift #crow_bell #crow_lift #roost_arm #crow_bell #roost_arm west5 #split_span #split_span goal'],
+  [6, '#crow_lift #split_span #split_span plate #roost_arm #crow_bell #roost_arm #crow_lift goal'],
+  [8, routes[7].replace('#tower_latch ', '').replace('#sluice ', '#sluice #tower_latch ')],
+  [9, routes[8].replace('#sun_dial #sun_dial ', '').replace('act_portal ', 'act_portal #sun_dial #sun_dial ')],
+  [10, routes[9].replace('#prism_slide portal_c #split_span #split_span', '#split_span #split_span #prism_slide portal_c')
+    .replace('bal_a_top #bal_a a2_unlock #crow_arm #crow_bell #tower_latch', '#tower_latch #crow_arm bal_a_top #bal_a a2_unlock #crow_bell')
+    .replace('#sun_dial #sun_dial #sun_dial ', '').replace('act2_portal ', 'act2_portal #sun_dial #sun_dial #sun_dial ')]
+];
+const standard = order.map(i => [i+1, routes[i]]);
+for (const [id, route] of [...standard, ...alternatives]) {
+  const index = id - 1;
+  const alternate = route !== routes[index];
   const scan = audit?.inspector(game);
   const settleRoute = () => {
     if (!scan) return settle();
@@ -424,8 +444,6 @@ for (const index of order) {
     }
     scan.checkDock();
   };
-  const route = routes[index];
-  const id = index + 1;
   game.loadLevel(id, { showCurtain: false });
   settleRoute();
   const { mechanisms, graph: lvlGraph } = game.builder;
@@ -441,15 +459,15 @@ for (const index of order) {
     for (let idx = 0; idx < tokens.length; idx++) {
       const token = tokens[idx];
       let checkDetent;
-      if (token.startsWith('#')) {
+      if (token.startsWith('#') || token.startsWith('-')) {
         const m = mechanisms.find(x => x.id === token.slice(1));
         assert.ok(m && (!m.act || m.act === game.activeAct) && game.input.canOperateMechanism(m), token);
         if (id === 10 || pointerControls.has(m.id)) checkDetent = dragControl(m,scan);
-        else m.step(1);
+        else m.step(token.startsWith('-') ? -1 : 1);
       } else if (token.startsWith('@')) {
         const targetView = Number(token.slice(1));
         const nextTile = tokens.slice(idx + 1).find(t => !t.startsWith('#') && !t.startsWith('@'));
-        if (nextTile) {
+        if (nextTile && !alternate) {
           assert.equal(lvlGraph.findPath(here(), nextTile), null, `Ch ${id} should block ${nextTile} before rotating to view ${targetView}`);
         }
         const delta = (targetView - game.cameraRig.viewIndex + 4) % 4;
@@ -481,18 +499,42 @@ for (const index of order) {
       }
       settleRoute();
       checkDetent?.();
+      if (alternate) {
+        if (id === 10 && token === '#split_span') assert.ok(lvlGraph.blocked.has('cC'));
+        if (id === 10 && token === '#prism_slide') assert.ok(!lvlGraph.blocked.has('cC'));
+        if (id === 10 && token === '#tower_latch') assert.ok(lvlGraph.blocked.has('a2_db'));
+        if (id === 10 && token === '#crow_bell') assert.ok(!lvlGraph.blocked.has('a2_db'));
+        if (id === 10 && token === '#sun_dial') assert.ok(lvlGraph.blocked.has('crown_opt'));
+        if (id === 5 && token === '#split_span') assert.ok(lvlGraph.blocked.has('a2_opt'));
+        assert.equal(game.ida.isMoving, false);
+        continue;
+      }
+      // An aligned floor must withdraw on a new drag and return on cancel.
+      if (id === 5 && token === '#gear_b') {
+        const gear = mechanisms.find(m => m.id === 'gear_b');
+        const span = mechanisms.find(m => m.id === 'split_span');
+        assert.ok(gear.isBlockedByRider('gb_e', true, 'a2_opt'));
+        for (const control of [gear, span]) {
+          assert.ok(!lvlGraph.blocked.has('a2_opt'));
+          control.beginDrag();
+          control.dragBy(.7);
+          assert.ok(lvlGraph.blocked.has('a2_opt'));
+          control.cancelDrag();
+          assert.ok(!lvlGraph.blocked.has('a2_opt'));
+        }
+      }
       // Ring before lining up the perch or raising the lift. The bird must
       // stay put, the rope must reset and the same drag must still work later.
       if ((id === 6 && (token === 'plate' || token === 'west5')) ||
           (id === 10 && token === 'a2_unlock')) {
         const rope = mechanisms.find(m => m.id === 'crow_bell');
-        const blocked = id === 10 ? 'tower_latch' : token === 'plate' ? 'crow_lift' : 'split_span';
+        const blocked = id === 10 ? 'a2_db' : 'crow_lift_top';
         const checkReturn = dragControl(rope, scan);
         settleRoute();
         checkReturn();
         assert.equal(rope.group.position.y, rope.positions[0]);
         assert.ok(game.input.canOperateMechanism(rope));
-        assert.ok(mechanisms.find(m => m.id === blocked).locked);
+        assert.ok(lvlGraph.blocked.has(blocked));
       }
       if (id === 10) {
         if (token === 'north_seal') assert.equal(lvlGraph.getPortalTarget('portal_b'), 'portal_a');
@@ -528,8 +570,8 @@ for (const index of order) {
     assert.equal(here(), game.levelRuntime.goalNodeId);
     assert.ok(game.levelFlow.victoryFired && game.runStats[id].cleared);
     const summary = game.getRunSummary();
-    assert.equal(summary.clearedCount, order.indexOf(index) + 1);
-    assert.equal(game.levelFlow.allCleared, index === order.at(-1));
+    assert.equal(summary.clearedCount, alternate ? levels.length : order.indexOf(index) + 1);
+    assert.equal(game.levelFlow.allCleared, alternate || index === order.at(-1));
     if (scan) {
       const report = scan.report();
       console.log(id, JSON.stringify(report));

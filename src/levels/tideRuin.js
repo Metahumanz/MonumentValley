@@ -95,8 +95,9 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
   stones[3].stone.add(sun);
   // Radial gaps depend on actual angle, so a cancelled drag restores the
   // previous pose and a passing alignment cannot trigger the bridge.
+  let tension = 0;
   const pose = () => {
-    const gap = 0.145 * (1 - Math.cos(rotor.group.rotation.y));
+    const gap = 0.145 * (1 - Math.cos(rotor.group.rotation.y)) + .065*(1-tension);
     for (const { stone, dy, dz } of stones) {
       stone.position.set(0, 1.04 + gap * dy, gap * dz);
     }
@@ -116,20 +117,26 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
     }
   }
 
-  const latch = pull(b, act, 'tower_latch', [0.86,1.24,z+1], {
-    pose: t => tower.setAngle(Math.PI/2 - t*.28),
-    arrive: () => tower.setOpen(true, 880)
-  });
-  let restored = false;
-  rotor.onChange = () => {
-    pose();
-    if (restored || rotor.locked || rotor.inTransit || rotor.stepIndex !== 0) return;
-    restored = true;
-    rotor.locked = true;
+  // The cable draws in the arch stones even if the carved face is still turned away.
+  const tryFall = () => {
+    if (tower.isOpen || rotor.locked || rotor.inTransit || rotor.stepIndex !== 0 ||
+        latch.inTransit || latch.index !== 1) return;
+    rotor.locked = latch.locked = true;
     paint.color.setHex(0xfff6b0);
     nearPaint.color.copy(paint.color);
-    latch.locked = false;
+    tower.setOpen(true, 880);
   };
+  const latch = pull(b, act, 'tower_latch', [0.86,1.24,z+1], {
+    repeat: true,
+    pose: t => {
+      tension = t;
+      tower.setAngle(Math.PI/2 - t*.28);
+      tower.updateNodes();
+      pose();
+    },
+    arrive: tryFall
+  });
+  rotor.onChange = () => { pose(); tryFall(); };
   return {
     updateVisibility(position) {
       if (!position) return;
@@ -140,8 +147,7 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
     },
     busy() { return rotor.inTransit || latch.inTransit || tower.inTransit; },
     setLowTide(low) {
-      rotor.locked = restored || !low;
-      latch.locked = !restored || !low || tower.isOpen;
+      rotor.locked = latch.locked = !low || tower.isOpen;
     },
     passable() { return tower.isOpen && !tower.inTransit; }
   };
