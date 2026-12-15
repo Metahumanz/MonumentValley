@@ -140,6 +140,15 @@ export function inspector(g) {
       }
     }
     const direction = g.cameraRig.getCamDir();
+    // A handle may still be pickable through a solid wall. Check the
+    // sightline to the grip during travel, including the last drag sample.
+    for (const m of mechanisms) {
+      if (!m.inTransit || !m.handle?.userData.pullGrip || !m.handle.visible) continue;
+      const grip = m.handle.children[0].getWorldPosition(new THREE.Vector3());
+      const sightline = new THREE.Ray(grip, direction);
+      const cover = stone.find(item => sightline.intersectsBox(item.bounds));
+      if (cover) hidden.set(m.id + '/grip', cover.name);
+    }
     const head = g.ida.group.position.clone();
     head.y += 0.59;
     const ray = new THREE.Ray(head, direction);

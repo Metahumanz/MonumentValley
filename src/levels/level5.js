@@ -22,7 +22,7 @@ export const level5 = {
   id: 5,
   title: '第五章 · 迷城',
   subtitle: 'The Labyrinth',
-  description: '分开齿轮，转动断桥，让两片金纹合拢。',
+  description: '断桥的两半，刻着同一道金纹。',
   theme: {
     masonry: 'tide', shadow: 0x334f52, breeze: 0.81,
     skyTop: '#e7f3ea', skyBottom: '#b6d9c6', accent: '#2f7d5c',

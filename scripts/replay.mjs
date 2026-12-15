@@ -378,7 +378,7 @@ const dragControl = (m, scan) => {
       assert.ok(!m.locked && !m.inTransit && (m.stepIndex ?? m.index) === before);
     }
   }
-  return () => assert.equal(m.stepIndex ?? m.index, after, m.id+' detent');
+  return () => assert.equal(m.stepIndex ?? m.index, m.id === 'crow_bell' ? 0 : after, m.id+' detent');
 };
 
 // Replay the finale with one control missing at a time. Continue issuing
@@ -481,6 +481,19 @@ for (const index of order) {
       }
       settleRoute();
       checkDetent?.();
+      // Ring before lining up the perch or raising the lift. The bird must
+      // stay put, the rope must reset and the same drag must still work later.
+      if ((id === 6 && (token === 'plate' || token === 'west5')) ||
+          (id === 10 && token === 'a2_unlock')) {
+        const rope = mechanisms.find(m => m.id === 'crow_bell');
+        const blocked = id === 10 ? 'tower_latch' : token === 'plate' ? 'crow_lift' : 'split_span';
+        const checkReturn = dragControl(rope, scan);
+        settleRoute();
+        checkReturn();
+        assert.equal(rope.group.position.y, rope.positions[0]);
+        assert.ok(game.input.canOperateMechanism(rope));
+        assert.ok(mechanisms.find(m => m.id === blocked).locked);
+      }
       if (id === 10) {
         if (token === 'north_seal') assert.equal(lvlGraph.getPortalTarget('portal_b'), 'portal_a');
         if (token === '#prism_slide') assert.equal(lvlGraph.getPortalTarget('portal_b'), 'portal_c');
@@ -522,7 +535,7 @@ for (const index of order) {
       console.log(id, JSON.stringify(report));
       assert.deepEqual(report.hits, {}, 'moving deck collision');
       assert.deepEqual(report.gaps, {}, 'misaligned docking edge');
-      assert.deepEqual(report.hidden, {}, 'head obscured during mechanism motion');
+      assert.deepEqual(report.hidden, {}, 'head or grip obscured during mechanism motion');
       assert.deepEqual(report.moving.sort(), mechanisms.map(m => m.id).sort(), 'unobserved mechanism');
     }
     game.restartLevel();

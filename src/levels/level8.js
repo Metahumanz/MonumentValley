@@ -14,7 +14,7 @@ import { tideRuin } from './tideRuin.js';
 import { brokenBelfry } from '../core/ruins.js';
 import {
   dome, minaret, pillar, lantern, cypress, banner,
-  pressurePlate, holdPlate, toggleCrystal, portalDoor, goalAltar, water, contactShadow, lotusBeacon,
+  pressurePlate, holdPlate, portalDoor, goalAltar, water, contactShadow, lotusBeacon,
   windmillSail, waterfallRibbon, sliderHandle, waterChannelTrack
 } from '../core/props.js';
 import { Elevator, Rotator, Ferry } from '../mechanisms.js';
@@ -25,7 +25,7 @@ export const level8 = {
   id: 8,
   title: '第八章 · 潮汐匣',
   subtitle: 'The Box',
-  description: '站上金台，拖闸退潮。拼拱后拉下塔扣，归来再提闸。',
+  description: '潮水在墙上留下了两道刻痕。',
   theme: {
     masonry: 'tide', shadow: 0x315d59, breeze: 0.94,
     skyTop: '#e9f8f0', skyBottom: '#9bd2c3', accent: '#2f8f7a',
@@ -334,8 +334,16 @@ export const level8 = {
     b.decor(portalDoor({ color: 0xffd54f, pal: teak, back: 'x-' }),
       { x: 5, y: 1, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a2DoorB', soft: true, act: 2 });
 
-    const tideCrystalProp = toggleCrystal({ colorA: 0x52e0d4, colorB: 0xffd54f, pal: teak });
-    b.decor(tideCrystalProp, { x: 5, y: 1, z: 1, w: 0.88, h: 0.65, d: 0.88, name: 'tideCrystalProp', soft: true, act: 2 });
+    const tidePad = holdPlate({ color: 0x52e0d4, pal: teak });
+    b.decor(tidePad, { x: 5, y: 1, z: 1, w: .88, h: .2, d: .88, name: 'tidePad', soft: true, act: 2 });
+    // A short brass linkage connects the foot pedal to the sluice rail.
+    const linkage = new THREE.Mesh(new THREE.BoxGeometry(1.53,.095,.13), gold.material);
+    linkage.position.set(6.175,.96,.99);
+    act2.group.add(linkage);
+    const holdSluice = down => {
+      tidePad.userData.setPressed(down);
+      tidePull.locked = !down;
+    };
 
     const coreSealProp = pressurePlate({ color: 0x2f8f7a, pal: gold });
     b.decor(coreSealProp, { x: -1, y: 0, z: -2, w: 0.88, h: 0.2, d: 0.88, name: 'coreSealProp', soft: true, act: 2 });
@@ -446,7 +454,7 @@ export const level8 = {
       glints.add(arc);
     }
     glints.position.y = .185;
-    const tidePull = pull(b, 2, 'sluice', [5.86,1.64,1.08], {
+    const tidePull = pull(b, 2, 'sluice', [6.94,1.64,1.08], {
       repeat: true, travel: 1.22,
       pose: low => {
         water2.position.y = .15 - 1.6*low;
@@ -463,7 +471,6 @@ export const level8 = {
         tideHigh = !low;
         floatBarge.stations.forEach(s => { s.y = 1-low; });
         ruin.setLowTide(low);
-        tideCrystalProp.userData.setState(!!low);
         sound.playTide();
         g.refresh();
       }
@@ -504,7 +511,7 @@ export const level8 = {
       frame: { floorY: -1.9 },
       onLeaveNode(id) {
         if (id === 'fb_tile') bargeAboard = false;
-        if (id === tideToggle) tidePull.locked = true;
+        if (id === tideToggle) holdSluice(false);
       },
       onEnterNode(id) {
         if (id === 'high_seal') unlockMidGate();
@@ -512,7 +519,7 @@ export const level8 = {
         else if (id === 'act_portal') enterInnerBox();
         else if (id === 'fb_tile') bargeAboard = true;
         else if (id === 'a2_portal_a') bargeLanded = true;
-        else if (id === tideToggle) tidePull.locked = false;
+        else if (id === tideToggle) holdSluice(true);
         else if (id === 'core_seal') activateCoreSeal();
       }
     };

@@ -19,7 +19,7 @@ export const level9 = {
   id: 9,
   title: '第九章 · 观星台',
   subtitle: 'The Observatory',
-  description: '翻过星轨，转动日晷。让金星排成通往祭坛的路。',
+  description: '星辰在脚下，日影指向远方。',
   theme: {
     masonry: 'star', shadow: 0x402367, breeze: 0.76,
     skyTop: '#efe4ff', skyBottom: '#b9a3e8', accent: '#6a3fb5',

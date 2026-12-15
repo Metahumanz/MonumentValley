@@ -26,7 +26,7 @@ export const level10 = {
   id: 10,
   title: '第十章 · 终殿',
   subtitle: 'The Summit',
-  description: '横移棱镜换门，拼桥。引鸦倒塔。西岸退潮后，送图腾独自压印，转日晷接通星路。',
+  description: '一路走来的风景，在三座庭院里重逢。',
   theme: {
     masonry: 'star', shadow: 0x211344, breeze: 0.61,
     skyTop: '#2b2055', skyBottom: '#7a5fb8', accent: '#f0c14b',
@@ -682,38 +682,37 @@ export const level10 = {
 
     const checkA2CrowMarch = () => {
       if (a2CrowOnPlate || crowMarching || crowArm.isBusy || crowArm.dragging) return;
-      if (crowArm.stepIndex === 1 || crowArm.stepIndex === 3) {
-        crowMarching = true;
-        crowArm.setLocked(true, { animate: false, silent: true });
-        balCoupled = false;
-        collarBalA.userData.setCoupled(false);
-        collarBalB.userData.setCoupled(false);
+      if (crowArm.stepIndex % 2 === 0) return templeCrow.squawk();
+      call.locked = true;
+      crowMarching = true;
+      crowArm.setLocked(true, { animate: false, silent: true });
+      balCoupled = false;
+      collarBalA.userData.setCoupled(false);
+      collarBalB.userData.setCoupled(false);
+      templeCrow.squawk();
+      templeCrow.marchTo(new THREE.Vector3(2, 2.072, 0), () => {
+        a2CrowOnPlate = true;
+        a2HoldProp.userData.setPressed(true);
+        crowMarching = false;
+        crowArm.setLocked(false, { animate: false, silent: true });
         templeCrow.squawk();
-        templeCrow.marchTo(new THREE.Vector3(2, 2.072, 0), () => {
-          a2CrowOnPlate = true;
-          a2HoldProp.userData.setPressed(true);
-          crowMarching = false;
-          crowArm.setLocked(false, { animate: false, silent: true });
-          templeCrow.squawk();
-          latch.locked = false;
-          if (ctx && ctx.spawnPulse) {
-            ctx.spawnPulse(new THREE.Vector3(2, 2.06, 0), 0xf0c14b);
-            ctx.spawnPulse(new THREE.Vector3(-2, 0.06, -1), 0xf0c14b);
-          }
-          g.refresh();
-        });
-      }
+        latch.locked = false;
+        if (ctx && ctx.spawnPulse) {
+          ctx.spawnPulse(new THREE.Vector3(2, 2.06, 0), 0xf0c14b);
+          ctx.spawnPulse(new THREE.Vector3(-2, 0.06, -1), 0xf0c14b);
+        }
+        g.refresh();
+      });
     };
 
     const call = bell(b, 2, [3.14,3.37,-.52], checkA2CrowMarch);
     crowArm.supportsTile = () => call.inTransit;
-    crowArm.onChange = () => {
-      if (!a2CrowOnPlate && !crowMarching) call.locked = crowArm.inTransit || crowArm.stepIndex % 2 === 0;
-    };
+    call.supportsTile = () => crowArm.inTransit;
 
     const unlockA2Crow = () => {
       if (a2Unlocked) return;
       a2Unlocked = true;
+      call.locked = false;
       crowArm.locked = false;
       sound.playSwitch();
       new TWEEN.Tween(a2UnlockProp.userData.pad.position).to({ y: 0.02 }, 180).start();
@@ -742,7 +741,12 @@ export const level10 = {
 
     let drained = false;
     let onWestBank = false;
-    const sluice = pull(b, 3, 'sluice', [-5,1.6,-2], {
+    // Mount the runner on the exposed face of the lamp pier. Its low
+    // stop would otherwise disappear behind the west dock at view zero.
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(.12,.10,.34), gold.material);
+    bracket.position.set(-5,.95,-.39);
+    act3.group.add(bracket);
+    const sluice = pull(b, 3, 'sluice', [-5,1.6,-.18], {
       travel: 1.35,
       pose: t => {
         voidSea3.position.y = -.46 - 1.99*t;

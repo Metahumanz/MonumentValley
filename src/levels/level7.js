@@ -23,7 +23,7 @@ export const level7 = {
   id: 7,
   title: '第七章 · 同行者',
   subtitle: 'The Totem',
-  description: '图腾压住水中央的金盘，走过浮堤，点亮两枚印记。',
+  description: '长堤在水下沉睡，石柱还记得它的重量。',
   theme: {
     masonry: 'tide', shadow: 0x145366, breeze: 1.42,
     skyTop: '#eefcf8', skyBottom: '#a9e7d9', accent: '#0f9c8c',

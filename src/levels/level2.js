@@ -17,7 +17,7 @@ export const level2 = {
   id: 2,
   title: '第二章 · 双门回廊',
   subtitle: 'The Cloister',
-  description: '踏印解开高处的折桥，转半圈，等滑台归位。',
+  description: '两扇门之间，能望见同一条水渠。',
   theme: {
     masonry: 'tide', shadow: 0x285f70, breeze: 1.15,
     skyTop: '#dff3ee', skyBottom: '#9fd9d0', accent: '#0f8f83',

@@ -37,18 +37,26 @@ export function pull(b, act, id, [x,y,z], { travel = 0.92, pose, arrive, repeat 
   return lever;
 }
 
-export function bell(b, act, position, call, repeat = false) {
+export function bell(b, act, position, call) {
   const parent = act ? b.acts.get(act).group : b.group;
   const [x,y,z] = position;
   const brass = b.get('gold').material;
   const bell = part(parent, new THREE.CylinderGeometry(.105,.25,.32,12), brass,x,y+.43,z);
   part(bell,new THREE.CylinderGeometry(.26,.27,.055,12),brass,0,-.16,0);
   part(bell,new THREE.SphereGeometry(.078,8,6),brass,0,-.235,0);
-  return pull(b,act,'crow_bell',position,{
-    repeat,
-    pose: t => { bell.rotation.z = .54*Math.sin(Math.PI*t); },
-    arrive: stop => { sound.playBell(); call(stop); }
+  const lever = pull(b, act, 'crow_bell', position, {
+    repeat: true,
+    pose: t => { bell.rotation.z = .54 * Math.sin(Math.PI * t); },
+    arrive: stop => {
+      // Only the downstroke rings. The rope returns even if the bird cannot cross.
+      if (stop === 0) return;
+      sound.playBell();
+      lever.step(-1);
+      call();
+    }
   });
+  b.pickers.push({ object: bell, kind: 'handle', ref: bell, mechanism: lever, act });
+  return lever;
 }
 
 // Only the snapped, correctly oriented deck owns a live walk node. Keep the
