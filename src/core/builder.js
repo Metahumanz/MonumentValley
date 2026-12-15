@@ -1,6 +1,7 @@
 // Grid terrain builder with a built-in interpenetration, support & clearance validator.
 
 import { makePalette } from './materials.js';
+import { bridgeSupport, DECK_HEIGHT } from './arcade.js';
 import { carvedWall, facadeMaterial } from './facade.js';
 import { WalkGraph } from './graph.js';
 
@@ -362,6 +363,7 @@ export class Terrain {
     this.palette = builder.get(opts.palette) || builder.get('stone');
     this.baseY = opts.baseY !== undefined ? opts.baseY : -6;
     this.grounded = opts.grounded !== false;
+    this.support = opts.support;
     this.cells = new Map();   // `${x}|${z}` -> Map(y -> cell)
   }
 
@@ -491,6 +493,24 @@ export class Terrain {
     return this.cell(x, y, z, { ...opts, walkable: false });
   }
 
+  // One continuous arch per straight run, even across palette changes.
+  // A signed direction denotes a single bracket projecting from its tower.
+  _addSupport(x, y, z) {
+    const alongZ = this.support.startsWith('z');
+    const dx = alongZ ? 0 : 1, dz = alongZ ? 1 : 0;
+    const bracket = this.support.length === 2;
+    const neighbor = i => this.cells.get(`${x + dx*i}|${z + dz*i}`)?.get(y)?.full;
+    if (!bracket && neighbor(-1)) return;
+    let span = 1;
+    while (!bracket && neighbor(span)) span++;
+    const geometry = bridgeSupport(span, bracket);
+    const support = new THREE.Mesh(geometry, this.palette.material);
+    support.userData.bridgeSupport = true;
+    support.rotation.y = (alongZ ? -Math.PI / 2 : 0) + (this.support.endsWith('-') ? Math.PI : 0);
+    support.position.set(x + dx*(span-1)/2, y - DECK_HEIGHT, z + dz*(span-1)/2);
+    this.group.add(support);
+  }
+
   build() {
     const parentOffset = this._localActOffset();
     const facades = new Map();
@@ -522,8 +542,11 @@ export class Terrain {
       for (const run of runs) {
         const h = run.top - run.bottom;
         if (h <= 1e-6) continue;
-        const g = new THREE.BoxGeometry(1.0, h, 1.0);
-        g.translate(x, run.bottom + h / 2, z);
+        const raised = this.support && !this.grounded && h === 1 && !run.hollow;
+        if (raised) this._addSupport(x, run.top, z);
+        const thickness = raised ? DECK_HEIGHT : h;
+        const g = new THREE.BoxGeometry(1, thickness, 1);
+        g.translate(x, run.top - thickness / 2, z);
         const mesh = new THREE.Mesh(g, run.palette.material);
         mesh.name = `col_${x}_${run.bottom}_${z}`;
         this.group.add(mesh);

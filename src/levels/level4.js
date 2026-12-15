@@ -42,7 +42,7 @@ export const level4 = {
     const rock = b.terrain({ name: 'rock', palette: 'sand', baseY: -8 });
 
     // ---- 1. Ground Entry (View 1: floating start (-2, 2, 4) -> lower dock a (1, 0, 2))
-    const entryTerrain = b.terrain({ name: 'entry', palette: 'clay', grounded: false });
+    const entryTerrain = b.terrain({ name: 'entry', support: 'x', palette: 'clay', grounded: false });
     const start = entryTerrain.cell(-2, 2, 5, { id: 'start' });
     const entryOpt = entryTerrain.cell(-2, 2, 4, { id: 'entry_opt', palette: 'gold' });
     entryTerrain.cell(-3, 2, 5, { walkable: false });
@@ -58,7 +58,7 @@ export const level4 = {
     rock.cell(2, 2, 0, { walkable: false });
 
     // ---- 3. Floating East Shrine (View 0: lift_b (5, 2, 0) -> east_opt (8, 4, 2))
-    const eastShrine = b.terrain({ name: 'eastShrine', palette: 'clay', grounded: false });
+    const eastShrine = b.terrain({ name: 'eastShrine', support: 'x', palette: 'clay', grounded: false });
     const eastOpt = eastShrine.cell(8, 4, 2, { id: 'east_opt', palette: 'gold' });
     const eastSeal = eastShrine.cell(9, 4, 2, { id: 'east_seal', palette: 'gold' });
     eastShrine.cell(9, 4, 1, { walkable: false });
@@ -67,7 +67,7 @@ export const level4 = {
     const belfryGroup = new THREE.Group();
     belfryGroup.position.y = -9.5;
     b.group.add(belfryGroup);
-    const belfryTerrain = b.terrain({ name: 'belfry', palette: 'clay', grounded: false, parent: belfryGroup });
+    const belfryTerrain = b.terrain({ name: 'belfry', support: 'x', palette: 'clay', grounded: false, parent: belfryGroup });
     const belf1 = belfryTerrain.cell(3, 4, 3, { id: 'belf_1' });
     const clutchTile = belfryTerrain.cell(2, 4, 3, { id: 'clutch_tile', palette: 'gold' });
 
@@ -83,7 +83,7 @@ export const level4 = {
     const t1 = rock.cell(5, 4, -5, { id: 't1' });
 
     // Floating Non-Euclidean Crown Spire (y = 6): fuses optically with t1 (5, 4, -5) at 270° View 3!
-    const spire = b.terrain({ name: 'spire', palette: 'clay', grounded: false });
+    const spire = b.terrain({ name: 'spire', support: 'z', palette: 'clay', grounded: false });
     const goalOpt = spire.cell(7, 6, -8, { id: 'goal_opt', palette: 'gold' });
     const goalCell = spire.cell(7, 6, -9, { id: 'goal', palette: 'gold' });
     spire.cell(6, 6, -9, { walkable: false });

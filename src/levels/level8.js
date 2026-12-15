@@ -10,6 +10,7 @@
 //     3. Re-flood the Tide to raise the Buoyant Gate, return through the Portal,
 //        align the Inner Aqueduct, and ascend to the Inner Water Altar!
 
+import { brokenBelfry } from '../core/ruins.js';
 import {
   dome, minaret, pillar, lantern, cypress, banner,
   pressurePlate, holdPlate, toggleCrystal, portalDoor, goalAltar, water, contactShadow, lotusBeacon,
@@ -58,7 +59,7 @@ export const level8 = {
 
     const up1 = rock.stairs(3, 1, 3, 'x+', 1)[0];
 
-    const deck = b.terrain({ name: 'deck', palette: 'warm', baseY: -9, grounded: false, act: 1 });
+    const deck = b.terrain({ name: 'deck', support: 'x', palette: 'warm', baseY: -9, grounded: false, act: 1 });
     const dk1 = deck.cell(2, 1, 3, { id: 'deck_a' });
 
     // --- 2. Central Landing (top y = 1)
@@ -178,8 +179,8 @@ export const level8 = {
     const highSealProp = pressurePlate({ color: 0x2f8f7a, pal: gold });
     b.decor(highSealProp, { x: -2, y: 3, z: -2, w: 0.88, h: 0.2, d: 0.88, name: 'highSealProp', soft: true, act: 1 });
 
-    b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: moss, gold: 0xffe0a0 }),
-      { x: 6, y: 0, z: 2, w: 0.92, h: 1.65, d: 0.92, name: 'jettyDome', act: 1 });
+    b.decor(brokenBelfry(moss),
+      { x: 6, y: 0, z: 2, w: 0.98, h: 1.32, d: 0.98, name: 'jettyRuin', act: 1 });
     b.decor(lantern({ color: 0xffe6a8, post: 0.45 }),
       { x: 5, y: 0, z: 1, w: 0.4, h: 0.9, d: 0.4, name: 'lamp1', act: 1 });
     b.decor(dome({ radius: 0.46, height: 1.12, bodyPal: moss, gold: 0xffe0a0 }),

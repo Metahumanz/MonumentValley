@@ -18,43 +18,46 @@ function goldPalette(hex = 0xffd54f) {
 
 /* ------------------------------------------------------------------ domes */
 
+// Adjacent steps share one profile. Square drums turn half a facet so
+// their eaves line up with the roof edges instead of pointing at the paths.
+function roofProfile(profile, sides, radius, height, pal) {
+  const points = profile.map(([r,y]) => new THREE.Vector2(r * radius, y * height));
+  const geometry = new THREE.LatheGeometry(points, sides, Math.PI / sides);
+  return solid(geometry, pal);
+}
+
 /** Sculpted Mughal onion dome with lathe ogee silhouette, ribs, stepped collar, and gold finial. */
 export function dome({ radius = 0.7, height = 1.5, body = 0x000000, bodyPal = null, gold = 0xffd54f } = {}) {
   const g = new THREE.Group();
   const pal = bodyPal || { material: new THREE.MeshBasicMaterial({ color: body }) };
   const gPal = goldPalette(gold);
 
-  // Stepped stone drum
-  const plinth = solid(new THREE.CylinderGeometry(radius * 0.96, radius * 1.02, height * 0.1, 14), pal);
-  plinth.position.y = height * 0.05;
-  g.add(plinth);
-
-  const drum = solid(new THREE.CylinderGeometry(radius * 0.88, radius * 0.94, height * 0.22, 14), pal);
-  drum.position.y = height * 0.21;
-  g.add(drum);
-
-  // Carved collar molding
-  const collar = solid(new THREE.CylinderGeometry(radius * 0.98, radius * 0.95, height * 0.07, 14), pal);
-  collar.position.y = height * 0.34;
-  g.add(collar);
+  const square = pal.masonry === 'sandstone';
+  const sides = square ? 4 : pal.masonry === 'star' ? 8 : 12;
+  const drumRadius = radius / Math.cos(Math.PI / sides);
+  const steps = square
+    ? [[0.99,0],[0.99,0.07],[0.86,0.07],[0.86,0.15],[0.73,0.15],[0.73,0.26]]
+    : [[0.97,0],[0.97,0.065],[0.81,0.11],[0.76,0.11],[0.76,0.26]];
+  g.add(roofProfile([...steps, [0.89,0.31],[1,0.32],[1,0.36],[0,0.36]],
+    sides, drumRadius, height, pal));
 
   // Ogee Mughal dome profile via LatheGeometry
-  const domeH = height * 0.56;
+  const domeH = height * 0.52;
   const pts = [
     new THREE.Vector2(radius * 0.88, 0),
-    new THREE.Vector2(radius * 1.03, domeH * 0.22),
-    new THREE.Vector2(radius * 0.98, domeH * 0.46),
+    new THREE.Vector2(radius * 0.96, domeH * 0.22),
+    new THREE.Vector2(radius * 0.9, domeH * 0.46),
     new THREE.Vector2(radius * 0.74, domeH * 0.70),
     new THREE.Vector2(radius * 0.36, domeH * 0.88),
     new THREE.Vector2(0.0, domeH)
   ];
   const cap = solid(new THREE.LatheGeometry(pts, 14), pal);
-  cap.position.y = height * 0.36;
+  cap.position.y = height * 0.4;
   g.add(cap);
 
   // Decorative gold collar ring
-  const trimRing = solid(new THREE.CylinderGeometry(radius * 0.995, radius * 0.995, height * 0.03, 14), gPal);
-  trimRing.position.y = height * 0.385;
+  const trimRing = solid(new THREE.CylinderGeometry(radius * 0.88, radius * 0.91, height * 0.04, 14, 1, true), gPal);
+  trimRing.position.y = height * 0.38;
   g.add(trimRing);
 
   // Faceted gold finial + double orb spire
@@ -88,16 +91,14 @@ export function minaret({ height = 1.6, radius = 0.26, pal, gold = 0xffd54f }) {
 
   const shaft = solid(new THREE.CylinderGeometry(radius * 0.68, radius * 0.95, height * 0.68, 8), pal);
   shaft.position.y = height * 0.48;
+  shaft.rotation.y = Math.PI / 8;
   g.add(shaft);
 
-  // Overhanging carved balcony gallery
-  const gallery = solid(new THREE.CylinderGeometry(radius * 1.08, radius * 0.72, height * 0.09, 8), pal);
-  gallery.position.y = height * 0.83;
-  g.add(gallery);
-
-  const lanternNeck = solid(new THREE.CylinderGeometry(radius * 0.48, radius * 0.58, height * 0.14, 8), pal);
-  lanternNeck.position.y = height * 0.94;
-  g.add(lanternNeck);
+  // Two overhanging tiers, recessed neck and a small lantern roof.
+  g.add(roofProfile([
+    [0.68,0.82],[0.91,0.85],[1.24,0.87],[1.24,0.905],[0.61,0.905],
+    [0.61,0.98],[0.98,0.99],[0.98,1.015],[0.34,1.05],[0,1.05]
+  ], 8, radius, height, pal));
 
   const orb = solid(new THREE.SphereGeometry(radius * 0.56, 8, 8), gPal);
   orb.position.y = height * 1.04 + radius * 0.42;

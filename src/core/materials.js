@@ -164,6 +164,7 @@ export function makePalette(baseHex, opts = {}) {
   };
 
   const pal = {
+    masonry: opts.masonry,
     top: opts.top !== undefined ? new THREE.Color(opts.top) : shift(0.17, -0.06),
     lit: opts.lit !== undefined ? new THREE.Color(opts.lit) : shift(0.03, -0.02),
     shade: opts.shade !== undefined ? new THREE.Color(opts.shade) : shift(-0.13, 0.03),

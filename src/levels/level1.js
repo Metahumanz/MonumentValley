@@ -63,7 +63,7 @@ export const level1 = {
     b.group.add(risers);
 
     // Ungrounded cantilevered optical landing at (7, 2, 4) in 'terra' palette
-    const optLedge = b.terrain({ name: 'optLedge', palette: 'terra', grounded: false, parent: risers });
+    const optLedge = b.terrain({ name: 'optLedge', support: 'z+', palette: 'terra', grounded: false, parent: risers });
     const optLand = optLedge.cell(7, 2, 4, { id: 'opt_land' });
 
     const riseTerrain = b.terrain({ name: 'risers', palette: 'terra', baseY: -12, parent: risers });

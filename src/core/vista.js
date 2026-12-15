@@ -8,6 +8,8 @@
 // they cross into the foreground hemisphere relative to the camera so the puzzle
 // monument is never occluded at any 90-degree viewpoint.
 
+import { brokenBelfry } from './ruins.js';
+import { bridgeSupport } from './arcade.js';
 import { facet } from './materials.js';
 
 function smoothstep(edge0, edge1, x) {
@@ -45,15 +47,20 @@ function buildSteppedMonolith(scale, matMain, matTrim, matCrown) {
 
 function buildViaductArcade(scale, matMain, matTrim) {
   const g = new THREE.Group();
-  const pierXs = [-1.8 * scale, 0, 1.8 * scale];
-  const pierGeo = facet(new THREE.BoxGeometry(0.68 * scale, 3.6 * scale, 0.72 * scale));
-  for (const px of pierXs) {
+  const pierGeo = new THREE.BoxGeometry(0.46 * scale, 2.84 * scale, 0.72 * scale);
+  for (const x of [-2.02, 0, 2.02]) {
     const pier = new THREE.Mesh(pierGeo, matMain);
-    pier.position.set(px, 1.8 * scale, 0);
+    pier.position.set(x * scale, 1.42 * scale, 0);
     g.add(pier);
   }
-  const lintel = new THREE.Mesh(facet(new THREE.BoxGeometry(4.5 * scale, 0.65 * scale, 0.80 * scale)), matTrim);
-  lintel.position.y = 3.85 * scale;
+  const arch = bridgeSupport(2.25, false, 0.72).scale(scale, scale, scale);
+  for (const x of [-1.125, 1.125]) {
+    const span = new THREE.Mesh(arch, matMain);
+    span.position.set(x * scale, 3.61 * scale, 0);
+    g.add(span);
+  }
+  const lintel = new THREE.Mesh(facet(new THREE.BoxGeometry(4.5 * scale, 0.57 * scale, 0.80 * scale)), matTrim);
+  lintel.position.y = 3.895 * scale;
   g.add(lintel);
 
   const parapet = new THREE.Mesh(facet(new THREE.BoxGeometry(4.65 * scale, 0.24 * scale, 0.88 * scale)), matMain);
@@ -184,7 +191,10 @@ export function buildScenicVista(builder, {
 
     const kind = idx % 4;
     let landmark;
-    if (kind === 0) landmark = buildSteppedMonolith(scale, matMain, matTrim, matCrown);
+    if (idx === 4 && (theme.masonry === 'star' || theme.masonry === 'tide')) {
+      landmark = brokenBelfry({ material: matMain });
+      landmark.scale.setScalar(3.8 * scale);
+    } else if (kind === 0) landmark = buildSteppedMonolith(scale, matMain, matTrim, matCrown);
     else if (kind === 1) landmark = buildViaductArcade(scale, matMain, matTrim);
     else if (kind === 2) landmark = buildTwinSpirePavilion(scale, matMain, matTrim, matCrown);
     else landmark = buildLonelyObelisk(scale, matMain, matTrim, matCrown);

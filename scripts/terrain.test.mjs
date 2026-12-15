@@ -207,3 +207,50 @@ test('carved walls close every reveal and stay within the original shaft', async
     }
   }
 });
+
+test('a mixed-stone arcade has one continuous opening and level paving', () => {
+  for (const support of ['x','z']) {
+    const { b } = fixture();
+    const t = b.terrain({ support, grounded: false });
+    const dx = support === 'x' ? 1 : 0, dz = 1 - dx;
+    t.cell(0, 1, 0);
+    t.cell(dx, 1, dz, { palette: 'gold' });
+    t.build();
+    for (const x of [-0.48,0.49,0.51,1.48]) {
+      assert.equal(surface(t,x*dx,x*dz).point.y, 1);
+    }
+    const supports = t.group.children.filter(m => m.userData.bridgeSupport);
+    assert.equal(supports.length, 1);
+    const ray = new THREE.Raycaster(new THREE.Vector3(dx/2+dz,0.36,dz/2+dx),new THREE.Vector3(-dz,0,-dx));
+    assert.equal(ray.intersectObjects(supports).length, 0);
+    ray.ray.origin.y = 0.74;
+    assert.ok(ray.intersectObjects(supports).length > 0);
+  }
+});
+
+test('fractured arch clears its fixed counterpart throughout the turn', async () => {
+  const { brokenCrossing } = await import('../src/core/ruins.js');
+  const { b } = fixture();
+  const group = new THREE.Group();
+  brokenCrossing(b, {group}, b.get('stone'), b.get('gold'));
+  b.group.updateMatrixWorld(true);
+  const bank = b.group.getObjectByName('roost_joint').children.find(m => m.userData.abutment && !m.rotation.y);
+  const fragment = group.children.find(m => m.userData.archFragment && !m.rotation.y);
+  const down = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0,-1,0));
+  const up = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0,1,0));
+  let gap = Infinity;
+  // Past 26 degrees the plan footprints separate. Reflection covers the opposite bank.
+  for (let deg = -26; deg <= 26; deg++) {
+    group.rotation.y = deg * Math.PI / 180;
+    group.updateMatrixWorld(true);
+    for (let x = 1.041; x < 1.4; x += 0.01) {
+      for (const z of [-0.219,-0.11,0,0.11,0.219]) {
+        down.ray.origin.set(x,0,z);
+        up.ray.origin.set(x,-3,z);
+        const top = down.intersectObject(bank)[0], bottom = up.intersectObject(fragment)[0];
+        if (top && bottom) gap = Math.min(gap, bottom.point.y - top.point.y);
+      }
+    }
+  }
+  assert.ok(gap > 0.01 && gap < 0.07, 'fracture clearance ' + gap);
+});

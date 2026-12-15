@@ -317,6 +317,13 @@ for (const index of order) {
         game.tapTile(token);
       }
       settleRoute();
+      if (id === 6 && (token === 'plate' || token === '#roost_arm')) {
+        game._onFrame(1, 0.016);
+        const joint = game.builder.group.getObjectByName('roost_joint');
+        const connected = token === '#roost_arm';
+        assert.equal(joint.userData.complete, connected);
+        assert.equal(!!lvlGraph.findPath('east6', 'nw_west'), connected);
+      }
       if (id === 3 && here() === 'bell_seal') {
         assert.equal(lvlGraph.findPath('north_b', 'north_lift_top'), null, 'one beacon is insufficient');
       }

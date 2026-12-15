@@ -46,7 +46,7 @@ export function trackStone(Terrain) {
     this.inspected = [];
     const add = this.group.add;
     this.group.add = mesh => {
-      if (mesh.isMesh && mesh.visible && mesh.geometry.type === 'BoxGeometry') this.inspected.push(mesh);
+      if (mesh.isMesh && mesh.visible && (mesh.geometry.type === 'BoxGeometry' || mesh.userData.bridgeSupport)) this.inspected.push(mesh);
       return add.call(this.group, mesh);
     };
     try { return build.call(this); } finally { this.group.add = add; }
@@ -94,6 +94,9 @@ export function inspector(g) {
     }
     const decks = [];
     for (const m of mechanisms) {
+      for (const part of m.group.children) {
+        if (part.userData.archFragment) decks.push(box(part, m.id + '/arch', m));
+      }
       const totem = m.group.children.find(o => o.userData.isTotem);
       if (totem) {
         for (const block of totem.children) {

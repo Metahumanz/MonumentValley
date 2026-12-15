@@ -129,6 +129,11 @@ async function motionFrames(id, route) {
         frames.push({ name: names.join('+'), png: g.renderer.domElement.toDataURL().split(',')[1] });
       }
     }
+    if (id === 6 && (action === 'plate' || action === '#roost_arm')) {
+      g._onFrame(time, 0.02);
+      const name = action === 'plate' ? 'broken' : 'rejoined';
+      frames.push({ name, png: g.renderer.domElement.toDataURL().split(',')[1] });
+    }
   }
   if (g.ida.currentTileId !== g.levelRuntime.goalNodeId) throw Error('Route failed in ' + id);
   return frames;

@@ -67,7 +67,7 @@ export const level5 = {
     rock.cell(3, 1, -4, { walkable: false });
 
     // ---- 4. Penrose Upper Terrace (y = 4) -> Act Portal
-    const ledge = b.terrain({ name: 'ledge', palette: 'moss', grounded: false, act: 1 });
+    const ledge = b.terrain({ name: 'ledge', support: 'z+', palette: 'moss', grounded: false, act: 1 });
     const upperA = ledge.cell(7, 4, -2, { id: 'upper_a' });
     const upperB = rock.cell(7, 4, -3, { id: 'upper_b' });
 
@@ -201,7 +201,7 @@ export const level5 = {
 
     // Upper Escher Terrace (y = 2) -> View 3 (270°) Optical Sanctuary (y = 4)
     const a2Top = vault.cell(7, 2, -1, { id: 'a2_top', palette: 'moss' });
-    const escher = b.terrain({ name: 'escher', palette: 'moss', grounded: false, act: 2 });
+    const escher = b.terrain({ name: 'escher', support: 'z', palette: 'moss', grounded: false, act: 2 });
     const escherOpt = escher.cell(9, 4, -4, { id: 'escher_opt', palette: 'gold' });
     const goalCell = escher.cell(9, 4, -5, { id: 'goal', palette: 'gold' });
     escher.cell(8, 4, -5, { walkable: false });

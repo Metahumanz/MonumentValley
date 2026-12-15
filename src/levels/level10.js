@@ -51,7 +51,7 @@ export const level10 = {
     const rock = b.terrain({ name: 'rock', palette: 'indigo', baseY: -9, act: 1 });
 
     // --- 1. Floating Gatehouse (y = 3) -> View 1 (90°) optical descent to Outer Plaza q4 (4, 1, 3)
-    const gatehouse = b.terrain({ name: 'gatehouse', palette: 'marble', grounded: false, act: 1 });
+    const gatehouse = b.terrain({ name: 'gatehouse', support: 'x', palette: 'marble', grounded: false, act: 1 });
     const start = gatehouse.cell(1, 3, 6, { id: 'start' });
     const startOpt = gatehouse.cell(2, 3, 6, { id: 'start_opt', palette: 'gold' });
     gatehouse.cell(1, 3, 7, { walkable: false, palette: 'violet' });
@@ -272,7 +272,7 @@ export const level10 = {
 
     // Upper West Exit (y = 2) -> View 3 (270°) Floating Portal (0, 4, -7)
     const a2Top = bal.cell(-2, 2, -3, { id: 'a2_top', palette: 'marble' });
-    const a2ExitFloat = b.terrain({ name: 'a2ExitFloat', palette: 'marble', grounded: false, act: 2 });
+    const a2ExitFloat = b.terrain({ name: 'a2ExitFloat', support: 'z', palette: 'marble', grounded: false, act: 2 });
     const a2ExitOpt = a2ExitFloat.cell(0, 4, -6, { id: 'a2_exit_opt', palette: 'gold' });
     const act2Portal = a2ExitFloat.cell(0, 4, -7, { id: 'act2_portal', palette: 'marble' });
     a2ExitFloat.cell(0, 4, -8, { walkable: false, palette: 'violet' });
@@ -413,7 +413,7 @@ export const level10 = {
     const a3Risers = new THREE.Group();
     a3Risers.position.y = -8;
     act3.group.add(a3Risers);
-    const a3OptTerrain = b.terrain({ name: 'a3Opt', palette: 'gold', grounded: false, parent: a3Risers, act: 3 });
+    const a3OptTerrain = b.terrain({ name: 'a3Opt', support: 'z', palette: 'gold', grounded: false, parent: a3Risers, act: 3 });
     const a3Opt0 = a3OptTerrain.cell(-5, 0, -4, { id: 'a3_opt_0' });
     const a3Opt = a3OptTerrain.cell(-5, 0, -5, { id: 'a3_opt' });
     const a3TopTerrain = b.terrain({ name: 'a3Top', palette: 'marble', baseY: -14, parent: a3Risers, act: 3 });
@@ -423,7 +423,7 @@ export const level10 = {
     const a3C1 = crown.cell(-5, 0, -10, { id: 'a3_c1' });
     crown.cell(-5, -1, -11, { walkable: false, palette: 'violet' }); // final lift pier
     // Floating Golden Dawn Crown Sanctuary (y = 3): View 2 (180°) non-Euclidean bridge from a3_lift_top (-5, 1, -11)!
-    const crownFloat = b.terrain({ name: 'crownFloat', palette: 'marble', grounded: false, act: 3 });
+    const crownFloat = b.terrain({ name: 'crownFloat', support: 'z', palette: 'marble', grounded: false, act: 3 });
     const crownOpt = crownFloat.cell(-7, 3, -14, { id: 'crown_opt', palette: 'gold' });
     const goalCell = crownFloat.cell(-7, 3, -15, { id: 'goal', palette: 'gold' });
     crownFloat.cell(-8, 3, -15, { walkable: false, palette: 'violet' });

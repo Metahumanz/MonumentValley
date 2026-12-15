@@ -14,6 +14,7 @@ import {
   lotusBeacon, armillaryRing, floatingObelisk
 } from '../core/props.js';
 import { Rotator, Elevator, HingedBridge } from '../mechanisms.js';
+import { brokenBelfry, brokenCrossing } from '../core/ruins.js';
 import { Crow } from '../entities.js';
 import { sound } from '../audio.js';
 
@@ -21,7 +22,7 @@ export const level6 = {
   id: 6,
   title: '第六章 · 鸦巢',
   subtitle: 'The Rookery',
-  description: '黑鸦守在旧阶之上，借它们的脚步才能前行。',
+  description: '借黑鸦的脚步唤醒旧阶，再让两岸的断拱重合。',
   theme: {
     masonry: 'star', shadow: 0x211b4d, breeze: 0.52,
     skyTop: '#241d3c', skyBottom: '#6b4870', accent: '#ffb454',
@@ -81,7 +82,7 @@ export const level6 = {
     ledge(-4, -1, 2);
 
     // High Crow Perch (y = 2) above west3 (-2, 0, 3) with rear tower support at (-3, 2, 3)
-    const perch = b.terrain({ name: 'perch', palette: 'plum', grounded: false });
+    const perch = b.terrain({ name: 'perch', support: 'x+', palette: 'plum', grounded: false });
     const highHold = perch.cell(-2, 2, 3, { id: 'high_hold' });
     ledge(-3, 2, 3);
 
@@ -175,13 +176,13 @@ export const level6 = {
     g.rule(['west2', gateStone, 'roost_step'], () => gateUp);
     g.rule(['roost_a', 'roost_db', goalCell], () => crow2OnPlate && roostBridge.isOpen);
     arm.updateNodes();
+    brokenCrossing(b, arm, b.get('night'), amber);
 
     /* ----------------------------------------------------------- decor */
+    b.decor(brokenBelfry(plum),
+      { x: 4, y: 0, z: -1, w: 0.98, h: 1.32, d: 0.98, name: 'fallenBelfry' });
     b.decor(dome({ radius: 0.48, height: 1.3, bodyPal: plum, gold: 0xffd489 }),
       { x: 5, y: 0, z: -1, w: 0.96, h: 1.8, d: 0.96, name: 'startDome' });
-    b.decor(minaret({ height: 1.45, radius: 0.22, pal: plum, gold: 0xffd98a }),
-      { x: 4, y: 0, z: -1, w: 0.58, h: 2.0, d: 0.58, name: 'startSpire' });
-
     b.decor(lantern({ color: 0xffb454, post: 0.55 }),
       { x: 5, y: -1, z: 5, w: 0.4, h: 0.95, d: 0.4, name: 'lamp2' });
     b.decor(lantern({ color: 0xffb454, post: 0.55 }),

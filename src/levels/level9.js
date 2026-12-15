@@ -42,7 +42,7 @@ export const level9 = {
     const rock = b.terrain({ name: 'rock', palette: 'violet', baseY: -9, act: 1 });
 
     // ---- 1. Floating Start Balcony (y = 5) -> View 3 (270°) optical bridge to East Observatory (5, 3, 0)
-    const startBalcony = b.terrain({ name: 'startBalcony', palette: 'bone', grounded: false, act: 1 });
+    const startBalcony = b.terrain({ name: 'startBalcony', support: 'x', palette: 'bone', grounded: false, act: 1 });
     const start = startBalcony.cell(9, 5, -2, { id: 'start' });
     const startOpt = startBalcony.cell(8, 5, -2, { id: 'start_opt', palette: 'gold' });
     startBalcony.cell(9, 5, -3, { walkable: false });
@@ -78,7 +78,7 @@ export const level9 = {
     act1.group.add(risers);
     const riseTerrain = b.terrain({ name: 'risers', palette: 'bone', baseY: -14, parent: risers, act: 1 });
     const a1Top = riseTerrain.cell(-2, 3, -3, { id: 'a1_top' });
-    const eOptTerrain = b.terrain({ name: 'eOpt', palette: 'gold', grounded: false, parent: risers, act: 1 });
+    const eOptTerrain = b.terrain({ name: 'eOpt', support: 'x', palette: 'gold', grounded: false, parent: risers, act: 1 });
     const eOpt = eOptTerrain.cell(-5, 5, -1, { id: 'e_opt' });
     const actPortal = eOptTerrain.cell(-6, 5, -1, { id: 'act_portal', palette: 'bone' });
     eOptTerrain.cell(-7, 5, -1, { walkable: false, palette: 'bone' });
@@ -263,7 +263,7 @@ export const level9 = {
     // Clutch Balcony Portal (y = 2) -> mode 0 -> View 1 (90°) Floating Clutch Isle (y = 4)
     const a2PortalB1 = orrery.cell(-4, 2, 2, { id: 'a2_portal_b1', palette: 'bone' });
     orrery.cell(-5, 2, 2, { walkable: false });
-    const clutchIsle = b.terrain({ name: 'clutchIsle', palette: 'bone', grounded: false, act: 2 });
+    const clutchIsle = b.terrain({ name: 'clutchIsle', support: 'x', palette: 'bone', grounded: false, act: 2 });
     const a2ClutchOpt = clutchIsle.cell(-6, 4, 5, { id: 'a2_clutch_opt', palette: 'gold' });
     const a2Clutch = clutchIsle.cell(-7, 4, 5, { id: 'a2_clutch', palette: 'gold' });
 
@@ -275,7 +275,7 @@ export const level9 = {
 
     // Astral Crown Summit (y = 3) -> Floating Star Dais (y = 5) at View 3 (270°)
     const a2Top = orrery.cell(-1, 3, -4, { id: 'a2_top', palette: 'bone' });
-    const starDais = b.terrain({ name: 'starDais', palette: 'bone', grounded: false, act: 2 });
+    const starDais = b.terrain({ name: 'starDais', support: 'z', palette: 'bone', grounded: false, act: 2 });
     const starOpt = starDais.cell(1, 5, -7, { id: 'star_opt', palette: 'gold' });
     const goalCell = starDais.cell(1, 5, -8, { id: 'goal', palette: 'gold' });
     starDais.cell(0, 5, -8, { walkable: false });

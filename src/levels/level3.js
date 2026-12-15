@@ -60,7 +60,7 @@ export const level3 = {
     eastGroup.position.y = -7.5;
     b.group.add(eastGroup);
 
-    const ledgeE = b.terrain({ name: 'ledgeE', palette: 'pale', grounded: false, parent: eastGroup });
+    const ledgeE = b.terrain({ name: 'ledgeE', support: 'z+', palette: 'pale', grounded: false, parent: eastGroup });
     const landE = ledgeE.cell(6, 2, 2, { id: 'land_e' });
 
     const rockE = b.terrain({ name: 'rockE', palette: 'lilac', baseY: -12, parent: eastGroup });
