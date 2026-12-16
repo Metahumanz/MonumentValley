@@ -1,13 +1,10 @@
 // Screen-to-world drag projection helpers for rotating, piecewise, and linear mechanisms.
 
 export function applyMechanismDrag(mech, g, e, picker, camDir = null) {
-  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const dt = Math.max(((now - (g.lastTime || now)) / 1000), 0.004);
   const stepDx = e.clientX - g.lastX;
   const stepDy = e.clientY - g.lastY;
   g.lastX = e.clientX;
   g.lastY = e.clientY;
-  g.lastTime = now;
 
   if (mech.dragMode === 'rotate') {
     // The grab centre stays fixed even if the handle swivels toward the camera.
@@ -17,7 +14,7 @@ export function applyMechanismDrag(mech, g, e, picker, camDir = null) {
     const ry = e.clientY - sc.y;
     const rSq = rx * rx + ry * ry;
     const r = Math.sqrt(rSq);
-    const R0 = g.isTouch ? 24 : 28;
+    const R0 = 26;
     const R0Sq = R0 * R0;
 
     // Singularity-free torque + tangential-aware thumbwheel swipe assist near dial hub
@@ -26,25 +23,23 @@ export function applyMechanismDrag(mech, g, e, picker, camDir = null) {
     const stepLen = Math.hypot(stepDx, stepDy);
     const tangential = (r > 4 && stepLen > 0.01) ? Math.min(1, Math.abs(cross) / (r * stepLen)) : 0;
     const centerW = (1 - tangential * 0.85) * Math.max(0, 1 - rSq / R0Sq);
-    const dLin = -(stepDx - stepDy * 0.35) / 68;
-    const dAngle = (g.grabDist < 18 ? dLin : dTorque + centerW * dLin) * axisSign;
-
-    g.accumAngle += dAngle;
-    const instVel = dAngle / dt;
-    g.angVel = (g.angVel || 0) * 0.65 + instVel * 0.35;
-    mech.dragBy(g.accumAngle);
+    // A swipe from the hub travels the same distance for any dial.
+    const dLin = -(stepDx - stepDy * .35) * (mech.snapAngle / 88);
+    const hub = g.grabDist < R0;
+    const dAngle = (hub ? dLin : dTorque + centerW * dLin) * axisSign;
+    const limit = (mech.steps - 1) * mech.snapAngle;
+    g.accumAngle = THREE.MathUtils.clamp(g.accumAngle + dAngle, -limit, limit);
+    mech.dragBy(g.accumAngle, hub ? 88 / mech.snapAngle : g.grabDist);
     return;
   }
 
   if (mech.piecewise && mech.dragByScreen) {
-    const movedArc = mech.dragByScreen(stepDx, stepDy, v => picker.worldToScreen(v)) || 0;
-    const instVel = movedArc / dt;
-    g.linVel = (g.linVel || 0) * 0.65 + instVel * 0.35;
+    mech.dragByScreen(stepDx, stepDy, v => picker.worldToScreen(v));
     return;
   }
 
-  const dx = e.clientX - (g.dragStartX !== undefined ? g.dragStartX : g.startX);
-  const dy = e.clientY - (g.dragStartY !== undefined ? g.dragStartY : g.startY);
+  const dx = e.clientX - g.startX;
+  const dy = e.clientY - g.startY;
   const axis = mech.worldAxis || new THREE.Vector3(0, 1, 0);
   const wp = new THREE.Vector3();
   mech.group.getWorldPosition(wp);
@@ -54,11 +49,8 @@ export function applyMechanismDrag(mech, g, e, picker, camDir = null) {
   const sy = p1.y - p0.y;
   const screenLenSq = sx * sx + sy * sy;
   if (screenLenSq > 1) {
-    const stepWorld = (stepDx * sx + stepDy * sy) / screenLenSq;
-    g.linVel = (g.linVel || 0) * 0.65 + (stepWorld / dt) * 0.35;
-    mech.dragBy((dx * sx + dy * sy) / screenLenSq);
+    mech.dragBy((dx * sx + dy * sy) / screenLenSq, Math.sqrt(screenLenSq));
   } else {
-    g.linVel = (g.linVel || 0) * 0.65 + ((-stepDy * 0.015) / dt) * 0.35;
-    mech.dragBy(-dy * 0.015);
+    mech.dragBy(-dy * .015, 1 / .015);
   }
 }

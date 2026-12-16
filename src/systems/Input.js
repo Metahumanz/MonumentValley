@@ -131,27 +131,20 @@ export class InputController {
       isTouch
     });
 
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const gesture = {
       pointerId: e.pointerId,
       pointerType: e.pointerType || 'mouse',
       isTouch,
       startX: e.clientX,
       startY: e.clientY,
-      dragStartX: e.clientX,
-      dragStartY: e.clientY,
       lastX: e.clientX,
       lastY: e.clientY,
-      lastTime: now,
       moved: false,
       picker: hit ? hit.picker : null,
       mechanism: null,
       blockedMechanism: null,
       centerScreen: null,
       accumAngle: 0,
-      angVel: 0,
-      linVel: 0,
-      orbitVel: 0,
       pendingTap: null,
       orbitScene: false
     };
@@ -230,15 +223,9 @@ export class InputController {
       const dx = e.clientX - this.gesture.startX;
       const dy = e.clientY - this.gesture.startY;
       const mech = this.gesture.mechanism;
-      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
       if (this.state !== PointerState.DRAG_MECH && Math.hypot(dx, dy) > dragThreshold) {
         this.gesture.moved = true;
-        this.gesture.dragStartX = e.clientX;
-        this.gesture.dragStartY = e.clientY;
-        this.gesture.lastX = e.clientX;
-        this.gesture.lastY = e.clientY;
-        this.gesture.lastTime = now;
         this.gesture.grabDist = this.gesture.centerScreen
           ? Math.hypot(this.gesture.startX - this.gesture.centerScreen.x, this.gesture.startY - this.gesture.centerScreen.y)
           : 0;
@@ -257,7 +244,6 @@ export class InputController {
     if (this.gesture && this.gesture.orbitScene) {
       const dx = e.clientX - this.gesture.startX;
       const dy = e.clientY - this.gesture.startY;
-      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (this.state !== PointerState.ORBIT_SCENE && Math.hypot(dx, dy) > dragThreshold) {
         this.gesture.moved = true;
         this.state = PointerState.ORBIT_SCENE;
@@ -265,22 +251,22 @@ export class InputController {
       }
       if (this.state === PointerState.ORBIT_SCENE) {
         const g = this.gesture;
-        const dt = Math.max((now - g.lastTime) / 1000, 0.012);
-        let delta = (e.clientX - g.lastX) * 0.0068;
+        let delta = (e.clientX - g.lastX) * .009;
         if (g.centerScreen) {
           const {x, y} = g.centerScreen;
           // Undo the isometric foreshortening. Ignore jumps through the centre.
           const x0 = g.lastX - x, y0 = (g.lastY - y) * g.orbitAspect;
           const x1 = e.clientX - x, y1 = (e.clientY - y) * g.orbitAspect;
+          // Estimate tangential screen travel at pickup, even on large rings.
+          g.orbitScale ??= Math.hypot(y0, x0 / g.orbitAspect);
           delta = Math.atan2(y0 * x1 - x0 * y1, x0 * x1 + y0 * y1);
           if (Math.min(Math.hypot(x0,y0), Math.hypot(x1,y1)) < 18 || Math.abs(delta) > 2) delta = 0;
         }
-        g.accumAngle += delta;
-        g.orbitVel = g.orbitVel * 0.65 + (delta / dt) * 0.35;
+        const limit = 3 * Math.PI / 2;
+        g.accumAngle = THREE.MathUtils.clamp(g.accumAngle + delta, -limit, limit);
         g.lastX = e.clientX;
         g.lastY = e.clientY;
-        g.lastTime = now;
-        this.callbacks.onDragOrbit?.(g.accumAngle);
+        this.callbacks.onDragOrbit?.(g.accumAngle, g.orbitScale ?? 1 / .009);
         this.setCanvasCursor('grabbing');
       }
       return;
@@ -361,9 +347,7 @@ export class InputController {
     if (d.isTouch) this.callbacks.onClearHighlight?.();
 
     if (prevState === PointerState.ORBIT_SCENE) {
-      const elapsed = (globalThis.performance?.now() ?? Date.now()) - d.lastTime;
-      const speed = elapsed > 100 ? 0 : d.orbitVel;
-      this.callbacks.onEndOrbit?.(d.centerScreen ? THREE.MathUtils.clamp(speed, -2.5, 2.5) : speed);
+      this.callbacks.onEndOrbit?.();
       return;
     }
 
@@ -394,10 +378,8 @@ export class InputController {
           }
         }
       } else if (prevState === PointerState.DRAG_MECH && d.mechanism.endDrag) {
-        const age = (globalThis.performance?.now() ?? Date.now()) - d.lastTime;
-        const vel = age > 90 ? 0 : d.mechanism.dragMode === 'rotate' ? d.angVel : d.linVel;
         this.callbacks.onInteraction?.();
-        d.mechanism.endDrag(vel);
+        d.mechanism.endDrag();
       }
       return;
     }

@@ -66,8 +66,8 @@ export const level3 = {
 
     const rockE = b.terrain({ name: 'rockE', palette: 'lilac', baseY: -12, parent: eastGroup });
     const eastB = rockE.cell(6, 2, 1, { id: 'east_b' });
-    const [spireStair] = rockE.stairs(6,3,0,'z+',1,{id:'spire_stair'});
-    const ledges = risingWalk(b, 0, 'spire_walk', 'pale', [[6,3,-1],[7,3,-1]]);
+    // Keep the raised crossing a full projected level below the summit lift.
+    const ledges = risingWalk(b, 0, 'spire_walk', 'pale', [[6,2,0],[6,2,-1],[7,2,-1]]);
     const portalA = rockE.cell(7, 2, 1, { id: 'portal_a' });
     rockE.cell(7, 2, 0, { walkable: false });
     rockE.cell(8, 2, 1, { walkable: false });
@@ -81,12 +81,12 @@ export const level3 = {
     rock.cell(-3, 3, -2, { walkable: false });
     rock.cell(-2, 3, -4, { walkable: false });
 
-    // ---- 3c. East Spire Balcony (y = 3) — Portal A destination when portalMode === 1
+    // ---- 3c. East Spire Balcony (y = 2) — Portal A destination when portalMode === 1
     // Cleanly grounded & spatially clear of both palace_arm and eastGroup
-    const highPortalB = rock.cell(6, 3, -2, { id: 'portal_b2', palette: 'pale' });
-    const liftSeal = rock.cell(7, 3, -2, { id: 'lift_seal', palette: 'gold' });
-    rock.cell(6, 3, -3, { walkable: false });
-    rock.cell(7, 3, -3, { walkable: false });
+    const spirePortal = rock.cell(6, 2, -2, { id: 'portal_b2', palette: 'pale' });
+    const liftSeal = rock.cell(7, 2, -2, { id: 'lift_seal', palette: 'gold' });
+    rock.cell(6, 2, -3, { walkable: false });
+    rock.cell(7, 2, -3, { walkable: false });
 
     // ---- 4. North Summit Sanctuary (y = 0 -> 2, aligned directly north of palace_arm step 1)
     const northB = rock.cell(2, 0, -2, { id: 'north_b' });
@@ -106,8 +106,7 @@ export const level3 = {
     const northLift = new Elevator({
       builder: b, id: 'north_lift', position: new THREE.Vector3(2, 0, -4),
       axis: 'y', positions: [0, 2], initialIndex: 0,
-      // A standing grip on the left rim clears the foreground stair landing.
-      handlePalette: 'gold', handleOffset: { x: -.36, y: .47, z: .22, rotY: Math.PI / 4, fixed: true }
+      insetRing: true, handleOffset: { x: .5, y: -.12, z: 0, rotY: Math.PI / 2, fixed: true }
     }).attach();
     northLift.addTile(0, 0, 0, 'north_lift_top', pale, { thickness: 0.65 });
     northLift.locked = true;
@@ -149,13 +148,13 @@ export const level3 = {
     g.chain([southA, seal1]);
     g.chain([landE, eastB, portalA]);
     g.chain([bellB1, bellSeal]);
-    g.chain([highPortalB, liftSeal]);
-    // A north-facing arm raises the east stair's missing landing.
-    g.chain([eastB, spireStair, ...ledges.ids, liftSeal]);
+    g.chain([spirePortal, liftSeal]);
+    // A north-facing arm lifts the entire crossing flush with both banks.
+    g.chain([eastB, ...ledges.ids, liftSeal]);
     arm.supportsTile = id => ledges.ids.includes(id);
     arm.onChange = () => ledges.move((1+Math.sin(arm.group.rotation.y))/2, eastRisen && !arm.inTransit);
     g.portal(portalA, bellB1, () => portalMode === 0);
-    g.portal(portalA, highPortalB, () => portalMode === 1);
+    g.portal(portalA, spirePortal, () => portalMode === 1);
 
     // Orientation 2 (West, 180°): arm_tip at (1, 0, 0) meets start (0, 0, 0)
     g.rule([start, 'arm_tip'], () => arm.stepIndex === 2);
@@ -190,7 +189,7 @@ export const level3 = {
     b.decor(bellSealProp, { x: -2, y: 3, z: -3, w: 0.88, h: 0.2, d: 0.88, name: 'bellSealProp', soft: true });
 
     const liftSealProp = pressurePlate({ color: 0xc9a6ff, pal: plum });
-    b.decor(liftSealProp, { x: 7, y: 3, z: -2, w: 0.88, h: 0.2, d: 0.88, name: 'liftSealProp', soft: true });
+    b.decor(liftSealProp, { x: 7, y: 2, z: -2, w: 0.88, h: 0.2, d: 0.88, name: 'liftSealProp', soft: true });
 
     const pDoorA = portalDoor({ color: 0xffd54f, pal: plum, back: 'z-', initialOpen: true });
     b.decor(pDoorA,
@@ -200,7 +199,7 @@ export const level3 = {
       { x: -2, y: 3, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB1', soft: true });
     const pDoorB2 = portalDoor({ color: 0xc9a6ff, pal: plum, back: 'z-', initialOpen: false });
     b.decor(pDoorB2,
-      { x: 6, y: 3, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB2', soft: true });
+      { x: 6, y: 2, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB2', soft: true });
 
     const altar = goalAltar({ gem: 0xc9a6ff, pal: plum, halo: 0xf3ecff });
     b.decor(altar, { x: 2, y: 2, z: -5, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true });
@@ -223,9 +222,9 @@ export const level3 = {
 
     const eastLens = opticalLens({ pal: plum, rimColor: 0xc9a6ff });
     b.decor(eastLens,
-      { x: 6, y: 3, z: -3, w: 0.9, h: 2.3, d: 0.9, name: 'eastLens' });
+      { x: 6, y: 2, z: -3, w: 0.9, h: 2.3, d: 0.9, name: 'eastLens' });
     b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
-      { x: 7, y: 3, z: -3, w: 0.4, h: 0.95, d: 0.4, name: 'lampEastBalcony' });
+      { x: 7, y: 2, z: -3, w: 0.4, h: 0.95, d: 0.4, name: 'lampEastBalcony' });
 
     b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: plum, gold: 0xffe0a0 }),
       { x: 2, y: 2, z: -6, w: 0.92, h: 1.65, d: 0.92, name: 'summitDome' });
@@ -295,7 +294,7 @@ export const level3 = {
       g.refresh();
       if (ctx && ctx.spawnPulse) {
         ctx.spawnPulse(new THREE.Vector3(0, 0.08, 2), col);
-        ctx.spawnPulse(portalMode === 0 ? new THREE.Vector3(-2, 3.08, -2) : new THREE.Vector3(6, 3.08, -2), col);
+        ctx.spawnPulse(portalMode === 0 ? new THREE.Vector3(-2, 3.08, -2) : new THREE.Vector3(6, 2.08, -2), col);
       }
     };
 
@@ -332,7 +331,7 @@ export const level3 = {
       eastLens.userData.light();
       new TWEEN.Tween(liftSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
       if (ctx && ctx.spawnPulse) {
-        ctx.spawnPulse(new THREE.Vector3(7, 3.08, -2), 0xc9a6ff);
+        ctx.spawnPulse(new THREE.Vector3(7, 2.08, -2), 0xc9a6ff);
       }
       checkSummitBeacons();
     };

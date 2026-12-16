@@ -1,7 +1,7 @@
 // Isometric camera framing, 90-degree scene orbit, smooth transitions, and atmosphere/sky coordination.
 
 import { setAtmosphere, updateCameraBasis, updateCameraPosition } from '../core/materials.js';
-import { turnDrag, releaseTurn } from './Detents.js';
+import { turnDrag } from './Detents.js';
 import { dustMotes } from '../core/props.js';
 
 // The framing target can be off-centre. Rotate that offset with the view
@@ -239,9 +239,9 @@ export class CameraRig {
     this.turn = turnDrag(0, Math.PI / 2, 4);
   }
 
-  dragOrbitBy(deltaRadians) {
+  dragOrbitBy(deltaRadians, pixelsPerRadian) {
     if (!this.isOrbiting) return;
-    this.turn = turnDrag(deltaRadians, Math.PI / 2, 4, this.turn.notch);
+    this.turn = turnDrag(deltaRadians, Math.PI / 2, 4, this.turn.notch, pixelsPerRadian);
     this.orbitAngle = this._orbitAnchor + this.turn.angle;
     this.cameraTarget.copy(this._dragOffset).applyAxisAngle(vertical, -this.turn.angle).add(this._pivot);
     this._syncCameraPose();
@@ -294,9 +294,8 @@ export class CameraRig {
   }
 
   endOrbit(opts = {}) {
-    const velocity = opts.velocity || 0;
     const quarter = Math.PI / 2;
-    const targetAngle = this._orbitAnchor + releaseTurn(this.turn, quarter, velocity) * quarter;
+    const targetAngle = this._orbitAnchor + this.turn.notch * quarter;
     this._tweenOrbitTo(targetAngle, { ...opts, duration: 280 });
   }
 

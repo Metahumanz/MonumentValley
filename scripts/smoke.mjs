@@ -416,6 +416,12 @@ async function run() {
       });
       await delay(20);
     }
+    assert(await cdp.evalJs(`(() => {
+      const g = window.gameInstance;
+      g._onFrame(1, .016);
+      return !g.snapCue.ring.hidden && g.snapCue.ring.classList.contains('ready')
+        && !g.snapCue.ring.textContent && !g.container.textContent.trim();
+    })()`), 'Expected visible snap confirmation before release');
     await cdp.send('Input.dispatchMouseEvent', {
       type: 'mouseReleased',
       x: handleTarget.x + 48,
@@ -494,6 +500,12 @@ async function run() {
       });
       await delay(20);
     }
+    assert(await cdp.evalJs(`(() => {
+      const g = window.gameInstance;
+      g._onFrame(1, .016);
+      return !g.snapCue.ring.hidden && g.snapCue.ring.classList.contains('ready')
+        && !g.snapCue.ring.textContent && !g.container.textContent.trim();
+    })()`), 'Expected visible snap confirmation before release');
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 420, y: 420, button: 'left', clickCount: 1 });
     await delay(750);
     const orbitAfter = await cdp.evalJs(`(() => {

@@ -1042,9 +1042,23 @@ export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f
  *   • rideable: warm gold 3-dot brass bar + luminous ring grip
  *   • non-rideable: teal enamel 3-bolt plate + brass T-bar handle
  */
-export function sliderHandle({ pal, color = 0xffd54f, rideable = true }) {
+export function sliderHandle({ pal, color = 0xffd54f, rideable = true, insetRing = false }) {
   const g = new THREE.Group();
   g.userData = { isHandle: true, rideable };
+
+  if (insetRing) {
+    const brass = goldPalette(color);
+    const socket = new THREE.Mesh(new THREE.CylinderGeometry(.181, .206, .035, 12),
+      new THREE.MeshBasicMaterial({ color: 0x574283 }));
+    socket.rotation.x = Math.PI / 2;
+    socket.position.set(0, -.18, .018);
+    const loop = solid(new THREE.TorusGeometry(.136, .032, 8, 24), brass);
+    loop.position.set(0, -.18, .073);
+    const hinge = solid(new THREE.BoxGeometry(.105, .072, .09), brass);
+    hinge.position.set(0, -.043, .053);
+    g.add(socket, loop, hinge);
+    return g;
+  }
 
   if (rideable) {
     const brassPal = goldPalette(color);

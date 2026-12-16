@@ -156,6 +156,38 @@ for (const [width, height] of [[320, 568], [844, 390], [1440, 900]]) {
 }
 console.log('input ok: cancel, second pointer, right click, three viewport projections');
 
+// A single short move can be the whole drag on a trackpad. The stop
+// advertised before release must survive a small reverse move.
+for (const pointerType of ['mouse', 'touch', 'pen']) {
+  game.loadLevel(3, {showCurtain:false});
+  settle();
+  game._onFrame(0,0);
+  const arm = game.builder.mechanisms.find(m => m.id === 'palace_arm');
+  const {x,y} = game.worldToScreen(arm.handle.getWorldPosition(new THREE.Vector3()));
+  const event = dx => ({pointerId: 19, pointerType, button: 0, clientX: x+dx, clientY: y, preventDefault(){}});
+  game.input.onPointerDown(event(0));
+  game.input.onPointerMove(event(25));
+  assert.equal(arm.turn.notch, 1, pointerType);
+  game.input.onPointerMove(event(13));
+  assert.equal(arm.turn.notch, 1);
+  game.input.onPointerUp(event(13));
+  settle();
+  assert.equal(arm.stepIndex, 3);
+
+  game.loadLevel(4, {showCurtain:false});
+  settle();
+  game._onFrame(0,0);
+  const blank = dx => ({ ...event(0), clientX: 50 + dx, clientY: 320 });
+  game.input.onPointerDown(blank(0));
+  game.input.onPointerMove(blank(28));
+  assert.equal(game.cameraRig.turn.notch, 1, pointerType);
+  game.input.onPointerMove(blank(15));
+  assert.equal(game.cameraRig.turn.notch, 1);
+  game.input.onPointerUp(blank(15));
+  settle();
+  assert.equal(game.cameraRig.viewIndex, 1);
+}
+
 // A planted shoe stays anchored while the torso loads it. The skirt returns to rest.
 const actor = game.ida;
 actor.pivot(0, Math.PI / 2, 0.25, 0);
@@ -215,6 +247,7 @@ for (const [width, height] of orbitSizes) {
           game.input.onPointerDown(event);
           const { centerScreen: c, orbitAspect } = game.input.gesture;
           const x = event.clientX - c.x, y = (event.clientY - c.y) * orbitAspect;
+          if (quarters === null) quarters = 16 / (Math.hypot(y, x / orbitAspect) * Math.PI / 2);
           const samples = Math.ceil(Math.abs(quarters) * 12);
           let move;
           for (let i = 1; i <= samples; i++) {
@@ -239,7 +272,7 @@ for (const [width, height] of orbitSizes) {
         };
         drag(1.25, true);
         assert.equal(rig.viewIndex, v);
-        drag(.2);
+        drag(null); // 16px of tangential motion must still return to the start.
         assert.equal(rig.viewIndex, v);
         // A negative drag past a full circle stops at -270, equivalent to +90.
         drag(v % 2 ? -4.25 : .95);

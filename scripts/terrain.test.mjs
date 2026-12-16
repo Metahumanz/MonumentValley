@@ -333,3 +333,32 @@ test('fractured arch clears its fixed counterpart throughout the turn', async ()
   }
   assert.ok(gap > 0.01 && gap < 0.07, 'fracture clearance ' + gap);
 });
+
+const { turnDrag, nearestStop, railPosition } = await import('../src/systems/Detents.js');
+
+test('rotation holds a stop across imprecise release and deliberately reverses', () => {
+  for (const sign of [-1, 1]) {
+    let state = turnDrag(0, 1, 4);
+    for (const [raw, notch] of [[.12,0],[.26,1],[.14,1],[.86,1],[1.15,1],[1.62,1],
+      [1.71,2],[1.41,2],[1.28,1],[.05,0],[-.29,-1]]) {
+      state = turnDrag(raw * sign, 1, 4, state.notch);
+      assert.equal(state.notch, notch * sign || 0);
+      if (raw === .86 || raw === 1.15) assert.equal(state.angle, sign);
+    }
+  }
+});
+
+test('magnetic rails preserve the selected stop on descending and unequal segments', () => {
+  for (const stops of [[0,2,5],[5,3,0]]) {
+    const [a,b,c] = stops;
+    const first = t => a + (b-a)*t;
+    const second = t => b + (c-b)*t;
+    assert.equal(nearestStop(stops,first(.13),0,0,100),1);
+    assert.equal(nearestStop(stops,first(.08),1,0,100),1);
+    assert.equal(nearestStop(stops,first(.01),1,0,100),0);
+    assert.equal(railPosition(stops,first(.88),1,0),b);
+    assert.equal(railPosition(stops,second(.14),1,0),b);
+    assert.equal(nearestStop(stops,second(.58),1,0),1);
+    assert.equal(nearestStop(stops,second(.71),1,0),2);
+  }
+});
