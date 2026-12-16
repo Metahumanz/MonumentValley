@@ -27,7 +27,7 @@ export function applyMechanismDrag(mech, g, e, picker, camDir = null) {
     const dLin = -(stepDx - stepDy * .35) * (mech.snapAngle / 88);
     const hub = g.grabDist < R0;
     const dAngle = (hub ? dLin : dTorque + centerW * dLin) * axisSign;
-    const limit = (mech.steps - 1) * mech.snapAngle;
+    const limit = (mech.steps - 1) * mech.snapAngle + .6;
     g.accumAngle = THREE.MathUtils.clamp(g.accumAngle + dAngle, -limit, limit);
     mech.dragBy(g.accumAngle, hub ? 88 / mech.snapAngle : g.grabDist);
     return;

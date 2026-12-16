@@ -45,10 +45,15 @@ export const level4 = {
     const bb = rock.cell(2, 0, 2, { id: 'b' });
     rock.cell(1, 0, 1, { walkable: false });
 
-    // ---- 2. Middle Courtyard (y = 2, z = 0..1) between lift_a (3, y, 2) and lift_b (5, y, 0)
-    const m1 = rock.cell(3, 2, 1, { id: 'm1' });
-    const m2 = rock.cell(3, 2, 0, { id: 'm2' });
-    const m3 = rock.cell(4, 2, 0, { id: 'm3' });
+    // ---- 2. Run the middle walk around the outside of the shafts. The inner bend
+    // projected exactly onto the summit arm in the final view.
+    const landing = b.terrain({ name:'landing', palette:'sand', grounded:false, support:'x' });
+    // Leave the shaft corners exposed as the car descends past the gallery.
+    landing.group.scale.z = .76;
+    landing.group.position.z = 2 * (1 - landing.group.scale.z);
+    const m1 = landing.cell(4, 2, 2, { id: 'm1' });
+    const m2 = rock.cell(5, 2, 2, { id: 'm2' });
+    const m3 = rock.cell(5, 2, 1, { id: 'm3' });
     rock.cell(2, 2, 0, { walkable: false });
 
     // ---- 3. Floating East Shrine (View 0: lift_b (5, 2, 0) -> east_opt (8, 4, 2))
@@ -111,9 +116,9 @@ export const level4 = {
 
     // Sculpted counterweight guide rods alongside both coupled shafts
     const chainAProp = counterweightChain({ height: 4.5, color: 0xe8b44a });
-    b.decor(chainAProp, { x: 3.62, y: 0, z: 1.62, w: 0.16, h: 4.5, d: 0.16, name: 'chainA', soft: true, noFrame: true });
+    b.decor(chainAProp, { x: 3.62, y: 0, z: 1.38, w: 0.16, h: 4.5, d: 0.16, name: 'chainA', soft: true, noFrame: true });
     const chainBProp = counterweightChain({ height: 4.5, color: 0xe8b44a });
-    b.decor(chainBProp, { x: 5.36, y: 0, z: 0.62, w: 0.16, h: 4.5, d: 0.16, name: 'chainB', soft: true, noFrame: true });
+    b.decor(chainBProp, { x: 5.62, y: 0, z: 0.36, w: 0.16, h: 4.5, d: 0.16, name: 'chainB', soft: true, noFrame: true });
 
     const syncPlumbs = () => {
       chainAProp.userData.plumb.position.y = THREE.MathUtils.clamp(4.15 - liftA.group.position.y * 0.85, 0.4, 4.15);
@@ -165,11 +170,6 @@ export const level4 = {
     g.rule(['lift_b_top', keystone], () => liftB.index === 2 && sealPressed);
 
     // top_arm at N-S (step 1 or 3) connects keystone (5,4,-1) <-> t1 (5,4,-5)
-    // Seen from the northwest, the transverse tip projects one step
-    // beyond the middle landing. Ride it north instead of taking lift B.
-    const across = () => sealPressed && clutchUnlocked && ctx.getViewIndex() === 3;
-    g.rule([m3, 'top_e'], () => across() && topArm.stepIndex === 0);
-    g.rule([m3, 'top_w'], () => across() && topArm.stepIndex === 2);
     g.rule([keystone, 'top_w'], () => topArm.stepIndex === 1 && sealPressed);
     g.rule(['top_e', t1], () => topArm.stepIndex === 1);
     g.rule([keystone, 'top_e'], () => topArm.stepIndex === 3 && sealPressed);
@@ -199,8 +199,6 @@ export const level4 = {
       { x: -2, y: 2, z: -1, w: 0.65, h: 2.0, d: 0.65, name: 'skySpire', noFrame: true });
 
     b.decor(banner({ height: 1.5, color: 0xe07a4f, pal: clay }),
-      { x: 6, y: 6, z: -9, w: 0.4, h: 1.5, d: 0.4, name: 'banner1' });
-    b.decor(banner({ height: 1.5, color: 0xe07a4f, pal: clay }),
       { x: 8, y: 6, z: -9, w: 0.4, h: 1.5, d: 0.4, name: 'banner2' });
     b.decor(cypress({ height: 1.45, color: 0x8aa06a }),
       { x: -3, y: 2, z: 5, w: 0.6, h: 1.45, d: 0.6, name: 'tree1' });
@@ -209,7 +207,7 @@ export const level4 = {
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
       { x: 1, y: 0, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lamp2' });
 
-    [[-2, 2, 4], [1, 0, 2], [8, 4, 2], [4, 2, 0], [5, 4, -5], [7, 6, -8]].forEach(([mx, my, mz], i) => {
+    [[-2, 2, 4], [1, 0, 2], [8, 4, 2], [5, 4, -5], [7, 6, -8]].forEach(([mx, my, mz], i) => {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l4Opt_${i}`, soft: true });
     });
 

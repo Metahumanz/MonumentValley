@@ -4,7 +4,7 @@
 //   Ferry    – a sliding pillar / Totem / barge that carries Ida across a channel
 // Every mechanism keeps its walk-graph nodes in sync with its world transform.
 
-import { nearestStop, railPosition, turnDrag } from './systems/Detents.js';
+import { nearestStop, railPosition, turnDrag, rebound } from './systems/Detents.js';
 import { sound } from './audio.js';
 import { girder, dial, sliderHandle } from './core/props.js';
 
@@ -385,7 +385,11 @@ class MechanismBase {
     });
     this.b.graph.addNode(nodeId, new THREE.Vector3(x, y, z).add(this.group.position), { act: this.act }).owner = this;
     // 'both' = tap to walk onto it, drag to work the mechanism
-    this.b.pickers.push({ object, kind: 'both', ref: object, mechanism: this, act: this.act });
+    if (opts.gimbal) {
+      this.b.pickers.push({ object, kind: 'tile', ref: object, act: this.act });
+    } else {
+      this.b.pickers.push({ object, kind: 'both', ref: object, mechanism: this, act: this.act });
+    }
     return object;
   }
 
@@ -570,9 +574,10 @@ export class Rotator extends MechanismBase {
 
     this.stepIndex = idx;
     const dur = THREE.MathUtils.clamp((Math.abs(targetAngle - current) / this.snapAngle) * 220, 110, 230);
-    this._tweenTo(targetAngle, dur, () => {
+    const over = this.turn.over && Math.abs(current - targetAngle) < .06;
+    this._tweenTo(targetAngle, over ? 240 : dur, () => {
       this.dragDelta = 0;
-    });
+    }, over ? rebound : undefined);
   }
 
   cancelDrag() {
@@ -598,13 +603,13 @@ export class Rotator extends MechanismBase {
     this._tweenTo(current + delta, 340);
   }
 
-  _tweenTo(targetAngle, duration, done) {
+  _tweenTo(targetAngle, duration, done, easing = TWEEN.Easing.Cubic.Out) {
     const from = this.group.rotation[this.axis];
     const obj = { a: from };
     sound.playRotate();
     new TWEEN.Tween(obj)
       .to({ a: targetAngle }, duration)
-      .easing(TWEEN.Easing.Cubic.Out)
+      .easing(easing)
       .onUpdate(() => {
         this.group.rotation[this.axis] = obj.a;
         this.notify();
@@ -753,10 +758,7 @@ export class Elevator extends MechanismBase {
 
   dragBy(delta, pixelsPerUnit = 0) {
     if (this.locked || !this.dragging) return;
-    const lo = Math.min(...this.positions), hi = Math.max(...this.positions);
-    let next = this.dragAnchor + delta;
-    if (next < lo) next = lo - ((lo - next) / (1 + (lo - next) * 3.2)) * 0.35;
-    else if (next > hi) next = hi + ((next - hi) / (1 + (next - hi) * 3.2)) * 0.35;
+    const next = this.dragAnchor + delta;
     const nearIdx = nearestStop(this.positions, next, this.dragStop, this.index, pixelsPerUnit);
     this.group.position[this.axis] = railPosition(this.positions, next, nearIdx, this.index);
     if (nearIdx !== this.dragStop) {
@@ -774,7 +776,8 @@ export class Elevator extends MechanismBase {
     this.index = best;
     const span = Math.max(Math.abs(this.positions[best] - cur), 0.01);
     const dur = THREE.MathUtils.clamp(span * 150, 110, 230);
-    this._moveTo(this.positions[best], dur, TWEEN.Easing.Cubic.Out);
+    const over = span < .08 && (cur < Math.min(...this.positions) || cur > Math.max(...this.positions));
+    this._moveTo(this.positions[best], over ? 240 : dur, over ? rebound : TWEEN.Easing.Cubic.Out);
   }
 
   cancelDrag() {
@@ -865,14 +868,15 @@ export class Ferry extends MechanismBase {
     }
   }
 
+  // The display coordinate may extend slightly beyond the first or last
+  // station under tension. Logical stops always stay on the polyline.
   _posAtArc(u) {
-    const clamped = THREE.MathUtils.clamp(u, 0, this._totalLen);
     for (let i = 0; i < this._segLens.length; i++) {
       const start = this._cumLens[i];
       const end = this._cumLens[i + 1];
-      if (clamped <= end + 1e-6 || i === this._segLens.length - 1) {
+      if (u <= end + 1e-6 || i === this._segLens.length - 1) {
         const len = Math.max(this._segLens[i], 1e-5);
-        const t = THREE.MathUtils.clamp((clamped - start) / len, 0, 1);
+        const t = (u - start) / len;
         return new THREE.Vector3().lerpVectors(this.stations[i], this.stations[i + 1], t);
       }
     }
@@ -891,13 +895,14 @@ export class Ferry extends MechanismBase {
     this.dragAnchor = this.group.position.clone();
     this._arcPos = this._cumLens[this.index] || 0;
     this._displayArc = this._arcPos;
+    this._extraArc = 0;
     this.dragStop = this.index;
     this.b.graph.refresh();
     sound.playTotemMove();
   }
 
-  _showStationDrag(pixelsPerUnit) {
-    const u = this._arcPos;
+  _showStationDrag(pixelsPerUnit, extra = 0) {
+    const u = this._arcPos + extra;
     const nearIdx = nearestStop(this._cumLens, u, this.dragStop, this.index, pixelsPerUnit);
     this._displayArc = railPosition(this._cumLens, u, nearIdx, this.index);
     this.group.position.copy(this._posAtArc(this._displayArc));
@@ -914,7 +919,7 @@ export class Ferry extends MechanismBase {
     const totalLen = Math.max(spanVec.length(), 1e-4);
     const dir = spanVec.clone().divideScalar(totalLen);
     const anchorProj = this.dragAnchor.clone().sub(a).dot(dir);
-    const t = THREE.MathUtils.clamp((anchorProj + delta) / totalLen, 0, 1);
+    const t = (anchorProj + delta) / totalLen;
 
     this._arcPos = t * this._totalLen;
     this._showStationDrag(pixelsPerUnit);
@@ -925,7 +930,7 @@ export class Ferry extends MechanismBase {
     if (this.locked || !this.dragging || this.stations.length < 2) return 0;
     let remDx = stepDx;
     let remDy = stepDy;
-    let totalMoved = 0, pixelsPerUnit = 0;
+    let totalMoved = 0, pixelsPerUnit = 0, extra = 0;
 
     for (let iter = 0; iter < 2; iter++) {
       if (Math.hypot(remDx, remDy) < 0.05) break;
@@ -952,8 +957,8 @@ export class Ferry extends MechanismBase {
         const slSq = sx * sx + sy * sy;
         if (slSq < 1) continue;
         const worldDelta = (remDx * sx + remDy * sy) / slSq;
-        if ((worldDelta > 0 && u >= this._cumLens[s + 1] - 1e-4) ||
-            (worldDelta < 0 && u <= this._cumLens[s] + 1e-4)) {
+        if ((worldDelta > 0 && u >= this._cumLens[s + 1] - 1e-4 && s < this._segLens.length - 1) ||
+            (worldDelta < 0 && u <= this._cumLens[s] + 1e-4 && s > 0)) {
           continue;
         }
         const score = Math.abs(remDx * sx + remDy * sy) / Math.sqrt(slSq);
@@ -974,6 +979,11 @@ export class Ferry extends MechanismBase {
       const consumed = clampedNext - u;
       this._arcPos = clampedNext;
       totalMoved += consumed;
+      if (clampedNext === 0 || clampedNext === this._totalLen) {
+        const carry = Math.sign(bestDelta) === Math.sign(this._extraArc) ? this._extraArc : 0;
+        extra = THREE.MathUtils.clamp(carry + bestDelta - consumed, -.75, .75);
+        break;
+      }
 
       if (Math.abs(consumed) < Math.abs(bestDelta) - 1e-4) {
         remDx -= consumed * bestSx;
@@ -983,8 +993,9 @@ export class Ferry extends MechanismBase {
       }
     }
 
-    if (Math.abs(totalMoved) > 1e-5) {
-      this._showStationDrag(pixelsPerUnit);
+    if (Math.abs(totalMoved) > 1e-5 || extra) {
+      this._extraArc = extra;
+      this._showStationDrag(pixelsPerUnit, extra);
       this.notify();
     }
     return totalMoved;
@@ -998,7 +1009,8 @@ export class Ferry extends MechanismBase {
     const best = stop == null ? this.dragStop : this.index + stop;
     const dist = this.stations[best].distanceTo(this.group.position);
     const dur = THREE.MathUtils.clamp(dist * 150, 120, 260);
-    this.goTo(best, dur, null, true, TWEEN.Easing.Cubic.Out);
+    const over = dist < .08 && (this._displayArc < 0 || this._displayArc > this._totalLen);
+    this.goTo(best, over ? 240 : dur, null, true, over ? rebound : TWEEN.Easing.Cubic.Out);
   }
 
   cancelDrag() {

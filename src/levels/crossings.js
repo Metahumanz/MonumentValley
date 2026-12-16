@@ -1,5 +1,6 @@
 // Counterweighted pulls share the game's drag projection, detents and cancel path.
 import { Elevator } from '../mechanisms.js';
+import { girder, gearRing } from '../core/props.js';
 import { sound } from '../audio.js';
 
 const V = THREE.Vector3;
@@ -89,4 +90,27 @@ export function risingWalk(b, act, name, palette, cells, color = 0xffcf70) {
     if (up) deck.syncNodes();
   };
   return { ids, move };
+}
+
+// A flush inlaid landing lifts free of its socket during the act change.
+export function passageDeck(parent, mode, palette, x, y, z) {
+  const raft = mode === 'raft';
+  const deck = girder({ pal: palette, thickness: raft ? .18 : .48, w:.94, d:.94, inlay:false });
+  deck.name = mode;
+  deck.position.set(x, y+.022, z);
+  parent.add(deck);
+  const trim = glow(0xffda78);
+  part(deck, new THREE.RingGeometry(.21,.29,mode === 'orbit' ? 32 : 4).rotateX(-Math.PI/2),trim,0,.012,0);
+  if (mode === 'orbit') {
+    const gear = gearRing({radius:.49,teeth:12,color:0xffcc72});
+    gear.position.y = -.27;
+    deck.add(gear);
+  } else {
+    for (const side of [-1,1]) {
+      part(deck,new THREE.BoxGeometry(.06,.055,.88),trim,.41*side,.012,0);
+      if (raft) part(deck,new THREE.CylinderGeometry(.105,.105,.94,8).rotateX(Math.PI/2),
+        palette.material,.32*side,-.2,0);
+    }
+  }
+  return deck;
 }

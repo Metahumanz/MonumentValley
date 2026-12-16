@@ -20,6 +20,8 @@ export class InputController {
     this._hoveredHandleMech = null;
     this.activeMechanism = null;
     this.rider = new RiderSync({ getContext });
+    this._mouse = null;
+    this._hoverPending = false;
     this._bound = false;
   }
 
@@ -35,7 +37,10 @@ export class InputController {
     };
 
     if (this.win) {
-      this.win.addEventListener('blur', () => this.cancel());
+      this.win.addEventListener('blur', () => {
+        this.cancel();
+        this._clearHover();
+      });
       this.win.addEventListener('resize', handleResize);
       this.win.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
       this.win.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
@@ -48,14 +53,32 @@ export class InputController {
       el.addEventListener('pointerup', (e) => this.onPointerUp(e));
       el.addEventListener('lostpointercapture', e => this.onLostCapture(e));
       el.addEventListener('pointercancel', (e) => this.onPointerCancel(e));
-      el.addEventListener('pointerleave', () => {
-        this.hoveredPicker = null;
-        this._setHoveredHandle(null);
-        this.callbacks.onClearHighlight?.();
-        this.setCanvasCursor('default');
-      });
+      el.addEventListener('pointerleave', () => this._clearHover());
       el.addEventListener('touchmove', (e) => { e.preventDefault(); }, { passive: false });
       el.addEventListener('gesturestart', (e) => { e.preventDefault(); });
+    }
+  }
+
+  _clearHover() {
+    this._mouse = null;
+    this._hoverPending = false;
+    this.hoveredPicker = null;
+    this._setHoveredHandle(null);
+    this.callbacks.onClearHighlight?.();
+    this.setCanvasCursor('default');
+  }
+
+  // A stationary mouse emits no pointermove when a platform moves beneath it.
+  // Pick once after the final transforms reach the renderer.
+  syncHover(moving) {
+    if (!this._mouse || this.gesture) return;
+    if (moving) {
+      this._hoverPending = true;
+    } else if (this._hoverPending) {
+      this._hoverPending = false;
+      const { clientX, clientY } = this._mouse;
+      this.picker.updatePointer(clientX, clientY);
+      this._updateHover(clientX, clientY);
     }
   }
 
@@ -98,7 +121,7 @@ export class InputController {
     if (this.gesture && this.gesture.mechanism) {
       this.gesture.mechanism.setHandleState?.('idle');
     }
-    this._setHoveredHandle(null);
+    this._clearHover();
     this.state = PointerState.IDLE;
     this.gesture = null;
     this.hoveredPicker = null;
@@ -119,6 +142,7 @@ export class InputController {
     if (ctx.inputLocked) return;
     if (this.gesture && this.gesture.pointerId !== e.pointerId) return;
 
+    this._clearHover();
     this.sound?.init();
     this.picker.updatePointer(e.clientX, e.clientY);
     const isTouch = e.pointerType === 'touch';
@@ -175,20 +199,17 @@ export class InputController {
       gesture.pendingTap = kind === 'both' ? hit.picker.ref : null;
     } else if (hit && (kind === 'tile' || kind === 'portal')) {
       gesture.pendingTap = hit.picker.ref;
+      gesture.orbitScene = ctx.rotatable && !ctx.ida?._isCrossingIllusion && !ctx.isOrbiting;
       this.state = PointerState.PRESSED;
     } else {
       if ((!hit || kind === 'orbit') && ctx.rotatable && !ctx.ida?._isCrossingIllusion && !ctx.isOrbiting) {
         gesture.orbitScene = true;
         if (kind === 'orbit') {
-          if (hit.picker.detent.mount) {
-            gesture.skyDial = hit.picker.detent;
-          } else {
-            // Measure the gesture around the actual water ring.
-            const axis = hit.picker.object.parent.getWorldPosition(new THREE.Vector3());
-            axis.y = hit.point.y;
-            gesture.centerScreen = this.picker.worldToScreen(axis);
-            gesture.orbitAspect = 1 / ctx.camDir.y;
-          }
+          // Measure the gesture around the actual water ring.
+          const axis = hit.picker.object.parent.getWorldPosition(new THREE.Vector3());
+          axis.y = hit.point.y;
+          gesture.centerScreen = this.picker.worldToScreen(axis);
+          gesture.orbitAspect = 1 / ctx.camDir.y;
           this.callbacks.onClearHighlight?.();
         }
       }
@@ -240,6 +261,7 @@ export class InputController {
       if (this.state === PointerState.DRAG_MECH) {
         const ctx = this.getContext();
         applyMechanismDrag(mech, this.gesture, e, this.picker, ctx.camDir || null);
+        this.previewStop(null);
         this.setCanvasCursor('grabbing');
       }
       return;
@@ -256,13 +278,7 @@ export class InputController {
       if (this.state === PointerState.ORBIT_SCENE) {
         const g = this.gesture;
         let delta = (e.clientX - g.lastX) * .009;
-        if (g.skyDial) {
-          // Follow the local tangent. A horizontal swipe also works on the sides.
-          g.vertical ??= !g.skyDial.horizontal && Math.abs(dy) > Math.abs(dx);
-          const travel = g.vertical ? -g.skyDial.side * (e.clientY - g.lastY) : e.clientX - g.lastX;
-          g.orbitScale = 88 / (Math.PI / 2);
-          delta = travel / g.orbitScale;
-        } else if (g.centerScreen) {
+        if (g.centerScreen) {
           const {x, y} = g.centerScreen;
           // Undo the isometric foreshortening. Ignore jumps through the centre.
           const x0 = g.lastX - x, y0 = (g.lastY - y) * g.orbitAspect;
@@ -272,11 +288,12 @@ export class InputController {
           delta = Math.atan2(y0 * x1 - x0 * y1, x0 * x1 + y0 * y1);
           if (Math.min(Math.hypot(x0,y0), Math.hypot(x1,y1)) < 18 || Math.abs(delta) > 2) delta = 0;
         }
-        const limit = 3 * Math.PI / 2;
+        const limit = 3 * Math.PI / 2 + .6;
         g.accumAngle = THREE.MathUtils.clamp(g.accumAngle + delta, -limit, limit);
         g.lastX = e.clientX;
         g.lastY = e.clientY;
-        this.callbacks.onDragOrbit?.(g.accumAngle, g.orbitScale ?? 1 / .009);
+        const turn = this.callbacks.onDragOrbit?.(g.accumAngle, g.orbitScale ?? 1 / .009);
+        if (turn) this.previewStop(turn);
         this.setCanvasCursor('grabbing');
       }
       return;
@@ -286,7 +303,11 @@ export class InputController {
       this.gesture.moved = true;
     }
     if (e.pointerType === 'touch') return;
+    this._mouse = { clientX: e.clientX, clientY: e.clientY };
+    this._updateHover(e.clientX, e.clientY);
+  }
 
+  _updateHover(clientX, clientY) {
     const ctx = this.getContext();
     if (ctx.inputLocked) {
       this.hoveredPicker = null;
@@ -300,8 +321,7 @@ export class InputController {
       builder: ctx.builder,
       activeAct: ctx.activeAct,
       idaTileId: ctx.ida ? ctx.ida.currentTileId : null,
-      clientX: e.clientX,
-      clientY: e.clientY,
+      clientX, clientY,
       isTouch: false
     });
     this.hoveredPicker = hit ? hit.picker : null;
@@ -343,8 +363,8 @@ export class InputController {
     }
   }
 
-  // A final pointermove can arrive after the last rendered frame. Commit
-  // the displayed stop, even if the finger slips on its way off the pad.
+  // Update on input as well as frames, so a fast drag cannot release to an
+  // older stop. Ignore a brief slip over the origin while lifting a finger.
   previewStop(orbit, now = performance.now()) {
     const d = this.gesture;
     if (!d || (!orbit && !d.mechanism?.dragging)) return;
@@ -360,7 +380,7 @@ export class InputController {
   }
 
   onLostCapture(e) {
-    if (this.gesture?.snap && e.buttons === 0) this.onPointerUp(e);
+    if (this.gesture?.moved && e.buttons === 0) this.onPointerUp(e);
     else this.onPointerCancel(e);
   }
 
@@ -375,7 +395,10 @@ export class InputController {
 
     this._releaseCapture(e);
     this.setCanvasCursor('default');
-    if (d.isTouch) this.callbacks.onClearHighlight?.();
+    if (!d.isTouch && Number.isFinite(e?.clientX) && Number.isFinite(e.clientY)) {
+      this._mouse = { clientX: e.clientX, clientY: e.clientY };
+      this._hoverPending = true;
+    }
 
     if (prevState === PointerState.ORBIT_SCENE) {
       this.callbacks.onEndOrbit?.(d.snap || undefined);
@@ -439,7 +462,9 @@ export class InputController {
     }
     if (prevState === PointerState.DRAG_MECH) {
       d.mechanism?.setHandleState?.('idle');
-      d.mechanism?.cancelDrag?.();
+      // A browser interruption can arrive instead of pointerup. Ease back
+      // from the visible pose, without recording a completed interaction.
+      d.mechanism?.endDrag?.({ stop: 0 });
     }
   }
 

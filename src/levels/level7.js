@@ -12,11 +12,12 @@
 //     stones, and ascend the Vault Lift to the Altar!
 
 import {
-  dome, pillar, lantern, pressurePlate, holdPlate, portalDoor, goalAltar, cypress,
+  dome, pillar, lantern, pressurePlate, holdPlate, goalAltar, cypress,
   banner, water, contactShadow, waterChannelTrack, lotusBeacon, waterfallRibbon, floatingObelisk
 } from '../core/props.js';
 import { Elevator, Ferry, Rotator, HingedBridge } from '../mechanisms.js';
 import { Totem } from '../entities.js';
+import { passageDeck } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level7 = {
@@ -169,8 +170,6 @@ export const level7 = {
       { x: -7, y: 3, z: -1, w: 0.92, h: 1.8, d: 0.92, name: 'sancDome', act: 1 });
     b.decor(banner({ height: 1.4, color: 0xffd06a, pal: jade }),
       { x: -8, y: 3, z: 1, w: 0.4, h: 1.4, d: 0.4, name: 'sancBanner', act: 1 });
-    b.decor(portalDoor({ color: 0x7ff0dc, pal: jade, back: 'x-' }),
-      { x: -7, y: 3, z: 0, w: 0.8, h: 0.95, d: 0.8, name: 'actDoor', soft: true, act: 1 });
 
     const channelHoldProp = holdPlate({ color: 0xffd54f, pal: gold });
     b.decor(channelHoldProp, { x: 0, y: -2.0, z: 2, w: 0.88, h: 0.2, d: 0.88, name: 'channelHoldProp', soft: true, noFrame: true, act: 1 });
@@ -244,7 +243,17 @@ export const level7 = {
 
     // Vault Lift (0, y, -3) & Final Altar
     vault.cell(0, -1, -3, { walkable: false, palette: 'deep' });
-    const a2Top = vault.cell(0, 2, -4, { id: 'a2_top', palette: 'sand' });
+    // The entrance dock counterbalances the upper landing. Once across the
+    // stepping stones, send the empty totem home to raise the last span.
+    const counter = new THREE.Group();
+    act2.group.add(counter);
+    const cap = b.terrain({name:'cap', palette:'sand', act:2, parent:counter, grounded:false, support:'z'});
+    const a2Top = cap.cell(0, 2, -4, { id: 'a2_top' });
+    const weight = holdPlate({color:0x7ff0dc,pal:gold});
+    b.decor(weight,{x:3,y:-3,z:2,w:.88,h:.2,d:.88,name:'homeSocket',soft:true,act:2});
+    const mark = new THREE.Mesh(new THREE.RingGeometry(.19,.26,6).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x7ff0dc}));
+    mark.position.set(0,2.016,-4);
+    counter.add(mark);
     const goalCell = vault.cell(0, 2, -5, { id: 'goal', palette: 'sand' });
     vault.cell(-1, 2, -5, { walkable: false, palette: 'deep' });
     vault.cell(0, 2, -6, { walkable: false, palette: 'deep' });
@@ -302,11 +311,9 @@ export const level7 = {
     g.rule(['va_w', vs1, vs2], () => vsUp && vArm.stepIndex === 2);
     g.rule([vs2, 'vb_tile'], () => vsUp && a2SealPressed && vaultBridge.isOpen);
     g.rule(['vb_tile', 'vlift_top'], () => a2SealPressed && vaultBridge.isOpen && vLift.index === 0);
-    g.rule(['vlift_top', a2Top, goalCell], () => a2SealPressed && vLift.index === 1);
+    g.rule(['vlift_top', a2Top, goalCell], () => a2SealPressed && vLift.index === 1 && ferry2.index === 0 && !ferry2.inTransit);
 
     // Act II decor
-    b.decor(portalDoor({ color: 0x7ff0dc, pal: jade, back: 'z-' }),
-      { x: 4, y: 0, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a2EntryDoor', soft: true, act: 2 });
 
     const a2SealProp = pressurePlate({ color: 0xffd54f, pal: gold });
     b.decor(a2SealProp, { x: -2, y: 0, z: -2, w: 0.88, h: 0.2, d: 0.88, name: 'a2SealProp', soft: true, act: 2 });
@@ -343,6 +350,7 @@ export const level7 = {
     }), { x: 0, y: -2.99, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'totem2Track', soft: true, noFrame: true, act: 2 });
 
     /* ============================================================ RUNTIME */
+    const carrier = passageDeck(act1.group, 'lift', jade, -7,3,0);
     let transitioned = false;
 
     // A pressure plate can be released again before its stones finish rising.
@@ -365,7 +373,7 @@ export const level7 = {
     const causewayIds = Array.from({ length: 6 }, (_, i) => 'stone' + i);
     const vaultIds = [vs1, vs2];
     ferry.supportsTile = id => !causewayLatched && causewayIds.includes(id);
-    ferry2.supportsTile = id => vaultIds.includes(id);
+    ferry2.supportsTile = id => vaultIds.includes(id) || id === a2Top;
     for (const id of [...causewayIds, ...vaultIds]) g.block(id);
 
     const updateCauseway = () => {
@@ -443,6 +451,7 @@ export const level7 = {
           fromAct: 1,
           toAct: 2,
           entryNodeId: 'a2_entry',
+          carrier,
           skyTop: '#1b5c63',
           skyBottom: '#72c4b8',
           haze: '#489896',
@@ -468,7 +477,13 @@ export const level7 = {
       moveStones(vsTerrain, vaultIds, vsUp, -3.4, 760);
     };
 
-    ferry2.onChange = () => updateVaultStones();
+    ferry2.onChange = () => {
+      counter.position.y = -1.25 * THREE.MathUtils.clamp((3 - ferry2.group.position.x) / 2, 0, 1);
+      cap.syncNodes();
+      weight.userData.setPressed(!ferry2.inTransit && ferry2.index === 0);
+      updateVaultStones();
+    };
+    weight.userData.setPressed(true);
 
     const activateA2Seal = () => {
       if (a2SealPressed) return;

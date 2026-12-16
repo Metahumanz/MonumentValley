@@ -1,7 +1,7 @@
 // Isometric camera framing, 90-degree scene orbit, smooth transitions, and atmosphere/sky coordination.
 
 import { setAtmosphere, updateCameraBasis, updateCameraPosition } from '../core/materials.js';
-import { turnDrag } from './Detents.js';
+import { turnDrag, rebound } from './Detents.js';
 import { dustMotes } from '../core/props.js';
 
 // The framing target can be off-centre. Rotate that offset with the view
@@ -199,6 +199,16 @@ export class CameraRig {
       const f = this.computeFrame(builder, activeAct, stableOpts, v * (Math.PI / 2));
       if (Math.abs(orbitAngle - v * Math.PI / 2) < 1e-7) current = f;
       if (f.zoom > unifiedZoom) unifiedZoom = f.zoom;
+      // Free orbit has no fixed water-ring centre. Keep the projected sweep
+      // of each handle inside the side edges between quarter-turn views.
+      if (!builder.compassRings.length) {
+        for (const m of builder.mechanisms) {
+          if (!m.handle || (m.act && m.act !== activeAct)) continue;
+          const pos = m.group.position;
+          const radius = Math.hypot(pos.x-f.target.x, pos.z-f.target.z) + 1.25;
+          unifiedZoom = Math.max(unifiedZoom, 2*radius / this.aspect);
+        }
+      }
     }
     const cur = current || this.computeFrame(builder, activeAct, stableOpts, orbitAngle);
     return { target: cur.target, zoom: unifiedZoom || cur.zoom };
@@ -245,9 +255,10 @@ export class CameraRig {
     this.orbitAngle = this._orbitAnchor + this.turn.angle;
     this.cameraTarget.copy(this._dragOffset).applyAxisAngle(vertical, -this.turn.angle).add(this._pivot);
     this._syncCameraPose();
+    return this.turn;
   }
 
-  _tweenOrbitTo(targetAngle, { builder = null, activeAct = 0, frameOpts = {}, duration = 360, onSettled = null } = {}) {
+  _tweenOrbitTo(targetAngle, { builder = null, activeAct = 0, frameOpts = {}, duration = 360, easing = TWEEN.Easing.Cubic.Out, onSettled = null } = {}) {
     if (this._orbitTween) { this._orbitTween.stop(); this._orbitTween = null; }
     const fromAngle = this.orbitAngle;
     const fromTarget = this.cameraTarget.clone();
@@ -280,7 +291,7 @@ export class CameraRig {
     const end = toTarget.clone().sub(pivot).applyAxisAngle(vertical, targetAngle);
     this._orbitTween = new TWEEN.Tween(o)
       .to({ t: 1 }, duration)
-      .easing(TWEEN.Easing.Cubic.Out)
+      .easing(easing)
       .onUpdate(() => {
         this.orbitAngle = THREE.MathUtils.lerp(fromAngle, targetAngle, o.t);
         this.cameraTarget.lerpVectors(start, end, o.t)
@@ -296,7 +307,7 @@ export class CameraRig {
   endOrbit(opts = {}) {
     const quarter = Math.PI / 2;
     const targetAngle = this._orbitAnchor + (opts.stop ?? this.turn.notch) * quarter;
-    this._tweenOrbitTo(targetAngle, { ...opts, duration: 280 });
+    this._tweenOrbitTo(targetAngle, { ...opts, duration: 280, easing: this.turn.over ? rebound : undefined });
   }
 
   cancelOrbit(opts = {}) {
