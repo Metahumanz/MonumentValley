@@ -419,9 +419,9 @@ async function run() {
     assert(await cdp.evalJs(`(() => {
       const g = window.gameInstance;
       g._onFrame(1, .016);
-      return !g.snapCue.ring.hidden && g.snapCue.ring.classList.contains('ready')
-        && !g.snapCue.ring.textContent && !g.container.textContent.trim();
-    })()`), 'Expected visible snap confirmation before release');
+      return !!g.input.gesture?.snap && !document.querySelector('.snap-ring')
+        && !g.container.textContent.trim();
+    })()`), 'Expected a latched stop without an overlay');
     await cdp.send('Input.dispatchMouseEvent', {
       type: 'mouseReleased',
       x: handleTarget.x + 48,
@@ -503,9 +503,9 @@ async function run() {
     assert(await cdp.evalJs(`(() => {
       const g = window.gameInstance;
       g._onFrame(1, .016);
-      return !g.snapCue.ring.hidden && g.snapCue.ring.classList.contains('ready')
-        && !g.snapCue.ring.textContent && !g.container.textContent.trim();
-    })()`), 'Expected visible snap confirmation before release');
+      return !!g.input.gesture?.snap && !document.querySelector('.snap-ring')
+        && !g.container.textContent.trim();
+    })()`), 'Expected a latched stop without an overlay');
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 420, y: 420, button: 'left', clickCount: 1 });
     await delay(750);
     const orbitAfter = await cdp.evalJs(`(() => {

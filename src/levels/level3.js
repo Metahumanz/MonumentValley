@@ -11,7 +11,6 @@ import {
   opticalLens
 } from '../core/props.js';
 import { Rotator, Elevator, HingedBridge } from '../mechanisms.js';
-import { risingWalk } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level3 = {
@@ -66,8 +65,6 @@ export const level3 = {
 
     const rockE = b.terrain({ name: 'rockE', palette: 'lilac', baseY: -12, parent: eastGroup });
     const eastB = rockE.cell(6, 2, 1, { id: 'east_b' });
-    // Keep the raised crossing a full projected level below the summit lift.
-    const ledges = risingWalk(b, 0, 'spire_walk', 'pale', [[6,2,0],[6,2,-1],[7,2,-1]]);
     const portalA = rockE.cell(7, 2, 1, { id: 'portal_a' });
     rockE.cell(7, 2, 0, { walkable: false });
     rockE.cell(8, 2, 1, { walkable: false });
@@ -149,10 +146,6 @@ export const level3 = {
     g.chain([landE, eastB, portalA]);
     g.chain([bellB1, bellSeal]);
     g.chain([spirePortal, liftSeal]);
-    // A north-facing arm lifts the entire crossing flush with both banks.
-    g.chain([eastB, ...ledges.ids, liftSeal]);
-    arm.supportsTile = id => ledges.ids.includes(id);
-    arm.onChange = () => ledges.move((1+Math.sin(arm.group.rotation.y))/2, eastRisen && !arm.inTransit);
     g.portal(portalA, bellB1, () => portalMode === 0);
     g.portal(portalA, spirePortal, () => portalMode === 1);
 
@@ -272,7 +265,6 @@ export const level3 = {
         .easing(TWEEN.Easing.Cubic.Out)
         .onComplete(() => {
           eastRisen = true;
-          arm.onChange();
           sound.playRotateSnap();
           ledgeE.syncNodes();
           rockE.syncNodes();

@@ -4,7 +4,6 @@ import { sound } from '../audio.js';
 import { Ida } from '../entities.js';
 import { levels } from '../levels/registry.js';
 import { CameraRig } from '../systems/CameraRig.js';
-import { SnapCue } from '../ui/SnapCue.js';
 import { InputController, PointerState } from '../systems/Input.js';
 import { LevelFlow } from '../systems/LevelFlow.js';
 import { Picker } from '../systems/Picker.js';
@@ -174,7 +173,6 @@ export class GameApp {
     this.renderer.setClearColor(0x000000, 0);
     if (this.container) {
       this.container.appendChild(this.renderer.domElement);
-      this.snapCue = new SnapCue(this.container);
     }
 
     const hl = new THREE.Group();
@@ -382,7 +380,6 @@ export class GameApp {
     }
 
     this.cameraRig.update(t, { isOnTitleScreen: this.isOnTitleScreen });
-    this.snapCue?.update(this.input.gesture, orbit, this.picker, builder?.theme.accent);
     this.renderer.render(this.scene, this.cameraRig.camera);
   }
 

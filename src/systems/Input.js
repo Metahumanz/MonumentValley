@@ -240,6 +240,7 @@ export class InputController {
       if (this.state === PointerState.DRAG_MECH) {
         const ctx = this.getContext();
         applyMechanismDrag(mech, this.gesture, e, this.picker, ctx.camDir || null);
+        this.previewStop(null);
         this.setCanvasCursor('grabbing');
       }
       return;
@@ -272,11 +273,12 @@ export class InputController {
           delta = Math.atan2(y0 * x1 - x0 * y1, x0 * x1 + y0 * y1);
           if (Math.min(Math.hypot(x0,y0), Math.hypot(x1,y1)) < 18 || Math.abs(delta) > 2) delta = 0;
         }
-        const limit = 3 * Math.PI / 2;
+        const limit = 3 * Math.PI / 2 + .6;
         g.accumAngle = THREE.MathUtils.clamp(g.accumAngle + delta, -limit, limit);
         g.lastX = e.clientX;
         g.lastY = e.clientY;
-        this.callbacks.onDragOrbit?.(g.accumAngle, g.orbitScale ?? 1 / .009);
+        const turn = this.callbacks.onDragOrbit?.(g.accumAngle, g.orbitScale ?? 1 / .009);
+        if (turn) this.previewStop(turn);
         this.setCanvasCursor('grabbing');
       }
       return;
@@ -343,8 +345,8 @@ export class InputController {
     }
   }
 
-  // A final pointermove can arrive after the last rendered frame. Commit
-  // the displayed stop, even if the finger slips on its way off the pad.
+  // Update on input as well as frames, so a fast drag cannot release to an
+  // older stop. Ignore a brief slip over the origin while lifting a finger.
   previewStop(orbit, now = performance.now()) {
     const d = this.gesture;
     if (!d || (!orbit && !d.mechanism?.dragging)) return;
@@ -360,7 +362,7 @@ export class InputController {
   }
 
   onLostCapture(e) {
-    if (this.gesture?.snap && e.buttons === 0) this.onPointerUp(e);
+    if (this.gesture?.moved && e.buttons === 0) this.onPointerUp(e);
     else this.onPointerCancel(e);
   }
 
@@ -439,7 +441,9 @@ export class InputController {
     }
     if (prevState === PointerState.DRAG_MECH) {
       d.mechanism?.setHandleState?.('idle');
-      d.mechanism?.cancelDrag?.();
+      // A browser interruption can arrive instead of pointerup. Ease back
+      // from the visible pose, without recording a completed interaction.
+      d.mechanism?.endDrag?.({ stop: 0 });
     }
   }
 

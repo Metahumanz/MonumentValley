@@ -149,7 +149,10 @@ for (const [width, height] of [[320, 568], [844, 390], [1440, 900]]) {
   assert.equal(palaceArm.dragging, true);
   game.input.onPointerUp({ ...down, pointerId: 7 });
   assert.equal(palaceArm.dragging, true);
+  const pose = palaceArm.group.rotation.y;
   game.input.onPointerCancel(down);
+  assert.equal(palaceArm.group.rotation.y, pose);
+  settle();
   assert.equal(palaceArm.dragging, false);
   assert.equal(palaceArm.stepIndex, 2);
   assert.equal(game.stats.interactions, 0);
@@ -163,7 +166,7 @@ for (const pointerType of ['mouse', 'touch', 'pen']) {
   settle();
   game._onFrame(0,0);
   const arm = game.builder.mechanisms.find(m => m.id === 'palace_arm');
-  const {x,y} = game.worldToScreen(arm.handle.getWorldPosition(new THREE.Vector3()));
+  let {x,y} = game.worldToScreen(arm.handle.getWorldPosition(new THREE.Vector3()));
   const event = dx => ({pointerId: 19, pointerType, button: 0, clientX: x+dx, clientY: y, preventDefault(){}});
   game.input.onPointerDown(event(0));
   game.input.onPointerMove(event(25));
@@ -178,6 +181,17 @@ for (const pointerType of ['mouse', 'touch', 'pen']) {
   else game.input.onPointerUp(event(0));
   settle();
   assert.equal(arm.stepIndex, 3);
+  // The last pointer event crosses a second detent before the next frame.
+  game._onFrame(1,.016);
+  ({x,y} = game.worldToScreen(arm.handle.getWorldPosition(new THREE.Vector3())));
+  game.input.onPointerDown(event(0));
+  game.input.onPointerMove(event(88));
+  game._onFrame(1,.016);
+  game.input.onPointerMove(event(176));
+  assert.equal(game.input.gesture.snap, 2);
+  game.input.onPointerUp(event(176));
+  settle();
+  assert.equal(arm.stepIndex, 1);
 
   game.loadLevel(4, {showCurtain:false});
   settle();
@@ -190,19 +204,16 @@ for (const pointerType of ['mouse', 'touch', 'pen']) {
   assert.equal(game.cameraRig.turn.notch, 1);
   game._onFrame(1,.016);
   game.input.onPointerMove(blank(0));
-  game.input.previewStop(game.cameraRig.turn, 1000);
-  game.input.previewStop(game.cameraRig.turn, 1050);
+  game.input.previewStop(game.cameraRig.turn, game.input.gesture.returnedAt + 50);
   assert.equal(game.input.gesture.snap, 1);
   game.input.onPointerUp(blank(0));
   settle();
   assert.equal(game.cameraRig.viewIndex, 1);
   game.input.onPointerDown(blank(0));
   game.input.onPointerMove(blank(28));
-  game.input.previewStop(game.cameraRig.turn, 2000);
   assert.equal(game.input.gesture.snap, 1);
   game.input.onPointerMove(blank(0));
-  game.input.previewStop(game.cameraRig.turn, 2050);
-  game.input.previewStop(game.cameraRig.turn, 2160);
+  game.input.previewStop(game.cameraRig.turn, game.input.gesture.returnedAt + 110);
   assert.equal(game.input.gesture.snap, 0);
   game.input.onPointerUp(blank(0));
   settle();
@@ -326,7 +337,7 @@ for (const [width, height] of orbitSizes) {
   }
 }
 
-// Pull through a stop, then release with a final velocity in the opposite direction.
+// Overtravel compresses at both ends, rebounds and settles on the terminal stop.
 game.loadLevel(4, { showCurtain: false });
 settle();
 const elevator = game.builder.mechanisms.find(m => m.id === 'lift_a');
@@ -334,14 +345,24 @@ for (const direction of [1, -1]) {
   elevator.beginDrag();
   elevator.dragBy(direction * 4);
   elevator.dragBy(direction * 40);
-  elevator.endDrag(-direction * 100);
+  const end = elevator.positions[direction > 0 ? 2 : 0];
+  const beforeRelease = elevator.group.position.y;
+  assert.ok((beforeRelease - end) * direction > 0);
+  elevator.endDrag();
+  assert.equal(elevator.group.position.y, beforeRelease);
+  TWEEN.update(TWEEN.now() + 150);
+  assert.ok((elevator.group.position.y - end) * direction < 0);
   settle();
   assert.equal(elevator.index, direction === 1 ? 2 : 0);
   const rig = game.cameraRig;
   const before = rig.viewIndex;
   rig.beginOrbit(game.builder, game.activeAct);
   rig.dragOrbitBy(direction * Math.PI * 5);
-  rig.endOrbit({ velocity: -direction * 100 });
+  const target = (before + direction * 3) * Math.PI / 2;
+  assert.ok((rig.orbitAngle - target) * direction > 0);
+  rig.endOrbit();
+  rig._orbitTween.update(rig._orbitTween._startTime + 170);
+  assert.ok((rig.orbitAngle - target) * direction < 0);
   settle();
   assert.equal(rig.viewIndex, (before + 4 + direction * 3) % 4);
 }
@@ -351,7 +372,10 @@ const monolith = game.builder.mechanisms.find(m => m.id === 'monolith');
 monolith.beginDrag();
 monolith.dragBy(Math.PI);
 monolith.dragBy(4 * Math.PI);
-monolith.endDrag(-100);
+assert.ok(monolith.group.rotation.z > Math.PI);
+monolith.endDrag();
+TWEEN.update(TWEEN.now()+150);
+assert.ok(monolith.group.rotation.z < Math.PI);
 settle();
 assert.equal(monolith.stepIndex, 1);
 game.setActImmediate(2);
@@ -429,6 +453,7 @@ for (const [width,height] of [[320,568],[844,390],[1280,800]]) {
   game.input.onPointerMove({...down,clientX:p.x-70});
   assert.ok(arch.dragging);
   game.input.onPointerCancel(down);
+  settle();
   assert.ok(!tower.isOpen && !canCross());
 }
 arch.step();
@@ -537,27 +562,38 @@ const dragControl = (m, scan, direction = 1) => {
     if(w===1280) game.input.onPointerUp(event((14+distance)*dx,(14+distance)*dy));
     else {
       game.input.onPointerCancel(down);
+      settle();
       assert.ok(!m.locked && !m.inTransit && (m.stepIndex ?? m.index) === before);
     }
   }
   return () => assert.equal(m.stepIndex ?? m.index, m.id === 'crow_bell' ? 0 : after, m.id+' detent');
 };
 
-// Replay the finale with one control missing at a time. Continue issuing
-// every other legal action, even if an earlier waypoint is unreachable.
+// Suppress one control per run. The full pointer replays below must clear the same routes.
 const forks = forkRoutes(routes);
-const finale = routes[9].split(' ');
-const controls = new Set(finale.filter(t => t.startsWith('#')));
-assert.equal(controls.size, 14);
-for (const plan of [finale, forks.find(([id]) => id === 10)[1].split(' ')]) {
+const manualIds = plan => new Set(plan.filter(t => /^[#-]/.test(t)).map(t => t.slice(1)));
+const plans = routes.map((route, i) => [i+1, route]);
+plans.push(forks.find(([id]) => id === 10));
+for (const [id, route] of plans) {
+  const plan = route.split(' ');
+  const controls = manualIds(plan);
+  if (id === 10) assert.equal(controls.size, 14);
+  // The first gimbal turns automatically when stepped on.
+  if (id === 9) controls.add('monolith');
   for (const missing of controls) {
-    game.loadLevel(10, { showCurtain: false });
+    game.loadLevel(id, { showCurtain: false });
     settle();
+    const mechanisms = game.builder.mechanisms;
+    const manual = mechanisms.filter(m => m.handle || m.stations).map(m => m.id);
+    assert.deepEqual(new Set(manual), controls, 'unaccounted control in chapter ' + id);
+    if (missing === 'monolith') mechanisms.find(m => m.id === missing).locked = true;
     for (const token of plan) {
-      if (token === missing) continue;
-      if (token.startsWith('#')) {
+      if (/^[#-]/.test(token)) {
+        if (token.slice(1) === missing) continue;
         const m = game.builder.mechanisms.find(m => m.id === token.slice(1));
-        if (m.act === game.activeAct && game.input.canOperateMechanism(m)) m.step(1);
+        if ((!m.act || m.act === game.activeAct) && game.input.canOperateMechanism(m)) {
+          m.step(token[0] === '-' ? -1 : 1);
+        }
       } else if (token.startsWith('@')) {
         const delta = (Number(token.slice(1)) - game.cameraRig.viewIndex + 4) % 4;
         if (delta) game.orbitScene(delta === 3 ? -1 : delta);
@@ -566,10 +602,10 @@ for (const plan of [finale, forks.find(([id]) => id === 10)[1].split(' ')]) {
       }
       settle();
     }
-    assert.ok(!game.levelFlow.victoryFired, 'finale skipped ' + missing);
+    assert.ok(!game.levelFlow.victoryFired, 'chapter ' + id + ' omitted ' + missing);
   }
 }
-console.log('finale ok: removing any manual control breaks both tested routes');
+console.log('controls ok: all ten chapters and both finale routes');
 
 // The final chapter alone must not complete the whole journal.
 const order = [routes.length - 1, ...routes.slice(0, -1).map((_, i) => i)];
@@ -636,9 +672,9 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
     assert.deepEqual(game.clipReport, []);
     assert.equal(game.currentLevel.id, id);
     const tokens = route.split(' ');
-    if (id === 10) {
-      const manual = mechanisms.filter(m => m.isOpen === undefined).map(m => '#' + m.id);
-      assert.deepEqual(new Set(manual), controls);
+    if (id === 3) {
+      assert.ok(![...lvlGraph.nodes.keys()].some(name => name.startsWith('spire_walk')));
+      assert.ok(!game.builder.terrains.some(t => t.name === 'spire_walk'));
     }
     for (let idx = 0; idx < tokens.length; idx++) {
       const token = tokens[idx];
@@ -744,6 +780,7 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         assert.equal(!!lvlGraph.findPath('east6', 'nw_west'), connected);
       }
       if (id === 3 && here() === 'bell_seal') {
+        assert.equal(lvlGraph.findPath('east_b', 'lift_seal'), null, 'prism must redirect the portal');
         assert.equal(lvlGraph.findPath('north_b', 'north_lift_top'), null, 'one beacon is insufficient');
       }
       if (id === 7 && game.activeAct === 2 && token === '#totem2_ferry') {

@@ -1,7 +1,7 @@
 // Isometric camera framing, 90-degree scene orbit, smooth transitions, and atmosphere/sky coordination.
 
 import { setAtmosphere, updateCameraBasis, updateCameraPosition } from '../core/materials.js';
-import { turnDrag } from './Detents.js';
+import { turnDrag, rebound } from './Detents.js';
 import { dustMotes } from '../core/props.js';
 
 // The framing target can be off-centre. Rotate that offset with the view
@@ -245,9 +245,10 @@ export class CameraRig {
     this.orbitAngle = this._orbitAnchor + this.turn.angle;
     this.cameraTarget.copy(this._dragOffset).applyAxisAngle(vertical, -this.turn.angle).add(this._pivot);
     this._syncCameraPose();
+    return this.turn;
   }
 
-  _tweenOrbitTo(targetAngle, { builder = null, activeAct = 0, frameOpts = {}, duration = 360, onSettled = null } = {}) {
+  _tweenOrbitTo(targetAngle, { builder = null, activeAct = 0, frameOpts = {}, duration = 360, easing = TWEEN.Easing.Cubic.Out, onSettled = null } = {}) {
     if (this._orbitTween) { this._orbitTween.stop(); this._orbitTween = null; }
     const fromAngle = this.orbitAngle;
     const fromTarget = this.cameraTarget.clone();
@@ -280,7 +281,7 @@ export class CameraRig {
     const end = toTarget.clone().sub(pivot).applyAxisAngle(vertical, targetAngle);
     this._orbitTween = new TWEEN.Tween(o)
       .to({ t: 1 }, duration)
-      .easing(TWEEN.Easing.Cubic.Out)
+      .easing(easing)
       .onUpdate(() => {
         this.orbitAngle = THREE.MathUtils.lerp(fromAngle, targetAngle, o.t);
         this.cameraTarget.lerpVectors(start, end, o.t)
@@ -296,7 +297,7 @@ export class CameraRig {
   endOrbit(opts = {}) {
     const quarter = Math.PI / 2;
     const targetAngle = this._orbitAnchor + (opts.stop ?? this.turn.notch) * quarter;
-    this._tweenOrbitTo(targetAngle, { ...opts, duration: 280 });
+    this._tweenOrbitTo(targetAngle, { ...opts, duration: 280, easing: this.turn.over ? rebound : undefined });
   }
 
   cancelOrbit(opts = {}) {
