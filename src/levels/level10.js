@@ -19,7 +19,7 @@ import {
   Rotator, Elevator, Ferry, HingedBridge, coupleRotators, coupleElevators
 } from '../mechanisms.js';
 import { Crow, Totem } from '../entities.js';
-import { bell, crossing, pull, risingWalk } from './crossings.js';
+import { bell, pull, risingWalk } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level10 = {
@@ -85,8 +85,7 @@ export const level10 = {
     // --- 5. Temple Court (y = 2) -> court_arm (-3, 2, -5) -> rising act1_portal (-3, 2, -7)
     const portalC = rock.cell(-1, 2, -3, { id: 'portal_c', palette: 'marble' });
     const cA = rock.cell(-2, 2, -3, { id: 'cA' });
-    const cC = 'cC';
-    const span = crossing(b, 1, cC, [-3,2,-3], marble, { initial: 2 });
+    const cC = rock.cell(-3, 2, -3, { id: 'cC', palette: 'marble' });
     const cD = rock.cell(-3, 2, -2, { id: 'cD' });
     rock.cell(-3, 1, -5, { walkable: false }); // court_arm pier
 
@@ -112,7 +111,7 @@ export const level10 = {
     voidSea1.position.set(0, -1.5, 0);
     voidSea1.userData.noFrame = true;
     act1.group.add(voidSea1);
-    const compass1 = compassRing({ radius: 8.0, color: 0xf0c14b, accent: 0xc9a6ff });
+    const compass1 = compassRing({ layout: 'arcs', radius: 8.0, color: 0xf0c14b, accent: 0xc9a6ff });
     compass1.position.set(0, -1.46, 0);
     compass1.userData.noFrame = true;
     act1.group.add(compass1);
@@ -212,7 +211,7 @@ export const level10 = {
     g.rule(['ca_w', act1Portal], () => courtArm.stepIndex === 3 && a1SealPressed && a1ExitUp);
 
     // The north seal releases a transverse prism. Its return path ends on
-    // the far side of the ferry and powers the two broken leaves.
+    // the far side of the ferry and raises the exit tower.
     const doorA = portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' });
     const doorB = portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' });
     const doorC = portalDoor({ color: 0x7df0ea, pal: violet, back: 'x+', initialOpen: false });
@@ -232,7 +231,6 @@ export const level10 = {
     track.position.set(2.5,-.13,-5);
     act1.group.add(track);
     relay.onChange = () => {
-      span.setFeed(relay.group.position.x - relay.positions[0], !relay.inTransit);
       if (relay.inTransit || relay.index !== 1 || redirected) return;
       redirected = true;
       relay.locked = true;
@@ -241,6 +239,7 @@ export const level10 = {
       doorB.userData.setColor(0x7df0ea);
       doorC.userData.setActive(true);
       sound.playPrismShift();
+      raiseCourtExit();
       g.refresh();
     };
     const act1DoorProp = portalDoor({ color: 0xffe08a, pal: marble, back: 'z-', initialOpen: false });
@@ -470,7 +469,7 @@ export const level10 = {
     voidSea2.position.set(0, -1.6, 0);
     voidSea2.userData.noFrame = true;
     act2.group.add(voidSea2);
-    const compass2 = compassRing({ radius: 7.6, color: 0xf0c14b, accent: 0xc9a6ff });
+    const compass2 = compassRing({ layout: 'arcs', radius: 7.6, color: 0xf0c14b, accent: 0xc9a6ff });
     compass2.position.set(0, -1.56, -1);
     compass2.userData.noFrame = true;
     act2.group.add(compass2);
@@ -513,8 +512,7 @@ export const level10 = {
     crown.cell(-5, -1, -11, { walkable: false, palette: 'violet' }); // final lift pier
     // Floating Golden Dawn Crown Sanctuary (y = 3): View 2 (180°) non-Euclidean bridge from a3_lift_top (-5, 1, -11)!
     const crownFloat = b.terrain({ name: 'crownFloat', support: 'z', palette: 'marble', grounded: false, act: 3 });
-    const crownOpt = 'crown_opt';
-    const sun = crossing(b, 3, crownOpt, [-7,3,-14], obsidian, { shadow: true, initial: 1 });
+    const crownOpt = crownFloat.cell(-7, 3, -14, { id: 'crown_opt' });
     const goalCell = crownFloat.cell(-7, 3, -15, { id: 'goal', palette: 'gold' });
     crownFloat.cell(-8, 3, -15, { walkable: false, palette: 'violet' });
     crownFloat.cell(-7, 3, -16, { walkable: false, palette: 'violet' });
@@ -587,8 +585,6 @@ export const level10 = {
     }).attach(act3.group);
     a3Lift.addTile(0, 0, 0, 'a3_lift_top', gold, { thickness: 0.72 });
     a3Lift.locked = true;
-    a3Lift.supportsTile = id => id === crownOpt;
-    a3Lift.onChange = () => sun.setFeed(a3Lift.group.position.y, !a3Lift.inTransit);
 
     let a3OptTriggered = false;
     let a3OptUp = false;
@@ -643,7 +639,7 @@ export const level10 = {
     voidSea3.position.set(0, -.46, 0);
     voidSea3.userData.noFrame = true;
     act3.group.add(voidSea3);
-    const compass3 = compassRing({ radius: 8.2, color: 0xffd76b, accent: 0xc9a6ff });
+    const compass3 = compassRing({ layout: 'arcs', radius: 8.2, color: 0xffd76b, accent: 0xc9a6ff });
     compass3.position.set(-2, -.42, -5);
     compass3.userData.compassRing.lowY = -2.41;
     compass3.userData.noFrame = true;
@@ -685,10 +681,12 @@ export const level10 = {
       ringCourt.userData.setCoupled(false);
       sound.playToggle(true);
       new TWEEN.Tween(northSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-      if (ctx) {
-        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(1, 0.06, -4), 0xf0c14b);
-        ctx.reframe({ floorY: -0.7, landed: [act1ExitGroup] }, 900);
-      }
+      ctx?.spawnPulse?.(new THREE.Vector3(1, 0.06, -4), 0xf0c14b);
+      g.refresh();
+    };
+
+    const raiseCourtExit = () => {
+      ctx?.reframe({ floorY: -0.7, landed: [act1ExitGroup] }, 900);
       act1ExitTerrain.syncNodes(new THREE.Vector3(0, 0, 0));
       new TWEEN.Tween(act1ExitGroup.position)
         .to({ y: 0 }, 860)

@@ -46,7 +46,7 @@ export class InputController {
       el.addEventListener('pointerdown', (e) => this.onPointerDown(e));
       el.addEventListener('pointermove', (e) => this.onPointerMove(e));
       el.addEventListener('pointerup', (e) => this.onPointerUp(e));
-      el.addEventListener('lostpointercapture', (e) => this.onPointerCancel(e));
+      el.addEventListener('lostpointercapture', e => this.onLostCapture(e));
       el.addEventListener('pointercancel', (e) => this.onPointerCancel(e));
       el.addEventListener('pointerleave', () => {
         this.hoveredPicker = null;
@@ -131,27 +131,20 @@ export class InputController {
       isTouch
     });
 
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const gesture = {
       pointerId: e.pointerId,
       pointerType: e.pointerType || 'mouse',
       isTouch,
       startX: e.clientX,
       startY: e.clientY,
-      dragStartX: e.clientX,
-      dragStartY: e.clientY,
       lastX: e.clientX,
       lastY: e.clientY,
-      lastTime: now,
       moved: false,
       picker: hit ? hit.picker : null,
       mechanism: null,
       blockedMechanism: null,
       centerScreen: null,
       accumAngle: 0,
-      angVel: 0,
-      linVel: 0,
-      orbitVel: 0,
       pendingTap: null,
       orbitScene: false
     };
@@ -187,11 +180,15 @@ export class InputController {
       if ((!hit || kind === 'orbit') && ctx.rotatable && !ctx.ida?._isCrossingIllusion && !ctx.isOrbiting) {
         gesture.orbitScene = true;
         if (kind === 'orbit') {
-          // Measure the gesture around the actual water ring.
-          const axis = hit.picker.object.parent.getWorldPosition(new THREE.Vector3());
-          axis.y = hit.point.y;
-          gesture.centerScreen = this.picker.worldToScreen(axis);
-          gesture.orbitAspect = 1 / ctx.camDir.y;
+          if (hit.picker.detent.mount) {
+            gesture.skyDial = hit.picker.detent;
+          } else {
+            // Measure the gesture around the actual water ring.
+            const axis = hit.picker.object.parent.getWorldPosition(new THREE.Vector3());
+            axis.y = hit.point.y;
+            gesture.centerScreen = this.picker.worldToScreen(axis);
+            gesture.orbitAspect = 1 / ctx.camDir.y;
+          }
           this.callbacks.onClearHighlight?.();
         }
       }
@@ -230,15 +227,9 @@ export class InputController {
       const dx = e.clientX - this.gesture.startX;
       const dy = e.clientY - this.gesture.startY;
       const mech = this.gesture.mechanism;
-      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
       if (this.state !== PointerState.DRAG_MECH && Math.hypot(dx, dy) > dragThreshold) {
         this.gesture.moved = true;
-        this.gesture.dragStartX = e.clientX;
-        this.gesture.dragStartY = e.clientY;
-        this.gesture.lastX = e.clientX;
-        this.gesture.lastY = e.clientY;
-        this.gesture.lastTime = now;
         this.gesture.grabDist = this.gesture.centerScreen
           ? Math.hypot(this.gesture.startX - this.gesture.centerScreen.x, this.gesture.startY - this.gesture.centerScreen.y)
           : 0;
@@ -257,7 +248,6 @@ export class InputController {
     if (this.gesture && this.gesture.orbitScene) {
       const dx = e.clientX - this.gesture.startX;
       const dy = e.clientY - this.gesture.startY;
-      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       if (this.state !== PointerState.ORBIT_SCENE && Math.hypot(dx, dy) > dragThreshold) {
         this.gesture.moved = true;
         this.state = PointerState.ORBIT_SCENE;
@@ -265,22 +255,28 @@ export class InputController {
       }
       if (this.state === PointerState.ORBIT_SCENE) {
         const g = this.gesture;
-        const dt = Math.max((now - g.lastTime) / 1000, 0.012);
-        let delta = (e.clientX - g.lastX) * 0.0068;
-        if (g.centerScreen) {
+        let delta = (e.clientX - g.lastX) * .009;
+        if (g.skyDial) {
+          // Follow the local tangent. A horizontal swipe also works on the sides.
+          g.vertical ??= !g.skyDial.horizontal && Math.abs(dy) > Math.abs(dx);
+          const travel = g.vertical ? -g.skyDial.side * (e.clientY - g.lastY) : e.clientX - g.lastX;
+          g.orbitScale = 88 / (Math.PI / 2);
+          delta = travel / g.orbitScale;
+        } else if (g.centerScreen) {
           const {x, y} = g.centerScreen;
           // Undo the isometric foreshortening. Ignore jumps through the centre.
           const x0 = g.lastX - x, y0 = (g.lastY - y) * g.orbitAspect;
           const x1 = e.clientX - x, y1 = (e.clientY - y) * g.orbitAspect;
+          // Estimate tangential screen travel at pickup, even on large rings.
+          g.orbitScale ??= Math.hypot(y0, x0 / g.orbitAspect);
           delta = Math.atan2(y0 * x1 - x0 * y1, x0 * x1 + y0 * y1);
           if (Math.min(Math.hypot(x0,y0), Math.hypot(x1,y1)) < 18 || Math.abs(delta) > 2) delta = 0;
         }
-        g.accumAngle += delta;
-        g.orbitVel = g.orbitVel * 0.65 + (delta / dt) * 0.35;
+        const limit = 3 * Math.PI / 2;
+        g.accumAngle = THREE.MathUtils.clamp(g.accumAngle + delta, -limit, limit);
         g.lastX = e.clientX;
         g.lastY = e.clientY;
-        g.lastTime = now;
-        this.callbacks.onDragOrbit?.(g.accumAngle);
+        this.callbacks.onDragOrbit?.(g.accumAngle, g.orbitScale ?? 1 / .009);
         this.setCanvasCursor('grabbing');
       }
       return;
@@ -347,6 +343,27 @@ export class InputController {
     }
   }
 
+  // A final pointermove can arrive after the last rendered frame. Commit
+  // the displayed stop, even if the finger slips on its way off the pad.
+  previewStop(orbit, now = performance.now()) {
+    const d = this.gesture;
+    if (!d || (!orbit && !d.mechanism?.dragging)) return;
+    const m = d.mechanism;
+    const stop = (orbit || m.turn)?.notch ?? (m.dragStop - m.index);
+    if (stop) {
+      d.snap = stop;
+      d.returnedAt = null;
+    } else if (d.snap) {
+      d.returnedAt ??= now;
+      if (now - d.returnedAt >= 100) d.snap = 0;
+    }
+  }
+
+  onLostCapture(e) {
+    if (this.gesture?.snap && e.buttons === 0) this.onPointerUp(e);
+    else this.onPointerCancel(e);
+  }
+
   onPointerUp(e) {
     if (!this.gesture) return;
     if (e && e.pointerId !== undefined && e.pointerId !== this.gesture.pointerId) return;
@@ -361,9 +378,7 @@ export class InputController {
     if (d.isTouch) this.callbacks.onClearHighlight?.();
 
     if (prevState === PointerState.ORBIT_SCENE) {
-      const elapsed = (globalThis.performance?.now() ?? Date.now()) - d.lastTime;
-      const speed = elapsed > 100 ? 0 : d.orbitVel;
-      this.callbacks.onEndOrbit?.(d.centerScreen ? THREE.MathUtils.clamp(speed, -2.5, 2.5) : speed);
+      this.callbacks.onEndOrbit?.(d.snap || undefined);
       return;
     }
 
@@ -394,10 +409,8 @@ export class InputController {
           }
         }
       } else if (prevState === PointerState.DRAG_MECH && d.mechanism.endDrag) {
-        const age = (globalThis.performance?.now() ?? Date.now()) - d.lastTime;
-        const vel = age > 90 ? 0 : d.mechanism.dragMode === 'rotate' ? d.angVel : d.linVel;
         this.callbacks.onInteraction?.();
-        d.mechanism.endDrag(vel);
+        d.mechanism.endDrag({ stop: d.snap || undefined });
       }
       return;
     }

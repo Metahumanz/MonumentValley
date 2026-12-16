@@ -4,7 +4,8 @@ import { sound } from '../audio.js';
 import { Ida } from '../entities.js';
 import { levels } from '../levels/registry.js';
 import { CameraRig } from '../systems/CameraRig.js';
-import { InputController } from '../systems/Input.js';
+import { SnapCue } from '../ui/SnapCue.js';
+import { InputController, PointerState } from '../systems/Input.js';
 import { LevelFlow } from '../systems/LevelFlow.js';
 import { Picker } from '../systems/Picker.js';
 import { RunStats } from '../ui/RunStats.js';
@@ -68,9 +69,9 @@ export class GameApp {
           this.cameraRig.beginOrbit(this.builder, this.activeAct);
           this.builder?.graph?.refresh();
         },
-        onDragOrbit: (deltaRad) => this.cameraRig.dragOrbitBy(deltaRad),
-        onEndOrbit: (velocity = 0) => this.cameraRig.endOrbit({
-          velocity,
+        onDragOrbit: (deltaRad, scale) => this.cameraRig.dragOrbitBy(deltaRad, scale),
+        onEndOrbit: stop => this.cameraRig.endOrbit({
+          stop,
           builder: this.builder,
           activeAct: this.activeAct,
           frameOpts: (this.levelRuntime && this.levelRuntime.frame) || {},
@@ -173,6 +174,7 @@ export class GameApp {
     this.renderer.setClearColor(0x000000, 0);
     if (this.container) {
       this.container.appendChild(this.renderer.domElement);
+      this.snapCue = new SnapCue(this.container);
     }
 
     const hl = new THREE.Group();
@@ -287,6 +289,8 @@ export class GameApp {
   _onFrame(t, dt) {
     const builder = this.levelFlow.builder;
     const runtime = this.levelFlow.levelRuntime;
+    const orbit = this.input.state === PointerState.ORBIT_SCENE ? this.cameraRig.turn : null;
+    this.input.previewStop(orbit);
     if (builder) {
       const viewInfo = this.cameraRig
         ? { camDir: this.cameraRig.getCamDir(), orbitAngle: this.cameraRig.orbitAngle }
@@ -311,19 +315,35 @@ export class GameApp {
         const active = orbiting || hovering;
         const alpha = 1 - Math.exp(-9.0 * Math.min(dt || 0.016, 0.05));
         const orbitAngle = this.cameraRig ? this.cameraRig.orbitAngle : 0;
-        const nearestView = ((Math.round(orbitAngle / (Math.PI / 2)) % 4) + 4) % 4;
+        const lockedStop = orbit && this.input.gesture.snap;
+        const view = orbit ? this.cameraRig.viewIndex + (lockedStop || 0) : Math.round(orbitAngle / (Math.PI / 2));
+        const nearestView = ((view % 4) + 4) % 4;
         const breathe = 0.5 + 0.5 * Math.sin(t * 1.9);
 
         for (const cr of builder.compassRings) {
-          if (!cr.visible) continue;
+          if (!cr.visible || !cr.parent.visible) continue;
           const data = cr.userData.compassRing;
           if (!data) continue;
+          data.place?.(this.cameraRig.camera, orbitAngle);
+          const ready = !!lockedStop;
+          if (ready !== !!data.ready) {
+            data.ready = ready;
+            data.baseTrackColor ??= data.trackMat.color.clone();
+            data.baseHaloColor ??= data.haloMat.color.clone();
+            if (ready) {
+              data.trackMat.color.set(builder.theme.accent);
+              data.haloMat.color.set(builder.theme.accent).lerp(new THREE.Color(0xffffff), .58);
+            } else {
+              data.trackMat.color.copy(data.baseTrackColor);
+              data.haloMat.color.copy(data.baseHaloColor);
+            }
+          }
           const age = data.lockTime ?? 1;
           const recoil = age < 0.32 && !orbiting ? Math.exp(-14 * age) * Math.cos(36 * age) : 0;
           data.lockTime = orbiting ? 1 : Math.min(1, age + dt);
           const targetTrackOp = active ? 0.96 : 0.80;
           const targetArcOp = active ? 0.90 : (0.42 + breathe * 0.24);
-          const targetHaloOp = age < 0.14 ? 0.75 : active ? 0.36 : (0.16 + breathe * 0.08);
+          const targetHaloOp = ready ? .68 : age < 0.14 ? 0.75 : active ? 0.36 : (0.16 + breathe * 0.08);
           data.trackMat.opacity += (targetTrackOp - data.trackMat.opacity) * alpha;
           data.arcMat.opacity += (targetArcOp - data.arcMat.opacity) * alpha;
           data.haloMat.opacity += (targetHaloOp - data.haloMat.opacity) * alpha;
@@ -362,6 +382,7 @@ export class GameApp {
     }
 
     this.cameraRig.update(t, { isOnTitleScreen: this.isOnTitleScreen });
+    this.snapCue?.update(this.input.gesture, orbit, this.picker, builder?.theme.accent);
     this.renderer.render(this.scene, this.cameraRig.camera);
   }
 

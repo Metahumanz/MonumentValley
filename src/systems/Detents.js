@@ -1,34 +1,50 @@
-// Keep the last notch until the pointer crosses the midpoint with a small
-// margin. Velocity may help leave the starting notch, never skip a stop.
-export function nearestStop(stops, value, previous, origin, velocity = 0) {
-  let best = previous;
-  for (let i = 0; i < stops.length; i++) {
-    const gap = Math.abs(stops[i] - stops[best]);
-    if (Math.abs(value - stops[i]) + gap * .12 < Math.abs(value - stops[best])) best = i;
-  }
-  if (best !== origin) return best;
-  const delta = value - stops[origin];
-  for (const i of [origin - 1, origin + 1]) {
-    const span = stops[i] - stops[origin];
-    if (delta * span <= 0 || !span) continue;
-    const assist = Math.min(.08, Math.max(0, .035 * velocity / span));
-    if (delta / span + assist >= .36) return i;
-  }
-  return best;
+// Work in signed stops from the grab point. Enter the first stop early,
+// then require deliberate travel to change it or return to the origin.
+function selectStop(raw, previous, pixelsPerStop) {
+  const distance = Math.abs(raw);
+  const direction = Math.sign(raw);
+  const enter = pixelsPerStop > 0 ? Math.min(.24, 24 / pixelsPerStop) : .24;
+  const held = Math.sign(previous) === direction ? Math.abs(previous) : 0;
+  if (distance < (held ? enter * .4 : enter)) return 0;
+  // Hold on both sides of the midpoint, even if events arrive in large jumps.
+  if (held && Math.abs(distance - held) < .68) return previous;
+  const next = held > distance ? Math.ceil(distance - .32) : Math.floor(distance + .32);
+  return direction * Math.max(1, next);
 }
 
-export function turnDrag(radians, step, count, previous = 0) {
-  // Never wrap back to the start within one held gesture.
+// Project onto the current segment, including descending and uneven rails.
+export function nearestStop(stops, value, previous, origin, pixelsPerUnit = 0) {
+  if (stops.length < 2) return origin;
+  const sign = Math.sign(stops[stops.length - 1] - stops[0]);
+  let i = 0;
+  while (i + 2 < stops.length && (value - stops[i + 1]) * sign > 0) i++;
+  const span = stops[i + 1] - stops[i];
+  if (!span) return previous;
+  const t = Math.max(0, Math.min(1, (value - stops[i]) / span));
+  const raw = i + t - origin;
+  return origin + selectStop(raw, previous - origin, Math.abs(span) * pixelsPerUnit);
+}
+
+// Keep raw pointer travel separate from display position. Ease into a flat
+// zone around the selected stop without discarding the first movement.
+function pull(value, target, span) {
+  if (!span) return target;
+  const offset = value - target;
+  const t = Math.min(1, Math.max(0, (Math.abs(offset / span) - .16) / .34));
+  return target + offset * t * t * (3 - 2 * t);
+}
+
+export function railPosition(stops, value, selected, origin) {
+  if (selected === origin) return value;
+  const target = stops[selected];
+  const direction = Math.sign((value - target) * (stops.at(-1) - stops[0]));
+  const neighbor = stops[selected + direction];
+  return neighbor === undefined ? target : pull(value, target, neighbor - target);
+}
+
+export function turnDrag(radians, step, count, previous = 0, pixelsPerRadian = 0) {
   const limit = count - 1;
   const raw = Math.max(-limit, Math.min(limit, radians / step));
-  const notch = Math.abs(raw - previous) > .56 ? Math.round(raw) : previous;
-  const offset = raw - notch;
-  const pull = Math.max(0, 1 - Math.abs(offset) / .24);
-  return { angle: (raw - offset * pull * .8) * step, notch, raw };
-}
-
-export function releaseTurn(drag, step, velocity) {
-  if (drag.notch) return drag.notch;
-  const assist = Math.min(.08, Math.max(0, Math.sign(drag.raw) * velocity * .035 / step));
-  return Math.abs(drag.raw) + assist >= .36 ? Math.sign(drag.raw) : 0;
+  const notch = selectStop(raw, previous, step * pixelsPerRadian);
+  return { angle: (notch ? pull(raw, notch, 1) : raw) * step, notch };
 }

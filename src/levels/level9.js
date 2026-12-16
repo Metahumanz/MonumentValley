@@ -12,7 +12,7 @@ import {
   compassRing, opticalMarker
 } from '../core/props.js';
 import { Rotator, coupleRotators } from '../mechanisms.js';
-import { crossing, risingWalk } from './crossings.js';
+import { risingWalk } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level9 = {
@@ -236,7 +236,7 @@ export const level9 = {
     water1.position.y = -3.4;
     water1.userData.noFrame = true;
     act1.group.add(water1);
-    const compass1 = compassRing({ radius: 7.6, color: 0xffd54f, accent: 0xc0a6ff });
+    const compass1 = compassRing({ layout: 'stars', radius: 7.6, color: 0xffd54f, accent: 0xc0a6ff });
     compass1.position.set(0, -3.36, 0);
     compass1.userData.noFrame = true;
     act1.group.add(compass1);
@@ -277,8 +277,7 @@ export const level9 = {
     // Astral Crown Summit (y = 3) -> Floating Star Dais (y = 5) at View 3 (270°)
     const a2Top = orrery.cell(-1, 3, -4, { id: 'a2_top', palette: 'bone' });
     const starDais = b.terrain({ name: 'starDais', support: 'z', palette: 'bone', grounded: false, act: 2 });
-    const starOpt = 'star_opt';
-    const sun = crossing(b, 2, starOpt, [1,5,-7], ink, { shadow: true, initial: 2 });
+    const starOpt = starDais.cell(1, 5, -7, { id: 'star_opt' });
     const goalCell = starDais.cell(1, 5, -8, { id: 'goal', palette: 'gold' });
     starDais.cell(0, 5, -8, { walkable: false });
     starDais.cell(1, 5, -9, { walkable: false });
@@ -361,8 +360,6 @@ export const level9 = {
       rune.renderOrder = 4;
       tile.add(rune);
     });
-    crownGimbal.supportsTile = id => id === starOpt;
-    crownGimbal.onChange = () => sun.setFeed((1-Math.cos(crownGimbal.group.rotation.z))/2, !crownGimbal.inTransit);
     crownGimbal.locked = true;
     crownGimbal.updateNodes();
 
@@ -437,7 +434,7 @@ export const level9 = {
     water2.position.y = -3.4;
     water2.userData.noFrame = true;
     act2.group.add(water2);
-    const compass2 = compassRing({ radius: 7.6, color: 0xffd54f, accent: 0xc0a6ff });
+    const compass2 = compassRing({ layout: 'stars', radius: 7.6, color: 0xffd54f, accent: 0xc0a6ff });
     compass2.position.set(-1, -3.36, -2);
     compass2.userData.noFrame = true;
     act2.group.add(compass2);

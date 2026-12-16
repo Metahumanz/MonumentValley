@@ -15,14 +15,14 @@ import {
   waterfallRibbon, windmillSail, compassRing, opticalMarker
 } from '../core/props.js';
 import { Rotator, coupleRotators } from '../mechanisms.js';
-import { crossing, risingWalk } from './crossings.js';
+import { risingWalk } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level5 = {
   id: 5,
   title: '第五章 · 迷城',
   subtitle: 'The Labyrinth',
-  description: '断桥的两半，刻着同一道金纹。',
+  description: '齿轮分离，两条路在高台交汇。',
   theme: {
     masonry: 'tide', shadow: 0x334f52, breeze: 0.81,
     skyTop: '#e7f3ea', skyBottom: '#b6d9c6', accent: '#2f7d5c',
@@ -38,7 +38,7 @@ export const level5 = {
     b.pal('gold', 0xe8b44a, { top: 0xffdd8a, lit: 0xe8b44a, shade: 0xbd8c2c, core: 0x936a1c });
     b.pal('deep', 0x4a7358, { top: 0x7aa287, lit: 0x4a7358, shade: 0x35553f, core: 0x24392b });
 
-    const moss = b.get('moss'), jade = b.get('jade'), gold = b.get('gold'), ivory = b.get('ivory');
+    const moss = b.get('moss'), jade = b.get('jade'), gold = b.get('gold');
     const g = b.graph;
 
     /* ============================================================== ACT I */
@@ -161,7 +161,7 @@ export const level5 = {
     water1.position.y = -3.6;
     water1.userData.noFrame = true;
     act1.group.add(water1);
-    const compass1 = compassRing({ radius: 7.6, color: 0xffd54f, accent: 0x9fe8c2 });
+    const compass1 = compassRing({ layout: 'wind', radius: 7.6, color: 0xffd54f, accent: 0x9fe8c2 });
     compass1.position.set(3, -3.56, -2);
     compass1.userData.noFrame = true;
     act1.group.add(compass1);
@@ -192,8 +192,7 @@ export const level5 = {
     const a2Clutch = vault.cell(3, 0, -4, { id: 'a2_clutch', palette: 'gold' });
     vault.cell(3, 0, -5, { walkable: false });
 
-    const span = crossing(b, 2, 'a2_opt', [7,2,0], ivory);
-
+    vault.cell(7, 2, 0, { id: 'a2_opt', palette: 'moss' });
     // Upper Escher Terrace (y = 2) -> View 3 (270°) Optical Sanctuary (y = 4)
     const a2Top = vault.cell(7, 2, -1, { id: 'a2_top', palette: 'moss' });
     const escher = b.terrain({ name: 'escher', support: 'z', palette: 'moss', grounded: false, act: 2 });
@@ -245,12 +244,10 @@ export const level5 = {
     let spanReleased = false;
     const syncDecks = () => {
       if (!spanReleased) return;
-      span.setFeed(Math.abs(Math.cos(gearB.group.rotation.y)), !gearB.inTransit);
       balcony.move((1 - Math.cos(gearA.group.rotation.y)) / 2, !gearA.inTransit);
     };
-    gearB.supportsTile = id => id === 'a2_opt' || (gearsCoupled && id === rim);
-    gearA.supportsTile = id => id === rim || (gearsCoupled && id === 'a2_opt');
-    gearA.onChange = gearB.onChange = syncDecks;
+    gearA.supportsTile = id => id === rim;
+    gearA.onChange = syncDecks;
     coupleRotators(gearA, gearB, { ratio: -1, isEnabled: () => gearsCoupled });
 
     g.chain([a2Entry, a2W]);
@@ -311,7 +308,7 @@ export const level5 = {
     water2.position.y = -3.4;
     water2.userData.noFrame = true;
     act2.group.add(water2);
-    const compass2 = compassRing({ radius: 7.4, color: 0xffd54f, accent: 0x9fe8c2 });
+    const compass2 = compassRing({ layout: 'wind', radius: 7.4, color: 0xffd54f, accent: 0x9fe8c2 });
     compass2.position.set(3, -3.36, -1);
     compass2.userData.noFrame = true;
     act2.group.add(compass2);

@@ -156,6 +156,59 @@ for (const [width, height] of [[320, 568], [844, 390], [1440, 900]]) {
 }
 console.log('input ok: cancel, second pointer, right click, three viewport projections');
 
+// A single short move can be the whole drag on a trackpad. The stop
+// advertised before release must survive a small reverse move.
+for (const pointerType of ['mouse', 'touch', 'pen']) {
+  game.loadLevel(3, {showCurtain:false});
+  settle();
+  game._onFrame(0,0);
+  const arm = game.builder.mechanisms.find(m => m.id === 'palace_arm');
+  const {x,y} = game.worldToScreen(arm.handle.getWorldPosition(new THREE.Vector3()));
+  const event = dx => ({pointerId: 19, pointerType, button: 0, clientX: x+dx, clientY: y, preventDefault(){}});
+  game.input.onPointerDown(event(0));
+  game.input.onPointerMove(event(25));
+  assert.equal(arm.turn.notch, 1, pointerType);
+  game.input.onPointerMove(event(13));
+  assert.equal(arm.turn.notch, 1);
+  game._onFrame(1,.016);
+  assert.equal(game.input.gesture.snap, 1);
+  game.input.onPointerMove(event(0));
+  assert.equal(arm.turn.notch, 0);
+  if (pointerType === 'pen') game.input.onLostCapture({...event(0), buttons:0});
+  else game.input.onPointerUp(event(0));
+  settle();
+  assert.equal(arm.stepIndex, 3);
+
+  game.loadLevel(4, {showCurtain:false});
+  settle();
+  game._onFrame(0,0);
+  const blank = dx => ({ ...event(0), clientX: 50 + dx, clientY: 320 });
+  game.input.onPointerDown(blank(0));
+  game.input.onPointerMove(blank(28));
+  assert.equal(game.cameraRig.turn.notch, 1, pointerType);
+  game.input.onPointerMove(blank(15));
+  assert.equal(game.cameraRig.turn.notch, 1);
+  game._onFrame(1,.016);
+  game.input.onPointerMove(blank(0));
+  game.input.previewStop(game.cameraRig.turn, 1000);
+  game.input.previewStop(game.cameraRig.turn, 1050);
+  assert.equal(game.input.gesture.snap, 1);
+  game.input.onPointerUp(blank(0));
+  settle();
+  assert.equal(game.cameraRig.viewIndex, 1);
+  game.input.onPointerDown(blank(0));
+  game.input.onPointerMove(blank(28));
+  game.input.previewStop(game.cameraRig.turn, 2000);
+  assert.equal(game.input.gesture.snap, 1);
+  game.input.onPointerMove(blank(0));
+  game.input.previewStop(game.cameraRig.turn, 2050);
+  game.input.previewStop(game.cameraRig.turn, 2160);
+  assert.equal(game.input.gesture.snap, 0);
+  game.input.onPointerUp(blank(0));
+  settle();
+  assert.equal(game.cameraRig.viewIndex, 1);
+}
+
 // A planted shoe stays anchored while the torso loads it. The skirt returns to rest.
 const actor = game.ida;
 actor.pivot(0, Math.PI / 2, 0.25, 0);
@@ -193,6 +246,7 @@ for (const [width, height] of orbitSizes) {
           if (game.input.gesture?.picker?.detent === det) reachable.push(event);
           game.input.onPointerCancel(event);
         }
+        if (grips[0].mount) assert.equal(reachable.length, grips.length);
         assert.ok(reachable.length, `No grip at ${width}px ch${id} act${act} view${v}`);
         const event = reachable[0];
         const rig = game.cameraRig;
@@ -203,7 +257,18 @@ for (const [width, height] of orbitSizes) {
             assert.ok(Math.min(p.x,width-p.x,p.y,height-p.y) >= radius * px,
               `${name} clipped at ${width}px ch${id} act${act} angle ${rig.orbitAngle}`);
           };
-          for (const det of grips) check(det.group, 1.1, 'compass');
+          for (const det of grips) {
+            check(det.group, 1.1, 'compass');
+            if (!det.mount) continue;
+            const p = game.worldToScreen(det.cap.getWorldPosition(new THREE.Vector3()));
+            const graph = game.builder.graph;
+            for (const node of graph.nodes.values()) {
+              if (!graph.isNodeActive(node)) continue;
+              const q = game.worldToScreen(graph.pos(node.id));
+              assert.ok(Math.hypot(p.x-q.x, p.y-q.y) >= 1.32*px,
+                `compass over ${node.id} at ${width}px ch${id} act${act}`);
+            }
+          }
           const view = { camDir: rig.getCamDir(), orbitAngle: rig.orbitAngle };
           for (const m of game.builder.mechanisms) {
             if (!m.handle || m._handleHidden || (m.act && m.act !== act)) continue;
@@ -214,15 +279,21 @@ for (const [width, height] of orbitSizes) {
         const drag = (quarters, cancel = false) => {
           game.input.onPointerDown(event);
           const { centerScreen: c, orbitAspect } = game.input.gesture;
-          const x = event.clientX - c.x, y = (event.clientY - c.y) * orbitAspect;
+          const sky = game.input.gesture.skyDial;
+          const x = sky ? 0 : event.clientX - c.x, y = sky ? 0 : (event.clientY - c.y) * orbitAspect;
+          if (quarters === null) quarters = 16 / (sky ? 88 : Math.hypot(y, x / orbitAspect) * Math.PI / 2);
           const samples = Math.ceil(Math.abs(quarters) * 12);
           let move;
           for (let i = 1; i <= samples; i++) {
             const angle = quarters * Math.PI / 2 * i / samples;
             const sin = Math.sin(angle), cos = Math.cos(angle);
-            move = { ...event, clientX: c.x + x*cos + y*sin,
+            const travel = quarters * 88 * i / samples;
+            move = sky ? { ...event, clientX: event.clientX + (sky.horizontal ? travel : 0),
+              clientY: event.clientY - (sky.horizontal ? 0 : sky.side * travel) }
+              : { ...event, clientX: c.x + x*cos + y*sin,
               clientY: c.y + (y*cos - x*sin) / orbitAspect };
             game.input.onPointerMove(move);
+            if (sky) ring.userData.compassRing.place(rig.camera,rig.orbitAngle);
             checkFrame();
           }
           assert.ok(rig.isOrbiting);
@@ -231,6 +302,7 @@ for (const [width, height] of orbitSizes) {
           const snap = rig._orbitTween;
           for (let k = 1; k < 8; k++) {
             snap.update(snap._startTime + snap._duration * k / 8);
+            if (sky) ring.userData.compassRing.place(rig.camera,rig.orbitAngle);
             checkFrame();
           }
           settle();
@@ -239,7 +311,7 @@ for (const [width, height] of orbitSizes) {
         };
         drag(1.25, true);
         assert.equal(rig.viewIndex, v);
-        drag(.2);
+        drag(null); // 16px of tangential motion must still return to the start.
         assert.equal(rig.viewIndex, v);
         // A negative drag past a full circle stops at -270, equivalent to +90.
         drag(v % 2 ? -4.25 : .95);
@@ -476,7 +548,7 @@ const dragControl = (m, scan, direction = 1) => {
 const forks = forkRoutes(routes);
 const finale = routes[9].split(' ');
 const controls = new Set(finale.filter(t => t.startsWith('#')));
-assert.equal(controls.size, 16);
+assert.equal(controls.size, 14);
 for (const plan of [finale, forks.find(([id]) => id === 10)[1].split(' ')]) {
   for (const missing of controls) {
     game.loadLevel(10, { showCurtain: false });
@@ -508,14 +580,14 @@ if (audit) audit.trackStone((await import('../src/core/builder.js')).Terrain);
 const alternatives = [
   ...forks,
   [4, '@1 lift_a_top #lift_a #lift_a clutch_tile #top_arm lift_a_top -lift_a @0 #lift_b east_seal lift_b_top #lift_b t1 @3 goal'],
-  [5, routes[4].replace('#split_span ', '').replace('act_portal ', 'act_portal #split_span ')],
-  [6, 'plate #crow_lift #crow_bell #crow_lift #roost_arm #crow_bell #roost_arm west5 #split_span #split_span goal'],
-  [6, '#crow_lift #split_span #split_span plate #roost_arm #crow_bell #roost_arm #crow_lift goal'],
+  [5, routes[4].replace("#gear_a #gear_a", "-gear_a -gear_a")],
+  [6, 'plate #crow_lift #crow_bell #crow_lift #roost_arm #crow_bell #roost_arm west5 goal'],
+  [6, '#crow_lift plate #roost_arm #crow_bell #roost_arm #crow_lift goal'],
   [8, routes[7].replace('#tower_latch ', '').replace('#sluice ', '#sluice #tower_latch ')],
-  [9, routes[8].replace('#sun_dial #sun_dial ', '').replace('act_portal ', 'act_portal #sun_dial #sun_dial ')],
-  [10, routes[9].replace('#prism_slide portal_c #split_span #split_span', '#split_span #split_span #prism_slide portal_c')
+  [9, routes[8].replace("a2_top @3", "@3 a2_top")],
+  [10, routes[9]
     .replace('bal_a_top #bal_a a2_unlock #crow_arm #crow_bell #tower_latch', '#tower_latch #crow_arm bal_a_top #bal_a a2_unlock #crow_bell')
-    .replace('#sun_dial #sun_dial #sun_dial ', '').replace('act2_portal ', 'act2_portal #sun_dial #sun_dial #sun_dial ')]
+    .replace('#a3_lift @2', '@2 #a3_lift')]
 ];
 // Try wrong stops, abandon a partial crossing or send the ferry away.
 // Every recovery continues from the disrupted state without restarting.
@@ -625,28 +697,22 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         continue;
       }
       if (alternate) {
-        if (id === 10 && token === '#split_span') assert.ok(lvlGraph.blocked.has('cC'));
         if (id === 10 && token === '#prism_slide') assert.ok(!lvlGraph.blocked.has('cC'));
         if (id === 10 && token === '#tower_latch') assert.ok(lvlGraph.blocked.has('a2_db'));
         if (id === 10 && token === '#crow_bell') assert.ok(!lvlGraph.blocked.has('a2_db'));
-        if (id === 10 && token === '#sun_dial') assert.ok(lvlGraph.blocked.has('crown_opt'));
-        if (id === 5 && token === '#split_span') assert.ok(lvlGraph.blocked.has('a2_opt'));
         assert.equal(game.ida.isMoving, false);
         continue;
       }
-      // An aligned floor must withdraw on a new drag and return on cancel.
+      // The terrace stays solid while the gear turns away and returns.
       if (id === 5 && token === '#gear_b') {
         const gear = mechanisms.find(m => m.id === 'gear_b');
-        const span = mechanisms.find(m => m.id === 'split_span');
-        assert.ok(gear.isBlockedByRider('gb_e', true, 'a2_opt'));
-        for (const control of [gear, span]) {
-          assert.ok(!lvlGraph.blocked.has('a2_opt'));
-          control.beginDrag();
-          control.dragBy(.7);
-          assert.ok(lvlGraph.blocked.has('a2_opt'));
-          control.cancelDrag();
-          assert.ok(!lvlGraph.blocked.has('a2_opt'));
-        }
+        const landing = lvlGraph.nodes.get('a2_opt');
+        assert.ok(lvlGraph.isNodeActive(landing));
+        gear.beginDrag();
+        gear.dragBy(.7);
+        assert.ok(lvlGraph.isNodeActive(landing));
+        gear.cancelDrag();
+        assert.ok(lvlGraph.isNodeActive(landing));
       }
       // Ring before lining up the perch or raising the lift. The bird must
       // stay put, the rope must reset and the same drag must still work later.
@@ -664,10 +730,11 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
       if (id === 10) {
         if (token === 'north_seal') assert.equal(lvlGraph.getPortalTarget('portal_b'), 'portal_a');
         if (token === '#prism_slide') assert.equal(lvlGraph.getPortalTarget('portal_b'), 'portal_c');
-        if (token === 'portal_c') assert.equal(lvlGraph.findPath(here(), 'cC'), null);
+        if (token === 'portal_c') assert.deepEqual(lvlGraph.findPath(here(), 'cC'), ['portal_c', 'cA', 'cC']);
         if (token === '#crow_bell') assert.equal(lvlGraph.isNodeActive(lvlGraph.nodes.get('a2_db')), false);
         if (token === '#sluice') assert.equal(lvlGraph.findPath(here(), 'a3_opt_0'), null);
-        if (token === '@2') assert.equal(lvlGraph.findPath(here(), 'goal'), null);
+        if (token === '#a3_lift') assert.equal(lvlGraph.findPath(here(), 'goal'), null);
+        if (token === '@2') assert.deepEqual(lvlGraph.findPath(here(), 'goal'), ['a3_lift_top', 'crown_opt', 'goal']);
       }
       if (id === 6 && (token === '#crow_bell' || token === '#roost_arm')) {
         game._onFrame(1, 0.016);

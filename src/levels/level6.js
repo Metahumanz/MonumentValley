@@ -8,7 +8,7 @@ import {
 import { Rotator, Elevator, HingedBridge } from '../mechanisms.js';
 import { brokenBelfry, brokenCrossing } from '../core/ruins.js';
 import { Crow } from '../entities.js';
-import { bell, crossing } from './crossings.js';
+import { bell } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level6 = {
@@ -69,7 +69,7 @@ export const level6 = {
     rock.cell(-2, 0, 5, { id: 'west5' });
     ledge(-2, -1, 4); // shaft base for crow_lift
     rock.cell(-2, 0, 3, { id: 'west3' });
-    const span = crossing(b, 0, 'west2', [-2,0,2], amber, { initial: 2 });
+    rock.cell(-2, 0, 2, { id: 'west2' });
     ledge(-4, -1, 4);
     ledge(-4, -1, 5);
     ledge(-4, -1, 2);
@@ -77,7 +77,7 @@ export const level6 = {
     // High Crow Perch (y = 2) above west3 (-2, 0, 3) with rear tower support at (-3, 2, 3)
     const perch = b.terrain({ name: 'perch', support: 'x+', palette: 'plum', grounded: false });
     const highHold = perch.cell(-2, 2, 3, { id: 'high_hold' });
-    // The vacated hoist also reaches the back stair above the split span.
+    // The vacated hoist also reaches the back stair above the west path.
     const landing = rock.cell(-3,2,4,{id:'perch_landing', palette:'amber'});
     const stairs = rock.stairs(-3,2,3,'z-',2,{id:'perch_stairs', palette:'plum'});
     const foot = rock.cell(-3,0,1,{id:'perch_foot'});
@@ -292,7 +292,7 @@ export const level6 = {
       checkCrow2March();
     });
     arm.supportsTile = () => call.inTransit;
-    crowLift.supportsTile = id => call.inTransit || id === 'west2';
+    crowLift.supportsTile = () => call.inTransit;
     call.supportsTile = () => arm.inTransit || crowLift.inTransit || crowMarching || crow2Marching;
 
     let crow2Marching = false;
@@ -324,7 +324,6 @@ export const level6 = {
     };
 
     crowLift.onChange = () => {
-      if (crow2OnPlate) span.setFeed(1 - crowLift.group.position.y / 2, !crowLift.inTransit);
       if (!crow2OnPlate && !crow2Marching) {
         sentryCrow.group.position.set(-2, crowLift.group.position.y + 0.02, 4);
       }
