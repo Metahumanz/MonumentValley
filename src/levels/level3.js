@@ -8,7 +8,7 @@
 import {
   dome, minaret, pillar, lantern, arch, pressurePlate, portalDoor,
   toggleCrystal, prismRelay, goalAltar, cypress, water, lotusBeacon, banner, floatingObelisk,
-  opticalLens, slidingArchTower
+  opticalLens, aqueductPierLift
 } from '../core/props.js';
 import { Rotator, Elevator, HingedBridge } from '../mechanisms.js';
 import { sound } from '../audio.js';
@@ -99,16 +99,16 @@ export const level3 = {
     }).attach();
     sumBridge.addTile(0, 0, 0, 'sum_db', gold);
 
-    // Summit Arch-Tower at (2, y, -4) carrying Ida from y = 0 up to goal (2, 2, -5)
+    // Summit Hydraulic Pier at (2, y, -4) carrying Ida from y = 0 up to goal (2, 2, -5)
     const northLift = new Elevator({
       builder: b, id: 'north_lift', position: new THREE.Vector3(2, 0, -4),
       axis: 'y', positions: [0, 2], initialIndex: 0,
-      gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
-      handlePalette: 'plum', handleOffset: { x: 0.48, y: 0.85, z: 0, rotY: Math.PI / 2, fixed: true }, handleColor: 0xffd54f
+      gripStyle: 'dots', gripAxis: 'y', gripDots: 3,
+      handlePalette: 'plum', handleOffset: { x: 0.49, y: -0.52, z: 0, rotY: Math.PI / 2, fixed: true }, handleColor: 0xffd54f
     }).attach();
     northLift.addTile(0, 0, 0, 'north_lift_top', pale, { thickness: 0.34 });
-    northLift.group.add(slidingArchTower({
-      lengthZ: 1, shaftDepth: 5.5, roofHeight: 1.8, pal: plum, roofPal: pale, trimPal: gold
+    northLift.group.add(aqueductPierLift({
+      shaftDepth: 5.5, pal: plum, accentPal: pale, trimPal: gold
     }));
     northLift.locked = true;
 

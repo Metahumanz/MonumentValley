@@ -14,7 +14,7 @@
 import {
   dome, pillar, lantern, pressurePlate, holdPlate, goalAltar, cypress,
   banner, water, contactShadow, waterChannelTrack, lotusBeacon, waterfallRibbon, floatingObelisk,
-  slidingArchTower
+  monolithCounterweightLift
 } from '../core/props.js';
 import { Elevator, Ferry, Rotator, HingedBridge } from '../mechanisms.js';
 import { Totem } from '../entities.js';
@@ -116,17 +116,17 @@ export const level7 = {
     totem.mount(ferry);
     b.pickers.push({ object: totem.group, kind: 'both', ref: ferry.tiles[0].object, mechanism: ferry, act: 1 });
 
-    // Sanctuary Arch-Tower at (-6, y, 1) — handle retracted while tide is high
+    // Sanctuary Monolith Pier at (-6, y, 1) — handle retracted while tide is high
     const lift = new Elevator({
       builder: b, id: 'sanctuary_lift', position: new THREE.Vector3(-6, 1, 1),
       axis: 'y', positions: [1, 3], initialIndex: 0,
-      gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
-      handlePalette: 'gold', handleOffset: { x: 0, y: 0.85, z: 0.48, fixed: true }, handleColor: 0xffd54f,
+      gripStyle: 'dots', gripAxis: 'y', gripDots: 3,
+      handlePalette: 'gold', handleOffset: { x: 0, y: -0.52, z: 0.49, fixed: true }, handleColor: 0xffd54f,
       act: 1
     }).attach(act1.group);
     lift.addTile(0, 0, 0, 'lift_top', gold, { thickness: 0.34 });
-    lift.group.add(slidingArchTower({
-      lengthZ: 1, shaftDepth: 5.5, roofHeight: 1.8, pal: jade, roofPal: deep, trimPal: gold, pilaster: 'z+'
+    lift.group.add(monolithCounterweightLift({
+      shaftDepth: 5.5, pal: jade, trimPal: gold
     }));
     lift.locked = true;
 
@@ -293,17 +293,17 @@ export const level7 = {
     vArm.addTile(1, 0, 0, 'va_e', jade, { w: 0.80, d: 0.80 });
     vArm.updateNodes();
 
-    // Vault Arch-Tower at (0, y, -3)
+    // Vault Monolith Counterweight at (0, y, -3)
     const vLift = new Elevator({
       builder: b, id: 'v_lift', position: new THREE.Vector3(0, 0, -3),
       axis: 'y', positions: [0, 2], initialIndex: 0,
-      gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
-      handlePalette: 'gold', handleOffset: { x: 0.48, y: 0.85, z: 0, rotY: Math.PI / 2, fixed: true }, handleColor: 0xffd54f,
+      gripStyle: 'dots', gripAxis: 'y', gripDots: 3,
+      handlePalette: 'gold', handleOffset: { x: 0.49, y: -0.52, z: 0, rotY: Math.PI / 2, fixed: true }, handleColor: 0xffd54f,
       act: 2
     }).attach(act2.group);
     vLift.addTile(0, 0, 0, 'vlift_top', gold, { thickness: 0.34 });
-    vLift.group.add(slidingArchTower({
-      lengthZ: 1, shaftDepth: 5.5, roofHeight: 1.8, pal: deep, roofPal: gold, trimPal: gold
+    vLift.group.add(monolithCounterweightLift({
+      shaftDepth: 5.5, pal: deep, trimPal: gold
     }));
     vLift.locked = true;
 

@@ -114,18 +114,13 @@ export const level10 = {
     act1.group.add(voidSea1);
 
     const compass1 = orbitControl({
-      style: 'sanctum_edge_seals',
+      style: 'sanctum_spindle',
+      radius: 6.6,
       color: 0xf0c14b,
       accent: 0x6f56b0,
-      stoneColor: 0x352c63,
-      corners: [
-        { x: 4.5, y: -0.2, z: 3.5, h: 2.1, nx: 1, nz: 1 },
-        { x: -4.5, y: -0.2, z: 4.5, h: 2.1, nx: -1, nz: 1 },
-        { x: -5.5, y: 0.4, z: -2.5, h: 2.4, nx: -1, nz: -1 },
-        { x: 4.5, y: -0.2, z: -4.5, h: 2.1, nx: 1, nz: -1 }
-      ]
+      stoneColor: 0x352c63
     });
-    compass1.position.set(0, 0, 0);
+    compass1.position.set(0.0, -1.05, -0.5);
     act1.group.add(compass1);
 
     const arm = new Rotator({
@@ -483,18 +478,13 @@ export const level10 = {
     act2.group.add(voidSea2);
 
     const compass2 = orbitControl({
-      style: 'sanctum_edge_seals',
+      style: 'sanctum_spindle',
+      radius: 6.2,
       color: 0xf0c14b,
       accent: 0x8c7fc4,
-      stoneColor: 0x382a5f,
-      corners: [
-        { x: 3.0, y: 0.2, z: 3.0, h: 2.2, nx: 1, nz: 1 },
-        { x: -1.0, y: -0.8, z: 5.0, h: 1.3, dots: 3, nx: -1, nz: 1 },
-        { x: -3.0, y: 0.2, z: -2.0, h: 2.2, nx: -1, nz: -1 },
-        { x: 2.0, y: 0.2, z: -3.0, h: 2.2, nx: 1, nz: -1 }
-      ]
+      stoneColor: 0x382a5f
     });
-    compass2.position.set(0.5, 0, -1.5);
+    compass2.position.set(-0.2, -1.10, -0.6);
     act2.group.add(compass2);
     [[-1, 0, 0], [-2, 2, -3], [0, 4, -6]].forEach(([mx, my, mz], i) => {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l10Opt2_${i}`, soft: true, act: 2 });
@@ -689,18 +679,13 @@ export const level10 = {
     act3.group.add(voidSea3);
 
     const compass3 = orbitControl({
-      style: 'sanctum_edge_seals',
+      style: 'sanctum_spindle',
+      radius: 7.4,
       color: 0xf0c14b,
       accent: 0xe8b44a,
-      stoneColor: 0x352c63,
-      corners: [
-        { x: 6.0, y: -1.1, z: 8.0, h: 2.0, nx: 1, nz: 1 },
-        { x: -6.0, y: -0.2, z: 5.0, h: 2.2, nx: -1, nz: 1 },
-        { x: -4.0, y: 2.4, z: -8.0, h: 2.4, nx: -1, nz: -1 },
-        { x: -1.0, y: 2.4, z: -8.0, h: 2.4, nx: 1, nz: -1 }
-      ]
+      stoneColor: 0x352c63
     });
-    compass3.position.set(0.5, 0, -5.5);
+    compass3.position.set(0.4, -1.25, -2.6);
     act3.group.add(compass3);
 
     b.decor(waterChannelTrack({

@@ -1238,6 +1238,124 @@ export function slidingArchTower({
   return g;
 }
 
+/**
+ * Ch 2 · Carved stepped garden masonry plinth lift with recessed blind-arch stone panels
+ * and brass cornice moldings (solid shaft with zero overhead cage).
+ */
+export function steppedPlinthLift({ shaftDepth = 5.5, pal, capPal, trimPal } = {}) {
+  const g = new THREE.Group();
+  const baseP = pal || makePalette(0x9a6d4b);
+  const accP = capPal || baseP;
+  const trimP = trimPal || goldPalette(0xffd54f);
+  const deckBottom = -0.34;
+
+  const shaft = solid(new THREE.BoxGeometry(0.88, shaftDepth, 0.88), baseP);
+  shaft.position.y = deckBottom - shaftDepth / 2;
+  const collar = solid(new THREE.BoxGeometry(0.95, 0.11, 0.95), accP);
+  collar.position.y = deckBottom - 0.02;
+  const brassBand = solid(new THREE.BoxGeometry(0.92, 0.07, 0.92), trimP);
+  brassBand.position.y = deckBottom - 0.88;
+  const lowerStep = solid(new THREE.BoxGeometry(0.96, 0.22, 0.96), accP);
+  lowerStep.position.y = deckBottom - 1.05;
+  g.add(shaft, collar, brassBand, lowerStep);
+
+  for (const ang of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    const inset = solid(new THREE.BoxGeometry(0.46, 0.62, 0.06), accP);
+    inset.position.set(Math.sin(ang) * 0.43, deckBottom - 0.45, Math.cos(ang) * 0.43);
+    inset.rotation.y = ang;
+    g.add(inset);
+  }
+  return g;
+}
+
+/**
+ * Ch 3 · Fluted Water Palace hydraulic pier with stepped stone base & twin brass gauge rings.
+ */
+export function aqueductPierLift({ shaftDepth = 5.5, pal, accentPal, trimPal } = {}) {
+  const g = new THREE.Group();
+  const baseP = pal || makePalette(0x6c4fa6);
+  const paleP = accentPal || makePalette(0xe8defa);
+  const trimP = trimPal || goldPalette(0xffd54f);
+  const deckBottom = -0.34;
+
+  const shaft = solid(new THREE.BoxGeometry(0.88, shaftDepth, 0.88), baseP);
+  shaft.position.y = deckBottom - shaftDepth / 2;
+  const plinthCap = solid(new THREE.BoxGeometry(0.94, 0.10, 0.94), paleP);
+  plinthCap.position.y = deckBottom - 0.03;
+  g.add(shaft, plinthCap);
+
+  for (const ry of [-0.14, -0.84, -1.52]) {
+    const ring = solid(new THREE.BoxGeometry(0.93, 0.065, 0.93), trimP);
+    ring.position.y = deckBottom + ry;
+    g.add(ring);
+  }
+  for (const sx of [-0.44, 0.44]) {
+    for (const sz of [-0.26, 0.26]) {
+      const flute = solid(new THREE.BoxGeometry(0.055, shaftDepth * 0.68, 0.08), paleP);
+      flute.position.set(sx, deckBottom - shaftDepth * 0.34, sz);
+      g.add(flute);
+    }
+  }
+  return g;
+}
+
+/**
+ * Ch 7 · Heavy carved monolith counterweight pier echoing Totem's geometric block craft.
+ */
+export function monolithCounterweightLift({ shaftDepth = 5.5, pal, trimPal } = {}) {
+  const g = new THREE.Group();
+  const baseP = pal || makePalette(0x2a6663);
+  const trimP = trimPal || goldPalette(0xffd54f);
+  const deckBottom = -0.34;
+
+  const shaft = solid(new THREE.BoxGeometry(0.88, shaftDepth, 0.88), baseP);
+  shaft.position.y = deckBottom - shaftDepth / 2;
+  g.add(shaft);
+
+  for (const gy of [-0.10, -0.78, -1.48]) {
+    const band = solid(new THREE.BoxGeometry(0.94, 0.08, 0.94), trimP);
+    band.position.y = deckBottom + gy;
+    g.add(band);
+  }
+  // Carved stepped diamond Totem relief along cardinal faces
+  for (const ang of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    const diamond = solid(new THREE.BoxGeometry(0.24, 0.24, 0.06), trimP);
+    diamond.position.set(Math.sin(ang) * 0.44, deckBottom - 0.44, Math.cos(ang) * 0.44);
+    diamond.rotation.y = ang;
+    diamond.rotation.z = Math.PI / 4;
+    g.add(diamond);
+  }
+  return g;
+}
+
+/**
+ * Ch 8 · Weathered tidal aqueduct ruin pier with stone courses, brass tide ring & deck bollards.
+ */
+export function tidalRuinLift({ shaftDepth = 5.5, pal, stonePal, trimPal } = {}) {
+  const g = new THREE.Group();
+  const baseP = pal || makePalette(0x9a6d4b);
+  const stoneP = stonePal || makePalette(0xc7dad2);
+  const trimP = trimPal || goldPalette(0xffd54f);
+  const deckBottom = -0.34;
+
+  const shaft = solid(new THREE.BoxGeometry(0.88, shaftDepth, 0.88), stoneP);
+  shaft.position.y = deckBottom - shaftDepth / 2;
+  const collar = solid(new THREE.BoxGeometry(0.94, 0.14, 0.94), baseP);
+  collar.position.y = deckBottom - 0.05;
+  const tideRing = solid(new THREE.BoxGeometry(0.95, 0.08, 0.95), trimP);
+  tideRing.position.y = deckBottom - 0.68;
+  const course = solid(new THREE.BoxGeometry(0.96, 0.20, 0.96), baseP);
+  course.position.y = deckBottom - 0.92;
+  g.add(shaft, collar, tideRing, course);
+
+  for (const sx of [-0.36, 0.36]) {
+    const bollard = solid(new THREE.CylinderGeometry(0.05, 0.065, 0.18, 6), trimP);
+    bollard.position.set(sx, 0.08, -0.36);
+    g.add(bollard);
+  }
+  return g;
+}
+
 /* -------------------------------------------------------------- ambience */
 
 /** Soft contact-shadow decal used under characters and mechanisms. */

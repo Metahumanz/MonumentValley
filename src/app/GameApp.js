@@ -330,7 +330,7 @@ export class GameApp {
           const ready = !!lockedStop;
           if (data.updateView) {
             data.ready = ready;
-            data.updateView({ camDir, active, ready, orbiting, held, hovered, pressingOrbit, nearestView, breathe, alpha, dt, accentColor });
+            data.updateView({ camDir, active, ready, orbiting, held, hovered, pressingOrbit, nearestView, breathe, alpha, dt, accentColor, orbitAngle });
             continue;
           }
           if (ready !== !!data.ready) {

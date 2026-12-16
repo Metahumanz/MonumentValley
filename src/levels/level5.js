@@ -164,8 +164,8 @@ export const level5 = {
     water1.userData.noFrame = true;
     act1.group.add(water1);
 
-    const compass1 = orbitControl({ style: 'gear_turntable', radius: 6.4, color: 0xe8b44a, accent: 0x4f8f78, stoneColor: 0x3a6d5b });
-    compass1.position.set(3.2, -3.35, -1.6);
+    const compass1 = orbitControl({ style: 'capstan_crank', radius: 6.2, color: 0xe8b44a, accent: 0x4f8f78, stoneColor: 0x3a6d5b });
+    compass1.position.set(3.2, -3.05, -1.6);
     act1.group.add(compass1);
 
     [[-3, 4, 0x9fe8c2], [1.5, 5.2, 0xffd54f], [10, -2, 0x9fe8c2]].forEach(([lx, lz, col], i) => {
@@ -342,8 +342,8 @@ export const level5 = {
     water2.userData.noFrame = true;
     act2.group.add(water2);
 
-    const compass2 = orbitControl({ style: 'gear_turntable', radius: 6.2, color: 0xe8b44a, accent: 0x4f8f78, stoneColor: 0x3a6d5b });
-    compass2.position.set(4.6, -3.15, -1.2);
+    const compass2 = orbitControl({ style: 'capstan_crank', radius: 6.2, color: 0xe8b44a, accent: 0x4f8f78, stoneColor: 0x3a6d5b });
+    compass2.position.set(4.0, -2.85, -1.0);
     act2.group.add(compass2);
 
     [[-2, 5, 0xffd54f], [10.5, 5.0, 0x9fe8c2], [-4, -3, 0x9fe8c2]].forEach(([lx, lz, col], i) => {

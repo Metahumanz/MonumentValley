@@ -110,10 +110,10 @@
     <div class="preview-group" id="style-buttons">
       <span class="preview-label">方案:</span>
       <button class="preview-btn active" data-style="auto">各章默认</button>
-      <button class="preview-btn" data-style="edge_dots">塔角光点棱 (Ch4)</button>
-      <button class="preview-btn" data-style="gear_turntable">齿轮转盘座 (Ch5)</button>
-      <button class="preview-btn" data-style="equatorial_astrolabe">赤道浑天环 (Ch9)</button>
-      <button class="preview-btn" data-style="sanctum_edge_seals">圣殿棱印 (Ch10)</button>
+      <button class="preview-btn" data-style="plinth_band">石台横槽点带 (Ch4)</button>
+      <button class="preview-btn" data-style="capstan_crank">齿轮绞盘鼓 (Ch5)</button>
+      <button class="preview-btn" data-style="meridian_arch">子午铜拱仪 (Ch9)</button>
+      <button class="preview-btn" data-style="sanctum_spindle">圣殿水平旋榫 (Ch10)</button>
     </div>
     <div class="preview-group" id="viewport-buttons">
       <span class="preview-label">视口:</span>
@@ -178,32 +178,16 @@
         const parent = ring.parent;
         const pos = ring.position.clone();
         const prev = ring.userData.compassRing;
-        const radius = prev?.baseRadius || 6.0;
+        const radius = prev?.baseRadius || 5.4;
         const theme = game.currentLevel?.theme || {};
         const color = new THREE.Color(theme.accent || 0xe8b44a).lerp(new THREE.Color(0xffd54f), 0.55).getHex();
         const accent = theme.accent || 0xc9663f;
-        const isEdge = style === 'edge_dots' || style === 'sanctum_edge_seals';
-        const corners = isEdge && prev?.detents?.every(d => d.hitPoints?.length > 1)
-          ? prev.detents.map((d, idx) => {
-              const nx = Math.sign(d.dirX) || (idx === 0 || idx === 3 ? 1 : -1);
-              const nz = Math.sign(d.dirZ) || (idx < 2 ? 1 : -1);
-              return { x: d.group.position.x, y: d.group.position.y, z: d.group.position.z, h: 2.2, nx, nz };
-            })
-          : isEdge
-            ? [
-                { x: radius * 0.65, y: 0.2, z: radius * 0.65, h: 2.2, nx: 1, nz: 1 },
-                { x: -radius * 0.65, y: 0.2, z: radius * 0.65, h: 2.2, nx: -1, nz: 1 },
-                { x: -radius * 0.65, y: 0.2, z: -radius * 0.65, h: 2.2, nx: -1, nz: -1 },
-                { x: radius * 0.65, y: 0.2, z: -radius * 0.65, h: 2.2, nx: 1, nz: -1 }
-              ]
-            : null;
         parent.remove(ring);
         const idx = game.builder.compassRings.indexOf(ring);
         if (idx >= 0) game.builder.compassRings.splice(idx, 1);
 
-        const next = orbitControl({ style, radius, color, accent, corners });
+        const next = orbitControl({ style, radius, color, accent });
         next.position.copy(pos);
-        if (!isEdge && Math.abs(next.position.y) < 0.5) next.position.y = -2.8;
         parent.add(next);
         game.builder.compassRings.push(next);
       }

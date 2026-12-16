@@ -8,7 +8,7 @@
 
 import {
   dome, minaret, pillar, lantern, pressurePlate, portalDoor, goalAltar, cypress, water, lotusBeacon,
-  waterfallRibbon, slidingArchTower
+  waterfallRibbon, steppedPlinthLift
 } from '../core/props.js';
 import { Rotator, Elevator, HingedBridge } from '../mechanisms.js';
 import { sound } from '../audio.js';
@@ -196,13 +196,13 @@ export const level2 = {
     const a2Lift = new Elevator({
       builder: b, id: 'a2_lift', position: new THREE.Vector3(2, 0, -2),
       axis: 'y', positions: [0, 2], initialIndex: 0,
-      gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
-      handlePalette: 'gold', handleOffset: { x: 0.48, y: 0.85, z: 0, rotY: Math.PI / 2, fixed: true }, handleColor: 0xffd54f,
+      gripStyle: 'dots', gripAxis: 'y', gripDots: 3,
+      handlePalette: 'gold', handleOffset: { x: 0.49, y: -0.52, z: 0, rotY: Math.PI / 2, fixed: true }, handleColor: 0xffd54f,
       act: 2
     }).attach(act2.group);
     a2Lift.addTile(0, 0, 0, 'a2_lift_top', gold, { thickness: 0.34 });
-    a2Lift.group.add(slidingArchTower({
-      lengthZ: 1, shaftDepth: 5.5, roofHeight: 1.8, pal: teak, roofPal: jade, trimPal: gold
+    a2Lift.group.add(steppedPlinthLift({
+      shaftDepth: 5.5, pal: teak, capPal: jade, trimPal: gold
     }));
     a2Lift.locked = true;
 

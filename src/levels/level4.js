@@ -220,18 +220,13 @@ export const level4 = {
     waterMesh.userData.noFrame = true;
     b.group.add(waterMesh);
     const compass = orbitControl({
-      style: 'edge_dots',
+      style: 'plinth_band',
+      radius: 5.4,
       color: 0xffde7a,
       accent: 0xc9663f,
-      stoneColor: 0x4b2e22,
-      corners: [
-        { x: 7.0, y: 1.2, z: 2.5, h: 2.4, dots: 4, nx: 1, nz: 1 },
-        { x: -5.0, y: -0.3, z: 6.5, h: 2.4, dots: 4, nx: -1, nz: 1 },
-        { x: -6.0, y: 0.0, z: -2.5, h: 2.4, dots: 4, nx: -1, nz: -1 },
-        { x: 3.0, y: 0.6, z: -5.5, h: 2.4, dots: 4, nx: 1, nz: -1 }
-      ]
+      stoneColor: 0x5c3928
     });
-    compass.position.set(2.5, 0, 0.0);
+    compass.position.set(2.8, -2.55, 0.2);
     b.group.add(compass);
 
     [[-2, 5, 0xffd54f], [8, 3, 0xffb74d], [8, -3, 0xffe0a0]].forEach(([lx, lz, col], i) => {

@@ -15,7 +15,7 @@ import { brokenBelfry } from '../core/ruins.js';
 import {
   dome, minaret, pillar, lantern, cypress, banner,
   pressurePlate, holdPlate, portalDoor, goalAltar, water, contactShadow, lotusBeacon,
-  windmillSail, waterfallRibbon, sliderHandle, waterChannelTrack, slidingArchTower
+  windmillSail, waterfallRibbon, sliderHandle, waterChannelTrack, tidalRuinLift
 } from '../core/props.js';
 import { Elevator, Rotator, Ferry } from '../mechanisms.js';
 import { pull } from './crossings.js';
@@ -351,17 +351,17 @@ export const level8 = {
     coreArm.locked = true;
     syncCoreArm();
 
-    // Inner Pavilion Sliding Arch-Tower at (-3, y, -5)
+    // Inner Pavilion Tidal Ruin Pier at (-3, y, -5)
     const coreLift = new Elevator({
       builder: b, id: 'core_lift', position: new THREE.Vector3(-3, 1, -5),
       axis: 'y', positions: [1, 2], initialIndex: 0,
-      gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
-      handlePalette: 'gold', handleOffset: { x: 0.48, y: 0.85, z: 0, rotY: Math.PI / 2, fixed: true }, handleColor: 0xffd54f,
+      gripStyle: 'dots', gripAxis: 'y', gripDots: 3,
+      handlePalette: 'gold', handleOffset: { x: 0.49, y: -0.40, z: 0, rotY: Math.PI / 2, fixed: true }, handleColor: 0xffd54f,
       act: 2
     }).attach(act2.group);
     coreLift.addTile(0, 0, 0, 'core_lift_top', gold, { thickness: 0.34 });
-    coreLift.group.add(slidingArchTower({
-      lengthZ: 1, shaftDepth: 5.5, roofHeight: 1.8, pal: teak, roofPal: stone, trimPal: gold
+    coreLift.group.add(tidalRuinLift({
+      shaftDepth: 5.5, pal: teak, stonePal: stone, trimPal: gold
     }));
     coreLift.locked = true;
 
