@@ -15,7 +15,7 @@ import { brokenBelfry } from '../core/ruins.js';
 import {
   dome, minaret, pillar, lantern, cypress, banner,
   pressurePlate, holdPlate, portalDoor, goalAltar, water, contactShadow, lotusBeacon,
-  windmillSail, waterfallRibbon, sliderHandle, waterChannelTrack
+  windmillSail, waterfallRibbon, sliderHandle, waterChannelTrack, slidingArchTower
 } from '../core/props.js';
 import { Elevator, Rotator, Ferry } from '../mechanisms.js';
 import { pull } from './crossings.js';
@@ -75,7 +75,7 @@ export const level8 = {
     const highE = rock.cell(2, 3, -2, { id: 'portal_b' });
     const highW = rock.cell(-2, 3, -2, { id: 'high_seal' });
     rock.cell(3, 3, -2, { walkable: false });
-    rock.cell(0, 2, -2, { walkable: false });
+    rock.cell(0, 1, -2, { walkable: false }); // submerged axle pier below roof_arm swing
 
     // --- 4. Middle Terrace (top y = 1)
     const m1 = rock.cell(-2, 1, 3, { id: 'm1' });
@@ -114,29 +114,58 @@ export const level8 = {
     act1.group.add(fall);
 
     const roofArm = new Rotator({
-      builder: b, id: 'roof_arm', position: new THREE.Vector3(0, 3, -2),
-      axis: 'y', steps: 4, initialStep: 1,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      builder: b, id: 'roof_arm', position: new THREE.Vector3(0, 2.72, -2),
+      axis: 'z', steps: 4, initialStep: 1,
+      dial: true, dialPos: new THREE.Vector3(0, 0, 0.54),
       dialColor: 0x527a68, trimColor: 0xffd54f,
       noRiderMove: true,
       act: 1
     }).attach(act1.group);
-    roofArm.addTile(-1, 0, 0, 'roof_w', warm);
-    roofArm.addTile(0, 0, 0, 'roof_c', warm);
-    roofArm.addTile(1, 0, 0, 'roof_e', warm);
-    roofArm.updateNodes();
+    const roofW = roofArm.addTile(-1, 0.28, 0, 'roof_w', warm, { hitboxOnly: true, w: 0.84, d: 0.84 });
+    const roofC = roofArm.addTile(0, 0.28, 0, 'roof_c', warm, { hitboxOnly: true, w: 0.84, d: 0.84 });
+    const roofE = roofArm.addTile(1, 0.28, 0, 'roof_e', warm, { hitboxOnly: true, w: 0.84, d: 0.84 });
+    roofArm.group.add(new THREE.Mesh(new THREE.BoxGeometry(2.84, 0.56, 0.84), warm.material));
+    for (const tx of [-1, 0, 1]) {
+      for (const sideY of [0.285, -0.285]) {
+        const inlay = new THREE.Mesh(
+          new THREE.BoxGeometry(0.68, 0.02, 0.68),
+          tx === 0 ? gold.material : stone.material
+        );
+        inlay.position.set(tx, sideY, 0);
+        roofArm.group.add(inlay);
+      }
+    }
+    roofArm.group.add(new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.14, 1.06, 12).rotateX(Math.PI / 2),
+      gold.material
+    ));
+    const roofCradle = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.65, 10), gold.material);
+    roofCradle.position.set(0, 1.82, -2);
+    act1.group.add(roofCradle);
+    const syncRoofArm = () => {
+      const signY = Math.cos(roofArm.group.rotation.z) >= 0 ? 0.28 : -0.28;
+      for (const t of [roofW, roofC, roofE]) t.position.y = signY;
+      for (const t of roofArm.tiles) t.local.y = signY;
+      roofArm.updateNodes();
+    };
+    roofArm.onChange = syncRoofArm;
+    syncRoofArm();
 
     const sluice = (id, x, z, positions, index, pal, hasHandle) => {
       const e = new Elevator({
         builder: b, id,
         position: new THREE.Vector3(x, positions[index], z),
         axis: 'y', positions, initialIndex: index,
+        gripStyle: 'dots', gripAxis: 'y', gripDots: 3,
         handlePalette: 'brass', handle: hasHandle,
-        handleOffset: { x: 0, y: 0, z: 0.54 },
+        handleOffset: { x: 0, y: -0.22, z: 0.48, fixed: true },
         noRiderMove: true,
         act: 1
       }).attach(act1.group);
       const tile = e.addTile(0, 0, 0, `${id}_a`, pal, { thickness: 0.7 });
+      const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.82, 2.6, 0.82), pal.material);
+      shaft.position.set(0, -1.95, 0);
+      e.group.add(shaft);
 
       [-0.38, 0.38].forEach(ox => {
         const post = pillar({ height: 0.22, radius: 0.055, pal: gold, plinth: false });
@@ -224,7 +253,7 @@ export const level8 = {
     // West gallery (y = 1) + Buoyant Gate (-3, y, -1)
     const a2PortalA = core.cell(-3, 1, 0, { id: 'a2_portal_a' });
     core.cell(-4, 1, 0, { walkable: false });
-    core.cell(-3, 0, -3, { walkable: false }); // core_arm pier
+    core.cell(-3, -1, -3, { walkable: false }); // submerged axle pier below core_arm swing
 
     // Buoyant Gate at (-3, y, -1): sits at y = 1 during High Tide, sinks to y = 0.2 during Low Tide
     const buoyGroup = new THREE.Group();
@@ -255,8 +284,8 @@ export const level8 = {
     core.cell(6, 1, 2, { walkable: false });
     core.cell(-1, 0, -3, { walkable: false });
 
-    // Inner Pavilion Dais (y = 2) beyond core_arm (-3, 1, -3) & core_lift (-3, y, -5)
-    core.cell(-3, 0, -5, { walkable: false }); // lift shaft base
+    // Inner Pavilion Dais (y = 2) beyond core_arm (-3, 0.72, -3) & core_lift (-3, y, -5)
+    core.cell(-3, -2, -5, { walkable: false }); // lift shaft socket
     const goalCell = core.cell(-3, 2, -6, { id: 'goal' });
     core.cell(-4, 2, -6, { walkable: false });
     core.cell(-3, 2, -7, { walkable: false });
@@ -282,29 +311,58 @@ export const level8 = {
     floatBarge.group.add(bargeHandle);
     b.pickers.push({ object: bargeHandle, kind: 'handle', ref: bargeHandle, mechanism: floatBarge, act: 2 });
 
-    // Inner Aqueduct Rotator at (-3, 1, -3)
+    // Inner Vertical-Plane 3-Tile Aqueduct Drawbridge at (-3, 0.72, -3, axis: 'x')
     const coreArm = new Rotator({
-      builder: b, id: 'core_arm', position: new THREE.Vector3(-3, 1, -3),
-      axis: 'y', steps: 4, initialStep: 0,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      builder: b, id: 'core_arm', position: new THREE.Vector3(-3, 0.72, -3),
+      axis: 'x', steps: 4, initialStep: 1,
+      dial: true, dialPos: new THREE.Vector3(0.54, 0, 0),
       dialColor: 0x527a68, trimColor: 0xffd54f,
       noRiderMove: true,
       act: 2
     }).attach(act2.group);
-    coreArm.addTile(-1, 0, 0, 'ca_w', warm);
-    coreArm.addTile(0, 0, 0, 'ca_c', warm);
-    coreArm.addTile(1, 0, 0, 'ca_e', warm);
+    const caW = coreArm.addTile(0, 0.28, 1, 'ca_w', warm, { hitboxOnly: true, w: 0.84, d: 0.84 });
+    const caC = coreArm.addTile(0, 0.28, 0, 'ca_c', warm, { hitboxOnly: true, w: 0.84, d: 0.84 });
+    const caE = coreArm.addTile(0, 0.28, -1, 'ca_e', warm, { hitboxOnly: true, w: 0.84, d: 0.84 });
+    coreArm.group.add(new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.56, 2.84), warm.material));
+    for (const tz of [-1, 0, 1]) {
+      for (const sideY of [0.285, -0.285]) {
+        const inlay = new THREE.Mesh(
+          new THREE.BoxGeometry(0.68, 0.02, 0.68),
+          tz === 0 ? gold.material : stone.material
+        );
+        inlay.position.set(0, sideY, tz);
+        coreArm.group.add(inlay);
+      }
+    }
+    coreArm.group.add(new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.14, 1.06, 12).rotateZ(Math.PI / 2),
+      gold.material
+    ));
+    const coreCradle = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.65, 10), gold.material);
+    coreCradle.position.set(-3, -0.18, -3);
+    act2.group.add(coreCradle);
+    const syncCoreArm = () => {
+      const signY = Math.cos(coreArm.group.rotation.x) >= 0 ? 0.28 : -0.28;
+      for (const t of [caW, caC, caE]) t.position.y = signY;
+      for (const t of coreArm.tiles) t.local.y = signY;
+      coreArm.updateNodes();
+    };
+    coreArm.onChange = syncCoreArm;
     coreArm.locked = true;
-    coreArm.updateNodes();
+    syncCoreArm();
 
-    // Inner Pavilion Lift at (-3, y, -5)
+    // Inner Pavilion Sliding Arch-Tower at (-3, y, -5)
     const coreLift = new Elevator({
       builder: b, id: 'core_lift', position: new THREE.Vector3(-3, 1, -5),
       axis: 'y', positions: [1, 2], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f,
+      gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
+      handlePalette: 'gold', handleOffset: { x: 0.48, y: 0.85, z: 0, rotY: Math.PI / 2, fixed: true }, handleColor: 0xffd54f,
       act: 2
     }).attach(act2.group);
-    coreLift.addTile(0, 0, 0, 'core_lift_top', gold, { thickness: 0.65 });
+    coreLift.addTile(0, 0, 0, 'core_lift_top', gold, { thickness: 0.34 });
+    coreLift.group.add(slidingArchTower({
+      lengthZ: 1, shaftDepth: 5.5, roofHeight: 1.8, pal: teak, roofPal: stone, trimPal: gold
+    }));
     coreLift.locked = true;
 
     let tideHigh = true;
@@ -331,10 +389,10 @@ export const level8 = {
     // Move it back to the mooring only after crossing onto the arm.
     const gangwayReady = () => tideHigh && !floatBarge.inTransit && floatBarge.index === 2;
     g.rule([a2PortalA, buoyGate], gangwayReady);
-    g.rule([buoyGate, 'ca_w'], () => gangwayReady() && coreArm.stepIndex === 1);
-    g.rule([buoyGate, 'ca_e'], () => gangwayReady() && coreArm.stepIndex === 3);
-    g.rule(['ca_e', 'core_lift_top'], () => coreUnlocked && coreArm.stepIndex === 1 && coreLift.index === 0);
-    g.rule(['ca_w', 'core_lift_top'], () => coreUnlocked && coreArm.stepIndex === 3 && coreLift.index === 0);
+    g.rule([buoyGate, 'ca_w'], () => gangwayReady() && coreArm.stepIndex === 0);
+    g.rule([buoyGate, 'ca_e'], () => gangwayReady() && coreArm.stepIndex === 2);
+    g.rule(['ca_e', 'core_lift_top'], () => coreUnlocked && coreArm.stepIndex === 0 && coreLift.index === 0);
+    g.rule(['ca_w', 'core_lift_top'], () => coreUnlocked && coreArm.stepIndex === 2 && coreLift.index === 0);
     g.rule(['core_lift_top', goalCell], () => coreUnlocked && bargeMoored && coreLift.index === 1);
 
     // Act II decor

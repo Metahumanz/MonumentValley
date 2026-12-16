@@ -8,7 +8,7 @@
 import {
   dome, minaret, pillar, lantern, arch, pressurePlate, portalDoor,
   toggleCrystal, prismRelay, goalAltar, cypress, water, lotusBeacon, banner, floatingObelisk,
-  opticalLens
+  opticalLens, slidingArchTower
 } from '../core/props.js';
 import { Rotator, Elevator, HingedBridge } from '../mechanisms.js';
 import { sound } from '../audio.js';
@@ -87,7 +87,7 @@ export const level3 = {
 
     // ---- 4. North Summit Sanctuary (y = 0 -> 2, aligned directly north of palace_arm step 1)
     const northB = rock.cell(2, 0, -2, { id: 'north_b' });
-    rock.cell(2, -1, -4, { walkable: false, palette: 'deep' }); // lift shaft base
+    rock.cell(2, -3, -4, { walkable: false, palette: 'deep' }); // lift shaft socket
     const goalCell = rock.cell(2, 2, -5, { id: 'goal', palette: 'pale' });
     rock.cell(2, 2, -6, { walkable: false });
     rock.cell(1, 2, -5, { walkable: false });
@@ -99,13 +99,17 @@ export const level3 = {
     }).attach();
     sumBridge.addTile(0, 0, 0, 'sum_db', gold);
 
-    // Summit Lift at (2, y, -4) carrying Ida from y = 0 up to goal (2, 2, -5)
+    // Summit Arch-Tower at (2, y, -4) carrying Ida from y = 0 up to goal (2, 2, -5)
     const northLift = new Elevator({
       builder: b, id: 'north_lift', position: new THREE.Vector3(2, 0, -4),
       axis: 'y', positions: [0, 2], initialIndex: 0,
-      insetRing: true, handleOffset: { x: .5, y: -.12, z: 0, rotY: Math.PI / 2, fixed: true }
+      gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
+      handlePalette: 'plum', handleOffset: { x: 0.48, y: 0.85, z: 0, rotY: Math.PI / 2, fixed: true }, handleColor: 0xffd54f
     }).attach();
-    northLift.addTile(0, 0, 0, 'north_lift_top', pale, { thickness: 0.65 });
+    northLift.addTile(0, 0, 0, 'north_lift_top', pale, { thickness: 0.34 });
+    northLift.group.add(slidingArchTower({
+      lengthZ: 1, shaftDepth: 5.5, roofHeight: 1.8, pal: plum, roofPal: pale, trimPal: gold
+    }));
     northLift.locked = true;
 
     // Distant framing spires cleanly behind the courtyard

@@ -311,8 +311,9 @@ export class GameApp {
         const orbiting = !!(this.cameraRig && this.cameraRig.isOrbiting);
         const held = this.input.gesture?.picker?.detent;
         const hovered = this.input.hoveredPicker?.detent;
+        const pressingOrbit = !!(this.input.gesture && this.input.gesture.orbitScene);
         const hovering = !!(held || hovered);
-        const active = orbiting || hovering;
+        const active = orbiting || hovering || pressingOrbit;
         const alpha = 1 - Math.exp(-9.0 * Math.min(dt || 0.016, 0.05));
         const orbitAngle = this.cameraRig ? this.cameraRig.orbitAngle : 0;
         const lockedStop = orbit && this.input.gesture.snap;
@@ -329,7 +330,7 @@ export class GameApp {
           const ready = !!lockedStop;
           if (data.updateView) {
             data.ready = ready;
-            data.updateView({ camDir, active, ready, orbiting, held, hovered, nearestView, breathe, alpha, dt, accentColor });
+            data.updateView({ camDir, active, ready, orbiting, held, hovered, pressingOrbit, nearestView, breathe, alpha, dt, accentColor });
             continue;
           }
           if (ready !== !!data.ready) {

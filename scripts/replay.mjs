@@ -570,7 +570,7 @@ const dragControl = (m, scan, direction = 1) => {
       assert.ok(!m.locked && !m.inTransit && (m.stepIndex ?? m.index) === before);
     }
   }
-  return () => assert.equal(m.stepIndex ?? m.index, m.id === 'crow_bell' ? 0 : after, m.id+' detent');
+  return () => assert.equal(m.stepIndex ?? m.index, (m.id === 'crow_bell' || m.id === 'a2_bell') ? 0 : after, m.id+' detent');
 };
 
 // Suppress one control per run. The full pointer replays below must clear the same routes.
@@ -584,7 +584,7 @@ for (const [id, route] of plans) {
   if (id === 9) for (const name of ['monolith', 'x_gimbal', 'crown_gimbal']) controls.add(name);
   if (id === 10) {
     controls.add('a3_gimbal');
-    assert.equal(controls.size, 14);
+    assert.equal(controls.size, 13);
   }
   for (const missing of controls) {
     game.loadLevel(id, { showCurtain: false });
@@ -624,14 +624,14 @@ const alternatives = [
   ...forks,
   [4, '@1 lift_a_top #lift_a #lift_a clutch_tile #top_arm lift_a_top -lift_a @0 #lift_b east_seal lift_b_top #lift_b top_w @3 goal'],
   [5, routes[4].replace("#gear_a #gear_a", "-gear_a -gear_a")],
-  [6, 'plate #crow_lift #crow_bell #crow_lift #roost_arm #crow_bell #roost_arm west5 goal'],
-  [6, '#crow_lift plate #roost_arm #crow_bell #roost_arm #crow_lift goal'],
+  [6, routes[5].replace('#roost_flip', '-roost_flip').replace('#a2_belfry_flip', '-a2_belfry_flip')],
+  [6, 'plate sh_e -east_shuttle pil_low_s #rook_pillar #east_shuttle #crow_bell perch_stairs_0 -roost_flip act_portal a2_la_tile #a2_lift_a a2_clutch #a2_bell #a2_lift_b -a2_belfry_flip goal'],
   [8, routes[7].replace('#tower_latch ', '').replace('#sluice ', '#sluice #tower_latch ')],
   [9, routes[8].replace('a2_top #orr_a #orr_b @3', '@3 a2_top #orr_b #orr_a')],
   [10, routes[9]
     .replace('bal_a_top #bal_a a2_unlock #crow_arm #crow_bell #tower_latch', '#tower_latch #crow_arm bal_a_top #bal_a a2_unlock #crow_bell')
-    .replace('#crown_hoist #a3_barge', '#a3_barge #crown_hoist')
-    .replace('#a3_lift @2', '@2 #a3_lift')]
+    .replace('#a3_vert_bridge', '-a3_vert_bridge')
+    .replace('a3_crown_ledge @3', '@3 a3_crown_ledge')]
 ];
 // Try wrong stops, abandon a partial crossing or send the ferry away.
 // Every recovery continues from the disrupted state without restarting.
@@ -641,11 +641,11 @@ const recovery = [
   [3, routes[2].replace('bell_seal', 'bell_seal #palace_arm -palace_arm')],
   [4, routes[3].replace('clutch_tile', 'clutch_tile #lift_b -lift_b')],
   [5, routes[4].replace('gb_c', 'gb_c #gear_b -gear_b')],
-  [6, routes[5].replace('west5', 'west5 #roost_arm -roost_arm')],
+  [6, routes[5].replace('west5', 'west5 #rook_pillar -rook_pillar').replace('a2_clutch #a2_bell', 'a2_clutch #a2_lift_b -a2_lift_b #a2_bell')],
   [7, routes[6].replace('west_seal', 'stone3 west_seal -totem_ferry #totem_ferry')],
   [8, forks.find(([id]) => id === 8)[1].replace('core_seal', 'core_seal #float_barge -float_barge')],
   [9, routes[8].replace('a2_prism', 'a2_prism a2_mid2 a2_prism a2_mid2 a2_prism')],
-  [10, routes[9].replace('a3_ge', '#a3_arm #a3_lift #crown_hoist -a3_lift -a3_arm a3_ge').replace('a3_launch #crown_hoist', 'a3_launch -a3_barge #a3_barge')]
+  [10, routes[9].replace('a3_ge', '#a3_vert_bridge -a3_vert_bridge a3_ge').replace('a3_north_pier #a3_vert_bridge', 'a3_north_pier -a3_pillar #a3_pillar #a3_vert_bridge')]
 ];
 const standard = order.map(i => [i+1, routes[i]]);
 for (const run of [...standard, ...alternatives, ...recovery]) {
@@ -793,10 +793,10 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
       }
       // Ring before lining up the perch or raising the lift. The bird must
       // stay put, the rope must reset and the same drag must still work later.
-      if ((id === 6 && (token === 'plate' || token === 'west5')) ||
+      if ((id === 6 && token === 'west5') ||
           (id === 10 && token === 'a2_unlock')) {
         const rope = mechanisms.find(m => m.id === 'crow_bell');
-        const blocked = id === 10 ? 'a2_db' : 'crow_lift_top';
+        const blocked = id === 10 ? 'a2_db' : 'pil_low_n';
         const checkReturn = dragControl(rope, scan);
         settleRoute();
         checkReturn();
@@ -809,17 +809,12 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         if (token === '#prism_slide') assert.equal(lvlGraph.getPortalTarget('portal_b'), 'portal_c');
         if (token === 'portal_c') assert.deepEqual(lvlGraph.findPath(here(), 'cC'), ['portal_c', 'cA', 'cC']);
         if (token === '#crow_bell') assert.equal(lvlGraph.isNodeActive(lvlGraph.nodes.get('a2_db')), false);
-        if (token === '#crown_hoist') assert.equal(lvlGraph.findPath(here(), 'a3_opt_0'), null);
-        if (token === 'a3_ac') assert.equal(lvlGraph.findPath(here(), 'a3_lift_top'), null);
-        if (token === '#a3_lift') assert.equal(lvlGraph.findPath(here(), 'goal'), null);
-        if (token === '@2') assert.deepEqual(lvlGraph.findPath(here(), 'goal'), ['a3_lift_top', 'crown_opt', 'goal']);
+        if (token === 'a3_pil_low') assert.equal(mechanisms.find(m => m.id === 'a3_pillar').locked, true);
+        if (token === 'a3_north_pier' && !alternate) assert.equal(lvlGraph.findPath(here(), 'a3_crown_ledge'), null);
+        if (token === '@3' && game.activeAct === 3) assert.deepEqual(lvlGraph.findPath(here(), 'goal'), ['a3_crown_ledge', 'crown_opt', 'goal']);
       }
-      if (id === 6 && (token === '#crow_bell' || token === '#roost_arm')) {
-        game._onFrame(1, 0.016);
-        const joint = game.builder.group.getObjectByName('roost_joint');
-        const connected = mechanisms.find(m=>m.id==='roost_arm').stepIndex % 2 === 0;
-        assert.equal(joint.userData.complete, connected);
-        assert.equal(!!lvlGraph.findPath('east6', 'nw_west'), connected);
+      if (id === 6 && token === 'perch_stairs_0') {
+        assert.equal(mechanisms.find(m => m.id === 'roost_flip').locked, false);
       }
       if (id === 3 && here() === 'bell_seal') {
         assert.equal(lvlGraph.findPath('east_b', 'lift_seal'), null, 'prism must redirect the portal');

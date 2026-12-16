@@ -89,6 +89,9 @@ export const level4 = {
     spire.cell(8, 6, -9, { walkable: false });
     spire.cell(7, 6, -10, { walkable: false });
 
+    // Ground entry bastion (-2, 2, 6) & east shrine bastion (9, 4, 2) for grounded corner pilasters
+    rock.cell(-2, 1, 6, { walkable: false, palette: 'clay' });
+    rock.cell(9, 3, 2, { walkable: false, palette: 'clay' });
     // Background skyline
     const sky = b.terrain({ name: 'sky', palette: 'deep', baseY: -11 });
     sky.cell(1, 3, -3, { walkable: false });
@@ -216,8 +219,19 @@ export const level4 = {
     waterMesh.position.y = -3.4;
     waterMesh.userData.noFrame = true;
     b.group.add(waterMesh);
-    const compass = orbitControl({ style: 'plinth_arcs', radius: 5.8, color: 0xe8b44a, accent: 0xc9663f, stoneColor: 0xd9a183 });
-    compass.position.set(3.0, -3.15, -1.5);
+    const compass = orbitControl({
+      style: 'edge_dots',
+      color: 0xffde7a,
+      accent: 0xc9663f,
+      stoneColor: 0x4b2e22,
+      corners: [
+        { x: 7.0, y: 1.2, z: 2.5, h: 2.4, dots: 4, nx: 1, nz: 1 },
+        { x: -5.0, y: -0.3, z: 6.5, h: 2.4, dots: 4, nx: -1, nz: 1 },
+        { x: -6.0, y: 0.0, z: -2.5, h: 2.4, dots: 4, nx: -1, nz: -1 },
+        { x: 3.0, y: 0.6, z: -5.5, h: 2.4, dots: 4, nx: 1, nz: -1 }
+      ]
+    });
+    compass.position.set(2.5, 0, 0.0);
     b.group.add(compass);
 
     [[-2, 5, 0xffd54f], [8, 3, 0xffb74d], [8, -3, 0xffe0a0]].forEach(([lx, lz, col], i) => {

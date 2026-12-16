@@ -66,18 +66,14 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle 
       // inflating the bounding box around hidden rear-hemisphere segments.
       const compass = o.userData.compassRing;
       if (compass) {
-        if (o.userData.isOrbitControl) {
-          const camLenXZ = Math.hypot(dir.x, dir.z) || 1;
-          const cx = dir.x / camLenXZ, cz = dir.z / camLenXZ;
-          const minDot = compass.frontOnly ? 0.52 : -0.18;
+        if (compass.isEmbedded || o.userData.isOrbitControl) {
           for (const det of compass.detents) {
-            if (det.dirX * cx + det.dirZ * cz <= minDot) continue;
             det.group.getWorldPosition(v);
             const r = v.dot(right), u = v.dot(up);
-            minR = Math.min(minR, r - 0.56);
-            maxR = Math.max(maxR, r + 0.56);
-            minU = Math.min(minU, u - 0.62);
-            maxU = Math.max(maxU, u + 0.42);
+            minR = Math.min(minR, r - 1.15);
+            maxR = Math.max(maxR, r + 1.15);
+            minU = Math.min(minU, u - 1.15);
+            maxU = Math.max(maxU, u + 1.15);
           }
           return;
         }
@@ -209,24 +205,42 @@ export class CameraRig {
     }
     const rotPad = opts.padding ? Math.min(opts.padding, 1.18) : 1.16;
     const stableOpts = { ...opts, padding: rotPad };
-    let unifiedZoom = 0, current;
-    for (let v = 0; v < 4; v++) {
-      const f = this.computeFrame(builder, activeAct, stableOpts, v * (Math.PI / 2));
-      if (Math.abs(orbitAngle - v * Math.PI / 2) < 1e-7) current = f;
+    const cur = this.computeFrame(builder, activeAct, stableOpts, orbitAngle);
+    const pivot = compassCenter(builder, activeAct, cur.target);
+    const samples = [];
+    for (let k = 0; k < 8; k++) {
+      const ang = k * (Math.PI / 4);
+      samples.push({ ang, f: this.computeFrame(builder, activeAct, stableOpts, ang) });
+    }
+    let unifiedZoom = 0;
+    for (const { f } of samples) {
       if (f.zoom > unifiedZoom) unifiedZoom = f.zoom;
+    }
+    // Keep zoom identical across all 4 settled views while accounting for rigid drag offset around pivot
+    for (let b = 0; b < 8; b += 2) {
+      const base = samples[b];
+      for (const { ang, f } of samples) {
+        const dragTgt = base.f.target.clone().sub(pivot).applyAxisAngle(vertical, -(ang - base.ang)).add(pivot);
+        const d = f.target.clone().sub(dragTgt);
+        const dir = getCamDir(ang);
+        const right = getCamRight(ang);
+        const up = new THREE.Vector3().crossVectors(dir, right).normalize();
+        const extraR = 2 * Math.abs(d.dot(right)) / Math.max(0.25, this.aspect);
+        const extraU = 2 * Math.abs(d.dot(up));
+        unifiedZoom = Math.max(unifiedZoom, f.zoom + Math.max(extraR, extraU));
+      }
       // Free orbit has no fixed water-ring centre. Keep the projected sweep
       // of each handle inside the side edges between quarter-turn views.
       if (!builder.compassRings.length) {
         for (const m of builder.mechanisms) {
           if (!m.handle || (m.act && m.act !== activeAct)) continue;
           const pos = m.group.position;
-          const radius = Math.hypot(pos.x-f.target.x, pos.z-f.target.z) + 1.25;
-          unifiedZoom = Math.max(unifiedZoom, 2*radius / this.aspect);
+          const radius = Math.hypot(pos.x - base.f.target.x, pos.z - base.f.target.z) + 1.25;
+          unifiedZoom = Math.max(unifiedZoom, 2 * radius / this.aspect);
         }
       }
     }
-    const cur = current || this.computeFrame(builder, activeAct, stableOpts, orbitAngle);
-    return { target: cur.target, zoom: unifiedZoom || cur.zoom };
+    return { target: cur.target, zoom: unifiedZoom };
   }
 
   frameLevel(builder, activeAct = 0, opts = {}) {

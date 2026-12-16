@@ -6,7 +6,7 @@
 
 import { nearestStop, railPosition, turnDrag, rebound } from './systems/Detents.js';
 import { sound } from './audio.js';
-import { girder, dial, sliderHandle } from './core/props.js';
+import { girder, dial, sliderHandle, dotRailGrip } from './core/props.js';
 
 const ISO_DIR = new THREE.Vector3(1, 1, 1).normalize();
 
@@ -172,6 +172,7 @@ class MechanismBase {
 
   setHandleState(state = 'idle') {
     this._handleTargetScale = state === 'drag' ? 1.12 : (state === 'hover' ? 1.07 : 1.0);
+    this.handle?.userData?.setState?.(state);
   }
 
   _placeGrip(dir) {
@@ -695,12 +696,21 @@ export class Elevator extends MechanismBase {
     this.dragDelta = 0;
 
     if (opts.handle !== false) {
-      const h = sliderHandle({
-        pal: this.b.get(opts.handlePalette || 'gold') || this.b.get('brass'),
-        color: opts.handleColor || 0xffd54f,
-        insetRing: opts.insetRing,
-        rideable: !this.noRiderMove
-      });
+      const pal = this.b.get(opts.handlePalette || 'gold') || this.b.get('brass');
+      const h = opts.gripStyle === 'dots'
+        ? dotRailGrip({
+            count: opts.gripDots || 4,
+            axis: opts.gripAxis || this.axis,
+            pal,
+            color: opts.handleColor || 0xffd54f,
+            rideable: !this.noRiderMove
+          })
+        : sliderHandle({
+            pal,
+            color: opts.handleColor || 0xffd54f,
+            insetRing: opts.insetRing,
+            rideable: !this.noRiderMove
+          });
       const off = opts.handleOffset || {};
       const ox = off.x !== undefined ? off.x : 0;
       const oy = off.y !== undefined ? off.y : 0;
@@ -709,24 +719,25 @@ export class Elevator extends MechanismBase {
       if (off.rotY) h.rotation.y = off.rotY;
       this._handleBaseOffset = { x: ox, y: oy, z: oz, rotY: off.rotY || 0 };
       const radXZ = Math.hypot(ox, oz);
-      this._compactHandle = !off.fixed && this.axis === 'y' && radXZ > 0.1 && radXZ < 0.8;
+      this._compactHandle = opts.gripStyle !== 'dots' && !off.fixed && this.axis === 'y' && radXZ > 0.1 && radXZ < 0.8;
       this.group.add(h);
       this.handle = h;
-      this._mountGrip();
+      if (opts.gripStyle !== 'dots') this._mountGrip();
 
       // Dormant lock seal bezel shown when lift is locked
+      const sealY = opts.gripStyle === 'dots' ? 0 : -0.18;
       const lockCap = new THREE.Group();
       const sealPlate = new THREE.Mesh(
         new THREE.BoxGeometry(0.32, 0.20, 0.10),
         new THREE.MeshBasicMaterial({ color: 0x3b4454 })
       );
-      sealPlate.position.y = -0.18;
+      sealPlate.position.y = sealY;
       lockCap.add(sealPlate);
       const sealSlot = new THREE.Mesh(
         new THREE.BoxGeometry(0.18, 0.05, 0.12),
         new THREE.MeshBasicMaterial({ color: 0x6f7f94 })
       );
-      sealSlot.position.y = -0.18;
+      sealSlot.position.y = sealY;
       lockCap.add(sealSlot);
       lockCap.position.copy(h.position);
       if (off.rotY) lockCap.rotation.y = off.rotY;

@@ -2,7 +2,7 @@
 export function forkRoutes(routes) {
   return [
     [5, routes[4].replace('gb_c #gear_b @3 a2_top', 'a2_mid #gear_a @3 gear_balcony_0 a2_top'), 'gear_balcony_0', 'a2_opt'],
-    [6, 'plate #crow_lift #roost_arm #crow_bell #roost_arm #crow_lift crow_lift_top #crow_lift goal', 'perch_stairs_0', 'west2'],
+    [6, routes[5].replace('west5 #rook_pillar #crow_bell -rook_pillar', 'pil_low_s #rook_pillar #crow_bell perch_stairs_0'), 'perch_stairs_0', 'west2'],
     [7, routes[6].replace('#totem_ferry west_seal #totem_ferry #totem_ferry',
       'totem_top #totem_ferry #totem_ferry #totem_ferry west_seal stone3'), 'totem_top', 'stone0'],
     [8, routes[7].replace('#tide_arch #tide_arch #tide_arch #tower_latch core_seal',

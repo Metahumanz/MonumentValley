@@ -1105,6 +1105,139 @@ export function sliderHandle({ pal, color = 0xffd54f, rideable = true, insetRing
   return g;
 }
 
+/**
+ * Architectural recessed bezel inlaid with circular brass dots (vertical or horizontal slide rail).
+ * Supports idle/hover/drag illumination without extra overlays or hints.
+ */
+export function dotRailGrip({ count = 4, axis = 'y', pal, color = 0xffd54f, glowColor = 0xfff6d2, rideable = true } = {}) {
+  const g = new THREE.Group();
+  g.userData = { isHandle: true, rideable };
+
+  const baseHex = pal ? pal.shade.getHex() : 0x513d87;
+  const trimHex = color;
+  const isVert = axis === 'y';
+  const span = Math.max(0.54, (count - 1) * 0.22 + 0.22);
+
+  const plateMat = new THREE.MeshBasicMaterial({ color: baseHex });
+  const rimMat = new THREE.MeshBasicMaterial({ color: pal ? pal.core.getHex() : 0x352c63 });
+  const slotMat = new THREE.MeshBasicMaterial({ color: trimHex, transparent: true, opacity: 0.65 });
+  const haloMat = new THREE.MeshBasicMaterial({ color: glowColor, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false });
+  const dotMat = new THREE.MeshBasicMaterial({ color: trimHex });
+
+  const body = new THREE.Mesh(
+    facet(new THREE.BoxGeometry(isVert ? 0.22 : span, isVert ? span : 0.22, 0.12)),
+    rimMat
+  );
+  const facePlate = new THREE.Mesh(
+    facet(new THREE.BoxGeometry(isVert ? 0.16 : span - 0.06, isVert ? span - 0.06 : 0.16, 0.04)),
+    plateMat
+  );
+  facePlate.position.z = 0.055;
+  const groove = new THREE.Mesh(
+    new THREE.BoxGeometry(isVert ? 0.026 : span - 0.18, isVert ? span - 0.18 : 0.026, 0.02),
+    slotMat
+  );
+  groove.position.z = 0.072;
+  g.add(body, facePlate, groove);
+
+  const dots = [];
+  for (let i = 0; i < count; i++) {
+    const t = count > 1 ? (i / (count - 1) - 0.5) * (span - 0.24) : 0;
+    const x = isVert ? 0 : t;
+    const y = isVert ? t : 0;
+
+    const halo = new THREE.Mesh(new THREE.RingGeometry(0.042, 0.078, 14), haloMat);
+    halo.position.set(x, y, 0.082);
+    const pip = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.038, 0.038, 0.024, 12).rotateX(Math.PI / 2),
+      dotMat
+    );
+    pip.position.set(x, y, 0.080);
+    g.add(halo, pip);
+    dots.push(pip);
+  }
+
+  const idleCol = new THREE.Color(trimHex);
+  const hoverCol = new THREE.Color(trimHex).lerp(new THREE.Color(glowColor), 0.55);
+  const dragCol = new THREE.Color(glowColor);
+
+  g.userData.setState = (state = 'idle') => {
+    const active = state === 'drag';
+    const hov = state === 'hover';
+    dotMat.color.copy(active ? dragCol : hov ? hoverCol : idleCol);
+    slotMat.color.copy(active ? dragCol : hov ? hoverCol : idleCol);
+    slotMat.opacity = active ? 0.96 : hov ? 0.86 : 0.62;
+    haloMat.opacity = active ? 0.65 : hov ? 0.40 : 0.16;
+  };
+
+  return g;
+}
+
+/**
+ * Grounded 2-bay sliding arch-tower housing a walk-through gallery at y_local=0,
+ * a deep subterranean shaft into water, and a carved arched stone superstructure above.
+ */
+export function slidingArchTower({
+  lengthZ = 2,
+  shaftDepth = 6.5,
+  roofHeight = 1.9,
+  pal,
+  roofPal,
+  trimPal,
+  pilaster = 'x+'
+} = {}) {
+  const g = new THREE.Group();
+  const baseP = pal || makePalette(0x513d87);
+  const topP = roofPal || baseP;
+  const trimP = trimPal || goldPalette(0xf0c14b);
+  const zCenter = (lengthZ - 1) * 0.5;
+  const deckBottom = -0.34;
+  const deckTop = 0.0;
+
+  // Deep subterranean stone shaft anchored below water (zero floating)
+  const shaft = solid(new THREE.BoxGeometry(0.88, shaftDepth, lengthZ - 0.12), baseP);
+  shaft.position.set(0, deckBottom - shaftDepth / 2, zCenter);
+  g.add(shaft);
+
+  // Brass vertical corner slide rails along the shaft flanks
+  for (const sx of [-0.45, 0.45]) {
+    for (const sz of [zCenter - (lengthZ * 0.5 - 0.14), zCenter + (lengthZ * 0.5 - 0.14)]) {
+      const rib = solid(new THREE.BoxGeometry(0.05, shaftDepth * 0.72, 0.05), trimP);
+      rib.position.set(sx, deckBottom - shaftDepth * 0.36, sz);
+      g.add(rib);
+    }
+  }
+
+  // Carved upper arch crown & side buttress piers clearing the central walk corridor
+  const clearH = Math.max(1.25, roofHeight - 0.45);
+  for (const sx of [-0.36, 0.36]) {
+    for (const sz of [zCenter - (lengthZ * 0.5 - 0.16), zCenter + (lengthZ * 0.5 - 0.16)]) {
+      const pier = solid(new THREE.BoxGeometry(0.14, clearH, 0.18), baseP);
+      pier.position.set(sx, deckTop + clearH / 2, sz);
+      g.add(pier);
+    }
+  }
+
+  // Arched roof canopy + brass frieze + stepped battlement cap
+  const crownH = 0.42;
+  const roof = solid(new THREE.BoxGeometry(0.86, crownH, lengthZ - 0.12), topP);
+  roof.position.set(0, deckTop + clearH + crownH / 2, zCenter);
+  const cornice = solid(new THREE.BoxGeometry(0.90, 0.08, lengthZ - 0.08), trimP);
+  cornice.position.set(0, deckTop + clearH + crownH + 0.04, zCenter);
+  const turret = solid(new THREE.BoxGeometry(0.56, 0.22, 0.56), topP);
+  turret.position.set(0, deckTop + clearH + crownH + 0.19, zCenter);
+  g.add(roof, cornice, turret);
+
+  if (pilaster === 'x+' || pilaster === 'z+') {
+    const isX = pilaster === 'x+';
+    const wall = solid(new THREE.BoxGeometry(isX ? 0.08 : 0.26, clearH + 0.1, isX ? 0.26 : 0.08), baseP);
+    wall.position.set(isX ? 0.39 : 0, deckTop + (clearH + 0.1) / 2 - 0.05, isX ? 0 : 0.39);
+    g.add(wall);
+  }
+
+  return g;
+}
+
 /* -------------------------------------------------------------- ambience */
 
 /** Soft contact-shadow decal used under characters and mechanisms. */

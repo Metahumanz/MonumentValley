@@ -8,7 +8,7 @@
 
 import {
   dome, minaret, pillar, lantern, pressurePlate, portalDoor, goalAltar, cypress, water, lotusBeacon,
-  waterfallRibbon
+  waterfallRibbon, slidingArchTower
 } from '../core/props.js';
 import { Rotator, Elevator, HingedBridge } from '../mechanisms.js';
 import { sound } from '../audio.js';
@@ -76,7 +76,8 @@ export const level2 = {
       builder: b, id: 'dual_slider',
       position: new THREE.Vector3(2, 0, 0),
       axis: 'x', positions: [2, 3, 4], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0, y: -0.1, z: 3.54 }, handleColor: 0xffd54f,
+      gripStyle: 'dots', gripAxis: 'x', gripDots: 3,
+      handlePalette: 'gold', handleOffset: { x: 0, y: -0.22, z: 3.48, fixed: true }, handleColor: 0xffd54f,
       act: 1
     }).attach(act1.group);
     slider.addTile(0, 0, 3, 'slide_low', gold, { thickness: 0.8 });
@@ -186,7 +187,7 @@ export const level2 = {
 
     // Inner North Court (y = 0 -> Lift y = 2 -> Altar)
     const a2CyanB = cloister.cell(2, 0, -1, { id: 'a2_cyan_b' });
-    cloister.cell(2, -1, -2, { walkable: false, palette: 'deepjade' }); // lift shaft base
+    cloister.cell(2, -3, -2, { walkable: false, palette: 'deepjade' }); // lift shaft socket
     const a2Top = cloister.cell(2, 2, -3, { id: 'a2_top' });
     const goalCell = cloister.cell(2, 2, -4, { id: 'goal' });
     cloister.cell(1, 2, -4, { walkable: false });
@@ -195,10 +196,14 @@ export const level2 = {
     const a2Lift = new Elevator({
       builder: b, id: 'a2_lift', position: new THREE.Vector3(2, 0, -2),
       axis: 'y', positions: [0, 2], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f,
+      gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
+      handlePalette: 'gold', handleOffset: { x: 0.48, y: 0.85, z: 0, rotY: Math.PI / 2, fixed: true }, handleColor: 0xffd54f,
       act: 2
     }).attach(act2.group);
-    a2Lift.addTile(0, 0, 0, 'a2_lift_top', gold, { thickness: 0.65 });
+    a2Lift.addTile(0, 0, 0, 'a2_lift_top', gold, { thickness: 0.34 });
+    a2Lift.group.add(slidingArchTower({
+      lengthZ: 1, shaftDepth: 5.5, roofHeight: 1.8, pal: teak, roofPal: jade, trimPal: gold
+    }));
     a2Lift.locked = true;
 
     let a2Unlocked = false;

@@ -13,7 +13,7 @@ import {
   dome, minaret, pillar, lantern, banner, sliderHandle,
   pressurePlate, holdPlate, prismRelay, portalDoor, goalAltar, water, contactShadow, gearRing, couplingCollar,
   lotusBeacon, counterweightChain, waterChannelTrack, armillaryRing, floatingObelisk,
-  opticalMarker
+  opticalMarker, slidingArchTower
 } from '../core/props.js';
 import { orbitControl } from '../core/orbitControls.js';
 import {
@@ -113,8 +113,19 @@ export const level10 = {
     voidSea1.userData.noFrame = true;
     act1.group.add(voidSea1);
 
-    const compass1 = orbitControl({ style: 'sanctum_plinth', radius: 6.9, color: 0xf0c14b, accent: 0x6f56b0, stoneColor: 0x352c63 });
-    compass1.position.set(0, -1.44, -0.5);
+    const compass1 = orbitControl({
+      style: 'sanctum_edge_seals',
+      color: 0xf0c14b,
+      accent: 0x6f56b0,
+      stoneColor: 0x352c63,
+      corners: [
+        { x: 4.5, y: -0.2, z: 3.5, h: 2.1, nx: 1, nz: 1 },
+        { x: -4.5, y: -0.2, z: 4.5, h: 2.1, nx: -1, nz: 1 },
+        { x: -5.5, y: 0.4, z: -2.5, h: 2.4, nx: -1, nz: -1 },
+        { x: 4.5, y: -0.2, z: -4.5, h: 2.1, nx: 1, nz: -1 }
+      ]
+    });
+    compass1.position.set(0, 0, 0);
     act1.group.add(compass1);
 
     const arm = new Rotator({
@@ -471,8 +482,19 @@ export const level10 = {
     voidSea2.userData.noFrame = true;
     act2.group.add(voidSea2);
 
-    const compass2 = orbitControl({ style: 'sanctum_plinth', radius: 5.6, color: 0xf0c14b, accent: 0x8c7fc4, stoneColor: 0x382a5f });
-    compass2.position.set(0.5, -1.54, -1.5);
+    const compass2 = orbitControl({
+      style: 'sanctum_edge_seals',
+      color: 0xf0c14b,
+      accent: 0x8c7fc4,
+      stoneColor: 0x382a5f,
+      corners: [
+        { x: 3.0, y: 0.2, z: 3.0, h: 2.2, nx: 1, nz: 1 },
+        { x: -1.0, y: -0.8, z: 5.0, h: 1.3, dots: 3, nx: -1, nz: 1 },
+        { x: -3.0, y: 0.2, z: -2.0, h: 2.2, nx: -1, nz: -1 },
+        { x: 2.0, y: 0.2, z: -3.0, h: 2.2, nx: 1, nz: -1 }
+      ]
+    });
+    compass2.position.set(0.5, 0, -1.5);
     act2.group.add(compass2);
     [[-1, 0, 0], [-2, 2, -3], [0, 4, -6]].forEach(([mx, my, mz], i) => {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l10Opt2_${i}`, soft: true, act: 2 });
@@ -493,30 +515,23 @@ export const level10 = {
       crown.cell(tx, -2.0, tz, { walkable: false, palette: (tx === -3 && tz === -3) ? 'gold' : 'violet' });
     }
 
-    // West Optical Launchpad (y = 1) -> (-4, 1, -2)
+    // West Dock & Launchpad (y = 1) -> grounded Pillar Shaft (-4, y, -4..-3) -> North Pier (-4, 3, -5)
     const a3West = crown.cell(-4, 1, -1, { id: 'a3_west' });
     const a3Launch = crown.cell(-4, 1, -2, { id: 'a3_launch' });
     crown.cell(-5, 1, -1, { walkable: false, palette: 'violet' });
 
-    // A suspended carriage starts in full view, two bays west and one storey high.
-    const a3Risers = new THREE.Group();
-    a3Risers.position.set(-2, 1.35, 0);
-    act3.group.add(a3Risers);
-    const a3OptTerrain = b.terrain({ name: 'a3Opt', support: 'z', palette: 'gold', grounded: false, parent: a3Risers, act: 3 });
-    const a3Opt0 = a3OptTerrain.cell(-5, 0, -4, { id: 'a3_opt_0' });
-    const a3Opt = a3OptTerrain.cell(-5, 0, -5, { id: 'a3_opt' });
-    const a3TopTerrain = b.terrain({ name: 'a3Top', palette: 'marble', grounded:false, support:'z', parent: a3Risers, act: 3 });
-    const a3C0 = a3TopTerrain.cell(-5, 0, -6, { id: 'a3_c0' });
+    // North Pier (y = 3) & Crown Bridgehead Ledge (y = 3) flanking the Vertical Arch-Bridge pivot at (-4, 2.72, -7)
+    const a3NorthPier = crown.cell(-4, 3, -5, { id: 'a3_north_pier', palette: 'marble' });
+    crown.cell(-4, 1, -7, { walkable: false, palette: 'violet' }); // submerged axle pier below swing clearance
+    const a3CrownLedge = crown.cell(-4, 3, -9, { id: 'a3_crown_ledge', palette: 'gold' });
 
-    crown.cell(-5, -1, -8, { walkable: false, palette: 'violet' }); // crown rotator pier
-    const a3C1 = crown.cell(-5, 0, -10, { id: 'a3_c1' });
-    crown.cell(-5, -1, -11, { walkable: false, palette: 'violet' }); // final lift pier
-    // Floating Golden Dawn Crown Sanctuary (y = 3): View 2 (180°) non-Euclidean bridge from a3_lift_top (-5, 1, -11)!
-    const crownFloat = b.terrain({ name: 'crownFloat', support: 'z', palette: 'marble', grounded: false, act: 3 });
-    const crownOpt = crownFloat.cell(-7, 3, -14, { id: 'crown_opt' });
-    const goalCell = crownFloat.cell(-7, 3, -15, { id: 'goal', palette: 'gold' });
-    crownFloat.cell(-8, 3, -15, { walkable: false, palette: 'violet' });
-    crownFloat.cell(-7, 3, -16, { walkable: false, palette: 'violet' });
+    // Grounded Crown Temple (y = 5): View 3 (270°, sx=+1, sz=-1) optical bridge from a3_crown_ledge (-4,3,-9)!
+    // (-4, 3, -9) + (0, 0, -1) + 2*(+1, +1, -1) = (-2, 5, -12) = crown_opt
+    const crownOpt = crown.cell(-2, 5, -12, { id: 'crown_opt', palette: 'gold' });
+    const goalCell = crown.cell(-2, 5, -13, { id: 'goal', palette: 'gold' });
+    crown.cell(-3, 5, -13, { walkable: false, palette: 'violet' });
+    crown.cell(-1, 5, -13, { walkable: false, palette: 'violet' });
+    crown.cell(-2, 5, -14, { walkable: false, palette: 'violet' });
 
     // Mechanism 1: Z-Axis Crown Gimbal (3, 0.5, 2)
     const a3Gimbal = new Rotator({
@@ -542,7 +557,7 @@ export const level10 = {
     });
     a3Gimbal.updateNodes();
 
-    // Mechanism 2: 4-Station L-Track Totem Companion (S2 disembarks to West, S3 drives the carriage)
+    // Mechanism 2: 4-Station L-Track Totem Companion (S2 docks West, S3 releases Pillar Clutch)
     const a3Totem = new Totem('a3_totem', { rideable: true });
     const a3Barge = new Ferry({
       builder: b, id: 'a3_barge',
@@ -561,35 +576,64 @@ export const level10 = {
     b.pickers.push({ object: a3Totem.group, kind: 'both', ref: a3Barge.tiles[0].object, mechanism: a3Barge, act: 3 });
     a3Barge.updateNodes();
 
-    // Mechanism 3: Crown Rotator (-5, 0, -8)
-    const a3Arm = new Rotator({
-      builder: b, id: 'a3_arm', position: new THREE.Vector3(-5, 0, -8),
-      axis: 'y', steps: 4, initialStep: 0,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
-      dialColor: 0x513d87, trimColor: 0xf0c14b,
+    // Mechanism 3: Grounded 2-Story Sliding Arch-Tower (-4, y, -4..-3) — locked until Totem rests on S3
+    const a3Pillar = new Elevator({
+      builder: b, id: 'a3_pillar', position: new THREE.Vector3(-4, 1, -4),
+      axis: 'y', positions: [1, 3], initialIndex: 0,
+      gripStyle: 'dots', gripDots: 4,
+      handlePalette: 'violet', handleOffset: { x: 0.48, y: 0.85, z: 0, rotY: Math.PI / 2, fixed: true },
+      handleColor: 0xf0c14b,
       noRiderMove: false,
       act: 3
     }).attach(act3.group);
-    a3Arm.addTile(0, 0, 1, 'a3_aw', gold);
-    a3Arm.addTile(0, 0, 0, 'a3_ac', gold);
-    a3Arm.addTile(1, 0, 0, 'a3_ae', gold);
-    a3Arm.updateNodes();
+    a3Pillar.addTile(0, 0, 1, 'a3_pil_south', marble, { thickness: 0.34, w: 0.86, d: 0.86 });
+    a3Pillar.addTile(0, 0, 0, 'a3_pil_low', gold, { thickness: 0.34, w: 0.86, d: 0.86 });
+    const a3TowerBody = slidingArchTower({ lengthZ: 2, shaftDepth: 6.2, roofHeight: 1.85, pal: violet, roofPal: marble, trimPal: gold });
+    a3Pillar.group.add(a3TowerBody);
+    a3Pillar.setLocked(true, { animate: false, silent: true });
 
-    // Mechanism 4: Final Royal Lift (-5, y, -11)
-    const a3Lift = new Elevator({
-      builder: b, id: 'a3_lift', position: new THREE.Vector3(-5, 0, -11),
-      axis: 'y', positions: [0, 1], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xf0c14b,
+    // Mechanism 4: Vertical-Plane 3-Tile Arched Obelisk Drawbridge (-4, 2.72, -7, axis: 'x')
+    // Starts standing vertically (step 1); rotate down (step 0 or step 2) to bridge North Pier -> Crown Ledge
+    const a3VertBridge = new Rotator({
+      builder: b, id: 'a3_vert_bridge', position: new THREE.Vector3(-4, 2.72, -7),
+      axis: 'x', steps: 4, initialStep: 1,
+      dial: true, dialPos: new THREE.Vector3(0.54, 0, 0),
+      dialColor: 0x513d87, trimColor: 0xf0c14b,
+      noRiderMove: true,
       act: 3
     }).attach(act3.group);
-    a3Lift.addTile(0, 0, 0, 'a3_lift_top', gold, { thickness: 0.72 });
-
-    let a3OptUp = false;
+    const vbTileS = a3VertBridge.addTile(0, 0.28, 1, 'a3_vb_s', gold, { hitboxOnly: true, w: 0.84, d: 0.84 });
+    const vbTileC = a3VertBridge.addTile(0, 0.28, 0, 'a3_vb_c', marble, { hitboxOnly: true, w: 0.84, d: 0.84 });
+    const vbTileN = a3VertBridge.addTile(0, 0.28, -1, 'a3_vb_n', gold, { hitboxOnly: true, w: 0.84, d: 0.84 });
+    // Symmetric double-sided stone span (y in [-0.28, +0.28]) with golden inlay paving on both top & bottom faces
+    const vbSpan = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.56, 2.84), violet.material);
+    a3VertBridge.group.add(vbSpan);
+    for (const tz of [-1, 0, 1]) {
+      for (const sideY of [0.285, -0.285]) {
+        const inlay = new THREE.Mesh(
+          new THREE.BoxGeometry(0.68, 0.02, 0.68),
+          tz === 0 ? marble.material : gold.material
+        );
+        inlay.position.set(0, sideY, tz);
+        a3VertBridge.group.add(inlay);
+      }
+    }
+    const vbAxle = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.06, 12).rotateZ(Math.PI / 2), gold.material);
+    a3VertBridge.group.add(vbAxle);
+    const syncVertBridgeTiles = () => {
+      const signY = Math.cos(a3VertBridge.group.rotation.x) >= 0 ? 0.28 : -0.28;
+      for (const t of [vbTileS, vbTileC, vbTileN]) t.position.y = signY;
+      for (const t of a3VertBridge.tiles) t.local.y = signY;
+      a3VertBridge.updateNodes();
+    };
+    a3VertBridge.onChange = syncVertBridgeTiles;
+    syncVertBridgeTiles();
 
     g.chain([a3Mid, a3Dock]);
     g.chain([a3West, a3Launch]);
-    g.chain([a3Opt0, a3Opt, a3C0]);
-    g.chain(['a3_aw', 'a3_ac', 'a3_ae']);
+    g.chain(['a3_pil_south', 'a3_pil_low']);
+    g.chain(['a3_vb_s', 'a3_vb_c', 'a3_vb_n']);
+    g.chain([crownOpt, goalCell]);
 
     g.rule([a3Start, 'a3_ge'], () => a3Gimbal.stepIndex === 0);
     g.rule(['a3_gw', a3Mid], () => a3Gimbal.stepIndex === 0);
@@ -599,20 +643,20 @@ export const level10 = {
     g.rule([a3Dock, 'a3_barge_tile'], () => a3Barge.index === 0);
     g.rule(['a3_barge_tile', a3West], () => a3Barge.index === 2);
 
-    // Optical seam (View 0): a3_launch (-4, 1, -2) + (0,0,-1) - 1*(1,1,1) = (-5, 0, -4) = a3_opt_0!
-    g.rule([a3Launch, a3Opt0], () => a3OptUp && ctx.getViewIndex() === 0);
-    // The two arms meet at right angles. Board from the south and ride
-    // the elbow to the northern landing. No orientation spans both banks.
-    g.rule([a3C0, 'a3_aw'], () => a3Arm.stepIndex === 0 && a3OptUp);
-    g.rule([a3C0, 'a3_ae'], () => a3Arm.stepIndex === 3 && a3OptUp);
-    g.rule(['a3_ae', a3C1], () => a3Arm.stepIndex === 1);
-    g.rule(['a3_aw', a3C1], () => a3Arm.stepIndex === 2);
-    g.rule([a3C1, 'a3_lift_top'], () => a3Lift.index === 0);
-    // View 2 (sx = -1, sz = -1): a3_lift_top (-5,1,-11) + (0,0,-1) + 2*(-1,+1,-1) = (-7,3,-14) = crown_opt
-    g.chain([crownOpt, goalCell]);
-    g.rule(['a3_lift_top', crownOpt], () => a3OptUp && a3Lift.index === 1 && ctx.getViewIndex() === 2);
+    // Physical height links for 2-Story Sliding Arch-Tower
+    g.rule([a3Launch, 'a3_pil_south'], () => a3Pillar.index === 0);
+    g.rule(['a3_pil_low', a3NorthPier], () => a3Pillar.index === 1);
 
-    // Act III decor
+    // Symmetric horizontal alignments (step 0 or step 2) for Vertical Arch-Bridge
+    g.rule([a3NorthPier, 'a3_vb_s'], () => a3VertBridge.stepIndex === 0);
+    g.rule(['a3_vb_n', a3CrownLedge], () => a3VertBridge.stepIndex === 0);
+    g.rule([a3NorthPier, 'a3_vb_n'], () => a3VertBridge.stepIndex === 2);
+    g.rule(['a3_vb_s', a3CrownLedge], () => a3VertBridge.stepIndex === 2);
+
+    // Final View 3 (270°) optical seam: a3_crown_ledge (-4,3,-9) -> crown_opt (-2,5,-12)
+    g.rule([a3CrownLedge, crownOpt], () => ctx.getViewIndex() === 3);
+
+    // Act III decor — grounded temple spires + brass cradle under axle
     b.decor(portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' }),
       { x: 5, y: 0, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a3EntryDoor', soft: true, act: 3 });
 
@@ -620,15 +664,20 @@ export const level10 = {
     const a3HoldProp = holdPlate({ color: 0xf0c14b, pal: gold });
     b.decor(a3HoldProp, { x: -3, y: trackY + .04, z: -3, w: 0.88, h: 0.2, d: 0.88, name: 'a3HoldProp', soft: true, noFrame: true, act: 3 });
 
+    const cradlePost = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 1.65, 10), gold.material);
+    cradlePost.position.set(-4, 1.82, -7);
+    act3.group.add(cradlePost);
+
     b.decor(dome({ radius: 0.48, height: 1.35, bodyPal: violet, gold: 0xffe08a }),
-      { x: -7, y: 3, z: -16, w: 0.96, h: 1.85, d: 0.96, name: 'greatDome', act: 3 });
-    // Keep the dial visible from the final 180-degree approach.
-    b.decor(lotusBeacon({ color: 0xffdf89, petalColor: 0xa69ae7, scale: .58 }),
-      { x: -8, y: 3, z: -15, w: .56, h: .32, d: .56, name: 'crownBeacon', act: 3 });
+      { x: -2, y: 5, z: -14, w: 0.96, h: 1.85, d: 0.96, name: 'greatDome', act: 3 });
+    b.decor(minaret({ height: 1.25, radius: 0.21, pal: violet, gold: 0xffe08a }),
+      { x: -3, y: 5, z: -13, w: 0.56, h: 1.85, d: 0.56, name: 'crownSpireW', act: 3 });
+    b.decor(minaret({ height: 1.25, radius: 0.21, pal: violet, gold: 0xffe08a }),
+      { x: -1, y: 5, z: -13, w: 0.56, h: 1.85, d: 0.56, name: 'crownSpireE', act: 3 });
     b.decor(goalAltar({ gem: 0xffd76b, pal: marble, halo: 0xfff4d0 }),
-      { x: -7, y: 3, z: -15, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 3 });
+      { x: -2, y: 5, z: -13, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 3 });
     b.decor(contactShadow(0.9, 0.14),
-      { x: -7, y: 3.006, z: -15, w: 1.8, h: 0.02, d: 1.8, name: 'daisShadow', soft: true, act: 3 });
+      { x: -2, y: 5.006, z: -13, w: 1.8, h: 0.02, d: 1.8, name: 'daisShadow', soft: true, act: 3 });
     b.decor(dome({ radius: 0.44, height: 1.1, bodyPal: violet, gold: 0xffe08a }),
       { x: 6, y: 0, z: 2, w: 0.9, h: 1.6, d: 0.9, name: 'a3StartDome', act: 3 });
     b.decor(lantern({ color: 0xffe08a, post: 0.5 }),
@@ -639,8 +688,19 @@ export const level10 = {
     voidSea3.userData.noFrame = true;
     act3.group.add(voidSea3);
 
-    const compass3 = orbitControl({ style: 'sanctum_plinth', radius: 6.6, color: 0xf0c14b, accent: 0xe8b44a, stoneColor: 0x352c63 });
-    compass3.position.set(-2.0, -2.18, -5.0);
+    const compass3 = orbitControl({
+      style: 'sanctum_edge_seals',
+      color: 0xf0c14b,
+      accent: 0xe8b44a,
+      stoneColor: 0x352c63,
+      corners: [
+        { x: 6.0, y: -1.1, z: 8.0, h: 2.0, nx: 1, nz: 1 },
+        { x: -6.0, y: -0.2, z: 5.0, h: 2.2, nx: -1, nz: 1 },
+        { x: -4.0, y: 2.4, z: -8.0, h: 2.4, nx: -1, nz: -1 },
+        { x: -1.0, y: 2.4, z: -8.0, h: 2.4, nx: 1, nz: -1 }
+      ]
+    });
+    compass3.position.set(0.5, 0, -5.5);
     act3.group.add(compass3);
 
     b.decor(waterChannelTrack({
@@ -654,14 +714,10 @@ export const level10 = {
       railColor: 0x513d87
     }), { x: 0, y: trackY + .015, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'a3BargeTrack', soft: true, noFrame: true, act: 3 });
 
-    b.decor(armillaryRing({ radius: 2.1, color: 0xffd76b, accent: 0xc9a6ff }),
-      { x: -7, y: 4.4, z: -19, w: 4.4, h: 4.4, d: 4.4, name: 'crownArmillary', soft: true, noFrame: true, act: 3 });
-    b.decor(floatingObelisk({ height: 1.65, pal: violet, gemColor: 0xffd76b }),
-      { x: -8.2, y: 1.6, z: -12.5, w: 0.8, h: 1.8, d: 0.8, name: 'crownObeliskL', soft: true, noFrame: true, act: 3 });
-    b.decor(floatingObelisk({ height: 1.65, pal: violet, gemColor: 0xffd76b }),
-      { x: -1.8, y: 1.6, z: -12.5, w: 0.8, h: 1.8, d: 0.8, name: 'crownObeliskR', soft: true, noFrame: true, act: 3 });
-    b.decor(opticalMarker(), { x: -4, y: 1, z: -2, w: .8, h: .02, d: .8, name: 'l10Opt3_0', soft: true, act: 3 });
-    b.decor(opticalMarker(), { x: -5, y: 0, z: -4, w: 0.8, h: 0.02, d: 0.8, name: 'l10Opt3R_0', parent: a3Risers, soft: true, act: 3 });
+    b.decor(armillaryRing({ radius: 2.0, color: 0xffd76b, accent: 0xc9a6ff }),
+      { x: -2, y: 6.2, z: -17.2, w: 4.2, h: 4.2, d: 4.2, name: 'crownArmillary', soft: true, noFrame: true, act: 3 });
+    b.decor(opticalMarker(), { x: -4, y: 3, z: -9, w: .8, h: .02, d: .8, name: 'l10Opt3_0', soft: true, act: 3 });
+    b.decor(opticalMarker(), { x: -2, y: 5, z: -12, w: 0.8, h: 0.02, d: 0.8, name: 'l10Opt3_1', soft: true, act: 3 });
 
     /* ============================================================ RUNTIME */
     let summoned = false;
@@ -785,48 +841,20 @@ export const level10 = {
       }
     };
 
-    let onWestBank = false;
-    // The last length of the totem rail drives the transverse carriage.
-    // Its second axis is a hand winch mounted by the west balcony.
-    for (const z of [-4,-6]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(3.1,.07,.09),gold.material);
-      rail.position.set(-6,-.32,z);
-      act3.group.add(rail);
-    }
-    const bracket = new THREE.Mesh(new THREE.BoxGeometry(.12,.10,.34), gold.material);
-    bracket.position.set(-5,.95,-.39);
-    act3.group.add(bracket);
-    const hoist = pull(b, 3, 'crown_hoist', [-5,1.6,-.18], {
-      travel: 1.35,
-      pose: t => {
-        a3Risers.position.y = 1.35*(1-t);
-        syncCarriage();
-      },
-      arrive: () => checkDock()
-    });
-    const syncCarriage = () => {
-      a3OptTerrain.syncNodes();
-      a3TopTerrain.syncNodes();
+    const updateAct3Clutch = () => {
+      const docked = !a3Barge.inTransit && a3Barge.index === 3;
+      a3HoldProp.userData.setPressed(docked);
+      const shouldLock = !docked;
+      if (a3Pillar.locked !== shouldLock) {
+        a3Pillar.setLocked(shouldLock);
+        if (docked) {
+          sound.playRotateSnap();
+          ctx?.spawnPulse?.(g.pos('a3_pil_low'), 0xf0c14b);
+          ctx?.shiftAtmosphere({ skyTop: '#563c82', skyBottom: '#f7c886', haze: '#deb0a2', hazeAmount: 0.16 });
+        }
+      }
     };
-    const checkDock = () => {
-      if (a3OptUp || !onWestBank || a3Barge.inTransit || hoist.inTransit ||
-          a3Barge.index !== 3 || hoist.index !== 1) return;
-      a3OptUp = true;
-      a3Barge.locked = true;
-      sound.playRotateSnap();
-      ctx?.spawnPulse?.(g.pos(a3Opt0), 0xf0c14b);
-      ctx?.shiftAtmosphere({ skyTop: '#563c82', skyBottom: '#f7c886', haze: '#deb0a2', hazeAmount: 0.16 });
-      g.refresh();
-    };
-    hoist.locked = false;
-    hoist.supportsTile = id => id === 'a3_barge_tile' || a3Barge.inTransit;
-    a3Barge.supportsTile = () => hoist.inTransit;
-    a3Barge.onChange = () => {
-      a3Risers.position.x = -THREE.MathUtils.clamp(a3Barge.group.position.z + 3, 0, 2);
-      syncCarriage();
-      a3HoldProp.userData.setPressed(!a3Barge.inTransit && a3Barge.index === 3);
-      checkDock();
-    };
+    a3Barge.onChange = updateAct3Clutch;
 
     return {
       rotatable: true,
@@ -849,11 +877,6 @@ export const level10 = {
           unlockA2Crow();
         } else if (id === 'act2_portal') {
           enterAct3();
-        } else if (id === a3West || id === a3Launch) {
-          onWestBank = true;
-          checkDock();
-        } else if (id === 'a3_barge_tile') {
-          onWestBank = false;
         }
       },
       destroy() {

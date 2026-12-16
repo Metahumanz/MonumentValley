@@ -164,7 +164,7 @@ export const level5 = {
     water1.userData.noFrame = true;
     act1.group.add(water1);
 
-    const compass1 = orbitControl({ style: 'clockwork_rack', radius: 7.0, color: 0xe8b44a, accent: 0x4f8f78, stoneColor: 0x3a6d5b });
+    const compass1 = orbitControl({ style: 'gear_turntable', radius: 6.4, color: 0xe8b44a, accent: 0x4f8f78, stoneColor: 0x3a6d5b });
     compass1.position.set(3.2, -3.35, -1.6);
     act1.group.add(compass1);
 
@@ -342,7 +342,7 @@ export const level5 = {
     water2.userData.noFrame = true;
     act2.group.add(water2);
 
-    const compass2 = orbitControl({ style: 'clockwork_rack', radius: 6.6, color: 0xe8b44a, accent: 0x4f8f78, stoneColor: 0x3a6d5b });
+    const compass2 = orbitControl({ style: 'gear_turntable', radius: 6.2, color: 0xe8b44a, accent: 0x4f8f78, stoneColor: 0x3a6d5b });
     compass2.position.set(4.6, -3.15, -1.2);
     act2.group.add(compass2);
 

@@ -13,7 +13,8 @@
 
 import {
   dome, pillar, lantern, pressurePlate, holdPlate, goalAltar, cypress,
-  banner, water, contactShadow, waterChannelTrack, lotusBeacon, waterfallRibbon, floatingObelisk
+  banner, water, contactShadow, waterChannelTrack, lotusBeacon, waterfallRibbon, floatingObelisk,
+  slidingArchTower
 } from '../core/props.js';
 import { Elevator, Ferry, Rotator, HingedBridge } from '../mechanisms.js';
 import { Totem } from '../entities.js';
@@ -94,7 +95,7 @@ export const level7 = {
     pad(-7, 3, -1, 'deep');
     pad(-8, 3, 0, 'deep');
     pad(-8, 3, 1, 'deep');
-    pad(-6, 0, 1, 'jade'); // lift shaft base
+    pad(-6, -2, 1, 'jade'); // lift shaft socket
 
     // Totem #1 on clear 5-station L-shaped track: z=2 channel (3 -> -5), then x=-5 channel (2 -> -6)
     const totem = new Totem('totem', { rideable: true });
@@ -115,14 +116,18 @@ export const level7 = {
     totem.mount(ferry);
     b.pickers.push({ object: totem.group, kind: 'both', ref: ferry.tiles[0].object, mechanism: ferry, act: 1 });
 
-    // Sanctuary Lift at (-6, y, 1) — handle retracted while tide is high
+    // Sanctuary Arch-Tower at (-6, y, 1) — handle retracted while tide is high
     const lift = new Elevator({
       builder: b, id: 'sanctuary_lift', position: new THREE.Vector3(-6, 1, 1),
       axis: 'y', positions: [1, 3], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0, y: 0, z: 0.54 }, handleColor: 0xffd54f,
+      gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
+      handlePalette: 'gold', handleOffset: { x: 0, y: 0.85, z: 0.48, fixed: true }, handleColor: 0xffd54f,
       act: 1
     }).attach(act1.group);
-    lift.addTile(0, 0, 0, 'lift_top', gold, { thickness: 0.65 });
+    lift.addTile(0, 0, 0, 'lift_top', gold, { thickness: 0.34 });
+    lift.group.add(slidingArchTower({
+      lengthZ: 1, shaftDepth: 5.5, roofHeight: 1.8, pal: jade, roofPal: deep, trimPal: gold, pilaster: 'z+'
+    }));
     lift.locked = true;
 
     let causewayUp = false;
@@ -241,8 +246,8 @@ export const level7 = {
     }).attach(act2.group);
     vaultBridge.addTile(0, 0, 0, 'vb_tile', gold);
 
-    // Vault Lift (0, y, -3) & Final Altar
-    vault.cell(0, -1, -3, { walkable: false, palette: 'deep' });
+    // Vault Arch-Tower at (0, y, -3)
+    vault.cell(0, -3, -3, { walkable: false, palette: 'deep' });
     // The entrance dock counterbalances the upper landing. Once across the
     // stepping stones, send the empty totem home to raise the last span.
     const counter = new THREE.Group();
@@ -288,14 +293,18 @@ export const level7 = {
     vArm.addTile(1, 0, 0, 'va_e', jade, { w: 0.80, d: 0.80 });
     vArm.updateNodes();
 
-    // Vault Lift at (0, y, -3)
+    // Vault Arch-Tower at (0, y, -3)
     const vLift = new Elevator({
       builder: b, id: 'v_lift', position: new THREE.Vector3(0, 0, -3),
       axis: 'y', positions: [0, 2], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f,
+      gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
+      handlePalette: 'gold', handleOffset: { x: 0.48, y: 0.85, z: 0, rotY: Math.PI / 2, fixed: true }, handleColor: 0xffd54f,
       act: 2
     }).attach(act2.group);
-    vLift.addTile(0, 0, 0, 'vlift_top', gold, { thickness: 0.65 });
+    vLift.addTile(0, 0, 0, 'vlift_top', gold, { thickness: 0.34 });
+    vLift.group.add(slidingArchTower({
+      lengthZ: 1, shaftDepth: 5.5, roofHeight: 1.8, pal: deep, roofPal: gold, trimPal: gold
+    }));
     vLift.locked = true;
 
     let a2SealPressed = false;
