@@ -3,7 +3,7 @@ export function forkRoutes(routes) {
   return [
     [3, 'arm_tip #palace_arm seal_1 arm_tip #palace_arm bell_seal east_b #palace_arm lift_seal east_b -palace_arm arm_tip #palace_arm north_lift_top #north_lift goal', 'spire_walk_0', 'prism_btn'],
     [4, '@1 lift_a_top #lift_a @0 east_seal lift_a_top #lift_a clutch_tile lift_a_top -lift_a @3 top_e #top_arm goal', 'top_e', 'keystone'],
-    [5, routes[4].replace('gb_c #split_span #gear_b', '#gear_a #gear_a gear_balcony_0'), 'gear_balcony_0', 'a2_opt'],
+    [5, routes[4].replace('gb_c #gear_b', '#gear_a #gear_a gear_balcony_0'), 'gear_balcony_0', 'a2_opt'],
     [6, 'plate #crow_lift #roost_arm #crow_bell #roost_arm #crow_lift crow_lift_top #crow_lift goal', 'perch_stairs_0', 'west2'],
     [7, routes[6].replace('#totem_ferry west_seal #totem_ferry #totem_ferry',
       'totem_top #totem_ferry #totem_ferry #totem_ferry west_seal stone3'), 'totem_top', 'stone0'],

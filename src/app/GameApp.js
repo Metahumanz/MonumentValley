@@ -70,7 +70,8 @@ export class GameApp {
           this.builder?.graph?.refresh();
         },
         onDragOrbit: (deltaRad, scale) => this.cameraRig.dragOrbitBy(deltaRad, scale),
-        onEndOrbit: () => this.cameraRig.endOrbit({
+        onEndOrbit: stop => this.cameraRig.endOrbit({
+          stop,
           builder: this.builder,
           activeAct: this.activeAct,
           frameOpts: (this.levelRuntime && this.levelRuntime.frame) || {},
@@ -289,6 +290,7 @@ export class GameApp {
     const builder = this.levelFlow.builder;
     const runtime = this.levelFlow.levelRuntime;
     const orbit = this.input.state === PointerState.ORBIT_SCENE ? this.cameraRig.turn : null;
+    this.input.previewStop(orbit);
     if (builder) {
       const viewInfo = this.cameraRig
         ? { camDir: this.cameraRig.getCamDir(), orbitAngle: this.cameraRig.orbitAngle }
@@ -313,20 +315,28 @@ export class GameApp {
         const active = orbiting || hovering;
         const alpha = 1 - Math.exp(-9.0 * Math.min(dt || 0.016, 0.05));
         const orbitAngle = this.cameraRig ? this.cameraRig.orbitAngle : 0;
-        const view = orbit ? this.cameraRig.viewIndex + orbit.notch : Math.round(orbitAngle / (Math.PI / 2));
+        const lockedStop = orbit && this.input.gesture.snap;
+        const view = orbit ? this.cameraRig.viewIndex + (lockedStop || 0) : Math.round(orbitAngle / (Math.PI / 2));
         const nearestView = ((view % 4) + 4) % 4;
         const breathe = 0.5 + 0.5 * Math.sin(t * 1.9);
 
         for (const cr of builder.compassRings) {
-          if (!cr.visible) continue;
+          if (!cr.visible || !cr.parent.visible) continue;
           const data = cr.userData.compassRing;
           if (!data) continue;
-          const ready = !!orbit?.notch;
+          data.place?.(this.cameraRig.camera, orbitAngle);
+          const ready = !!lockedStop;
           if (ready !== !!data.ready) {
             data.ready = ready;
             data.baseTrackColor ??= data.trackMat.color.clone();
-            if (ready) data.trackMat.color.setHex(0x96ffdf);
-            else data.trackMat.color.copy(data.baseTrackColor);
+            data.baseHaloColor ??= data.haloMat.color.clone();
+            if (ready) {
+              data.trackMat.color.set(builder.theme.accent);
+              data.haloMat.color.set(builder.theme.accent).lerp(new THREE.Color(0xffffff), .58);
+            } else {
+              data.trackMat.color.copy(data.baseTrackColor);
+              data.haloMat.color.copy(data.baseHaloColor);
+            }
           }
           const age = data.lockTime ?? 1;
           const recoil = age < 0.32 && !orbiting ? Math.exp(-14 * age) * Math.cos(36 * age) : 0;
@@ -372,7 +382,7 @@ export class GameApp {
     }
 
     this.cameraRig.update(t, { isOnTitleScreen: this.isOnTitleScreen });
-    this.snapCue?.update(this.input.gesture, orbit, this.picker);
+    this.snapCue?.update(this.input.gesture, orbit, this.picker, builder?.theme.accent);
     this.renderer.render(this.scene, this.cameraRig.camera);
   }
 

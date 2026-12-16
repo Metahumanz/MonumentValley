@@ -109,9 +109,9 @@ export function inspector(g) {
         decks.push(box(m.handle.children[0], m.id + '/grip', m));
       }
       for (const part of m.group.children) {
-        if (!part.userData.archFragment && !part.userData.bridgeLeaf) continue;
+        if (!part.userData.archFragment) continue;
         if (m.inTransit) seen.add(m.id);
-        decks.push(box(part, m.id + (part.userData.bridgeLeaf ? '/leaf' : '/arch'), m));
+        decks.push(box(part, m.id + '/arch', m));
       }
       const totem = m.group.children.find(o => o.userData.isTotem);
       if (totem) {

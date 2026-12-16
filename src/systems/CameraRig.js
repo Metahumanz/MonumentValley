@@ -295,7 +295,7 @@ export class CameraRig {
 
   endOrbit(opts = {}) {
     const quarter = Math.PI / 2;
-    const targetAngle = this._orbitAnchor + this.turn.notch * quarter;
+    const targetAngle = this._orbitAnchor + (opts.stop ?? this.turn.notch) * quarter;
     this._tweenOrbitTo(targetAngle, { ...opts, duration: 280 });
   }
 

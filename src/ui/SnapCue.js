@@ -9,7 +9,7 @@ export class SnapCue {
     this.point = new THREE.Vector3();
   }
 
-  update(gesture, orbit, picker) {
+  update(gesture, orbit, picker, accent) {
     const m = gesture?.mechanism;
     if (!orbit && !m?.dragging) {
       if (!this.ring.hidden) this.ring.hidden = true;
@@ -17,7 +17,11 @@ export class SnapCue {
     }
 
     const turn = orbit || m.turn;
-    const ready = turn ? turn.notch !== 0 : m.dragStop !== m.index;
+    if (accent !== this.accent) {
+      this.accent = accent;
+      this.ring.style.setProperty('--snap-accent', accent);
+    }
+    const ready = !!gesture.snap;
     const anchor = orbit ? gesture.picker?.detent?.cap
       : (turn ? m.handle : m.handle?.children[0]) || m.tiles[0]?.object;
     const rect = picker.domElement.getBoundingClientRect();

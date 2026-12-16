@@ -559,12 +559,12 @@ export class Rotator extends MechanismBase {
     this.notify();
   }
 
-  endDrag() {
+  endDrag({ stop } = {}) {
     if (!this.dragging) return;
     this.dragging = false;
     const current = this.dragAnchor + this.dragDelta;
     const anchorIdx = Math.round(this.dragAnchor / this.snapAngle);
-    const rawIdx = anchorIdx + this.turn.notch;
+    const rawIdx = anchorIdx + (stop ?? this.turn.notch);
     const targetAngle = rawIdx * this.snapAngle;
     const idx = ((rawIdx % this.steps) + this.steps) % this.steps;
 
@@ -766,11 +766,11 @@ export class Elevator extends MechanismBase {
     this.notify();
   }
 
-  endDrag() {
+  endDrag({ stop } = {}) {
     if (!this.dragging) return;
     this.dragging = false;
     const cur = this.group.position[this.axis];
-    const best = this.dragStop;
+    const best = stop == null ? this.dragStop : this.index + stop;
     this.index = best;
     const span = Math.max(Math.abs(this.positions[best] - cur), 0.01);
     const dur = THREE.MathUtils.clamp(span * 150, 110, 230);
@@ -990,12 +990,12 @@ export class Ferry extends MechanismBase {
     return totalMoved;
   }
 
-  endDrag() {
+  endDrag({ stop } = {}) {
     if (!this.dragging) return;
     this.dragging = false;
     this.isBusy = false;
     this._arcPos = this._displayArc;
-    const best = this.dragStop;
+    const best = stop == null ? this.dragStop : this.index + stop;
     const dist = this.stations[best].distanceTo(this.group.position);
     const dur = THREE.MathUtils.clamp(dist * 150, 120, 260);
     this.goTo(best, dur, null, true, TWEEN.Easing.Cubic.Out);

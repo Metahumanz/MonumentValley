@@ -1418,7 +1418,7 @@ export function opticalLens({ pal, color = 0x52647c, litColor = 0xfff2ac, rimCol
  * Renders crisp concentric brass tracks, radial degree ticks, four draggable brass grips,
  * and curved rotation arcs with arrow tips.
  */
-export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff } = {}) {
+export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff, layout = 'water' } = {}) {
   const g = new THREE.Group();
   g.userData.isWaterDecor = true;
   const col = new THREE.Color(color);
@@ -1439,6 +1439,58 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
   const arcMat = new THREE.MeshBasicMaterial({
     color: acc, transparent: true, opacity: 0.54, side: THREE.DoubleSide, depthWrite: false
   });
+
+  // A brass socket stays on the track while the porcelain grip presses down.
+  const brass = goldPalette(color);
+  const enamel = makePalette(0x24616b, { plain: true, top: 0x387984, shade: 0x153945 });
+  const detents = [];
+  const count = layout === 'water' ? 4 : 2;
+  for (let i = 0; i < count; i++) {
+    const a = i * Math.PI / 2 + Math.PI / 4;
+    const group = new THREE.Group();
+    group.position.set(Math.cos(a) * radius, 0.035, Math.sin(a) * radius);
+    group.rotation.y = -a;
+    const grip = new THREE.Group();
+    const capMat = new THREE.MeshBasicMaterial({color: 0xfff3d3});
+    const base = solid(new THREE.CylinderGeometry(0.51, 0.59, 0.13, 24), brass);
+    base.position.y = 0.065;
+    const drum = solid(new THREE.CylinderGeometry(0.435, 0.465, 0.245, 20), enamel);
+    drum.position.y = 0.23;
+    const crown = solid(new THREE.CylinderGeometry(0.395, 0.46, 0.075, 24), brass);
+    crown.position.y = 0.374;
+    const cap = new THREE.Mesh(new THREE.CircleGeometry(0.367, 24).rotateX(-Math.PI / 2), capMat);
+    cap.position.y = 0.418;
+    grip.add(drum, crown, cap);
+    for (const x of [-0.185, 0, 0.185]) {
+      const rivet = solid(new THREE.SphereGeometry(0.065, 10, 6), enamel);
+      rivet.position.set(x, 0.424, 0);
+      grip.add(rivet);
+    }
+    for (const side of [-1, 1]) {
+      const tip = solid(new THREE.ConeGeometry(0.147, 0.26, 4), brass);
+      tip.rotation.x = side * Math.PI / 2;
+      tip.position.set(-0.038, 0.155, side * 0.747);
+      group.add(tip);
+    }
+    group.add(base, grip);
+    g.add(group);
+    detents.push({ group, grip, cap, capMat });
+  }
+
+  g.userData.compassRing = {
+    trackMat,
+    innerMat,
+    haloMat,
+    tickMat,
+    arcMat,
+    detents,
+    layout, baseRadius: radius
+  };
+
+  if (layout !== 'water') {
+    buildSkyControls(g, brass);
+    return g;
+  }
 
   const halo = new THREE.Mesh(
     new THREE.RingGeometry(radius - 0.32, radius + 0.36, 64).rotateX(-Math.PI / 2),
@@ -1484,42 +1536,6 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
   tickMesh.renderOrder = 1;
   g.add(tickMesh);
 
-  // A brass socket stays on the track while the porcelain grip presses down.
-  const brass = goldPalette(color);
-  const enamel = makePalette(0x24616b, { plain: true, top: 0x387984, shade: 0x153945 });
-  const detents = [];
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2 + Math.PI / 4;
-    const group = new THREE.Group();
-    group.position.set(Math.cos(a) * radius, 0.035, Math.sin(a) * radius);
-    group.rotation.y = -a;
-    const grip = new THREE.Group();
-    const capMat = new THREE.MeshBasicMaterial({color: 0xfff3d3});
-    const base = solid(new THREE.CylinderGeometry(0.51, 0.59, 0.13, 24), brass);
-    base.position.y = 0.065;
-    const drum = solid(new THREE.CylinderGeometry(0.435, 0.465, 0.245, 20), enamel);
-    drum.position.y = 0.23;
-    const crown = solid(new THREE.CylinderGeometry(0.395, 0.46, 0.075, 24), brass);
-    crown.position.y = 0.374;
-    const cap = new THREE.Mesh(new THREE.CircleGeometry(0.367, 24).rotateX(-Math.PI / 2), capMat);
-    cap.position.y = 0.418;
-    grip.add(drum, crown, cap);
-    for (const x of [-0.185, 0, 0.185]) {
-      const rivet = solid(new THREE.SphereGeometry(0.065, 10, 6), enamel);
-      rivet.position.set(x, 0.424, 0);
-      grip.add(rivet);
-    }
-    for (const side of [-1, 1]) {
-      const tip = solid(new THREE.ConeGeometry(0.147, 0.26, 4), brass);
-      tip.rotation.x = side * Math.PI / 2;
-      tip.position.set(-0.038, 0.155, side * 0.747);
-      group.add(tip);
-    }
-    group.add(base, grip);
-    g.add(group);
-    detents.push({ group, grip, cap, capMat });
-  }
-
   // 4 curved directional rotation arcs midway between cardinal detents (at i * π/2)
   const arcSpan = (34 * Math.PI) / 180;
   const arcRadius = radius + 0.30;
@@ -1547,16 +1563,83 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
     g.add(arcGroup);
   }
 
-  g.userData.compassRing = {
-    trackMat,
-    innerMat,
-    haloMat,
-    tickMat,
-    arcMat,
-    detents,
-    baseRadius: radius
-  };
   return g;
+}
+
+// Camera-facing brass instruments share the water dial's press and recoil.
+// Their mounts stay outside the central walkways as the world rotates.
+function buildSkyControls(root, brass) {
+  const data = root.userData.compassRing;
+  const { layout, detents, trackMat, haloMat, arcMat } = data;
+  const sky = new THREE.Group();
+  root.add(sky);
+  const stars = layout === 'stars';
+  const wind = layout === 'wind';
+  const span = wind ? 1.1 : stars ? 1.12 : 1.32;
+  const radius = wind ? 1.8 : 2.75;
+  for (const [i, det] of detents.entries()) {
+    const side = i ? 1 : -1;
+    const mount = new THREE.Group();
+    sky.add(mount);
+    const mid = stars ? Math.PI/2 - side*.26 : i ? 0 : Math.PI;
+    const cx = -Math.cos(mid) * radius, cy = -Math.sin(mid) * radius;
+    const arc = (r, width, material, z) => {
+      const mesh = new THREE.Mesh(new THREE.RingGeometry(r-width, r+width, 32, 1, mid-span/2, span), material);
+      mesh.position.set(cx,cy,z);
+      mount.add(mesh);
+    };
+    arc(radius, .14, haloMat, -.13);
+    arc(radius, .048, trackMat, -.1);
+    arc(radius - .19, .018, arcMat, -.09);
+    for (const sign of [-1,1]) {
+      const a = mid + sign * span / 2;
+      const arrow = solid(new THREE.ConeGeometry(.115,.28,4), brass);
+      arrow.rotation.z = a + (sign < 0 ? Math.PI : 0);
+      arrow.position.set(cx + radius*Math.cos(a), cy + radius*Math.sin(a), -.08);
+      mount.add(arrow);
+      if (!wind) {
+        const gem = solid(new THREE.OctahedronGeometry(.135), brass);
+        gem.scale.y = stars ? 1.9 : 1.25;
+        const angle = mid + sign * span * .32;
+        gem.position.set(cx + radius*Math.cos(angle), cy + radius*Math.sin(angle), -.055);
+        mount.add(gem);
+      }
+    }
+    const rotor = wind ? windmillSail({radius:1.46, pal:brass}) : new THREE.Group();
+    if (!wind) {
+      const rim = solid(new THREE.TorusGeometry(.71,.032,6,32),brass);
+      rotor.add(rim);
+      for (let k=0; k<4; k++) {
+        const point = solid(new THREE.OctahedronGeometry(.115), brass);
+        const a = k * Math.PI/2;
+        point.position.set(.71*Math.cos(a),.71*Math.sin(a),0);
+        point.rotation.z = a;
+        point.scale.x = stars ? 2 : 1.3;
+        rotor.add(point);
+      }
+    }
+    mount.add(rotor, det.group);
+    det.group.position.set(0,0,.08);
+    det.group.rotation.set(Math.PI/2, stars ? 0 : Math.PI/2, 0);
+    Object.assign(det,{ mount, rotor, side, horizontal:stars });
+  }
+  const center = new THREE.Vector3();
+  const origin = new THREE.Vector3();
+  data.place = (camera, angle) => {
+    const h = (camera.top-camera.bottom)/camera.zoom;
+    const w = (camera.right-camera.left)/camera.zoom;
+    const x = Math.min(w * (stars && w >= h ? .39 : .405), h * (stars ? .72 : .74));
+    // Leave the header clear on narrow phones and keep the track above the towers on tablets.
+    const starHeight = w >= h ? .265 : w < .7*h ? .32 : .39;
+    const y = h * (stars ? starHeight : w < h ? -.36 : wind ? .025 : -.075);
+    center.set(0,0,-62).applyMatrix4(camera.matrixWorld);
+    sky.position.copy(center).sub(root.getWorldPosition(origin));
+    sky.quaternion.copy(camera.quaternion);
+    for (const det of detents) {
+      det.mount.position.set(det.side*x, y, 0);
+      det.rotor.rotation.z = angle + (wind ? Math.PI/4 : 0);
+    }
+  };
 }
 
 /** Inlaid golden diamond marker denoting a non-Euclidean optical seam endpoint. */
