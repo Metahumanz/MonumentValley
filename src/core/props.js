@@ -924,7 +924,7 @@ export function girder({ pal, thickness = 0.7, w = 1, d = 1, inlay = true, ridea
       g.add(frame);
 
       const ironMat = new THREE.MeshBasicMaterial({ color: 0x445063 });
-      const steelMat = new THREE.MeshBasicMaterial({ color: 0x8e9eb0 });
+      const brassTrim = new THREE.MeshBasicMaterial({ color: 0xffcf71 });
       const span = Math.min(w, d) * 0.56;
       const barAngles = [Math.PI / 4, -Math.PI / 4];
       for (let bi = 0; bi < barAngles.length; bi++) {
@@ -934,13 +934,13 @@ export function girder({ pal, thickness = 0.7, w = 1, d = 1, inlay = true, ridea
         bar.rotation.y = barAngles[bi];
         g.add(bar);
       }
-      const centerLock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.018, 0.16), steelMat);
+      const centerLock = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.018, 0.16), brassTrim);
       centerLock.position.y = 0.011;
       g.add(centerLock);
 
       const sx = w * 0.34, sz = d * 0.34;
       for (const [cx, cz] of [[-sx, -sz], [sx, -sz], [-sx, sz], [sx, sz]]) {
-        const rivet = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.014, 0.065), steelMat);
+        const rivet = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.014, 0.065), brassTrim);
         rivet.position.set(cx, 0.009, cz);
         g.add(rivet);
       }
@@ -952,7 +952,7 @@ export function girder({ pal, thickness = 0.7, w = 1, d = 1, inlay = true, ridea
 /**
  * Monument Valley 4-spoked capstan wheel:
  *   • rideable: warm bronze drum, glowing golden brass collar, spherical tips
- *   • non-rideable: cool octagonal slate-iron wheel & square beam lugs (step off to turn)
+ *   • non-rideable: teal enamel wheel, brass spokes and porcelain grips (step off to turn)
  */
 export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f, spokes = 4, rideable = true }) {
   const g = new THREE.Group();
@@ -1012,43 +1012,27 @@ export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f
       g.add(knob);
     }
   } else {
-    const ironPal = makePalette(0x3e4959, { plain: true, aoStrength: 0.06 });
-    const steelPal = makePalette(0x8e9eb0, { plain: true, aoStrength: 0.05 });
-
-    const backing = solid(new THREE.CylinderGeometry(radius * 0.66, radius * 0.72, 0.12, 8), ironPal);
-    backing.rotation.x = Math.PI / 2;
-    backing.position.z = -0.05;
-    g.add(backing);
-
-    const plate = solid(new THREE.CylinderGeometry(radius * 0.62, radius * 0.64, 0.14, 8), ironPal);
-    plate.rotation.x = Math.PI / 2;
-    g.add(plate);
-
-    const rim = new THREE.Mesh(
-      new THREE.RingGeometry(radius * 0.68, radius * 0.90, 8),
-      new THREE.MeshBasicMaterial({ color: 0x8e9eb0, side: THREE.DoubleSide })
-    );
-    rim.position.z = 0.078;
+    const enamel = makePalette(0x126477, { plain: true });
+    const brass = goldPalette(0xffc459);
+    const ivory = new THREE.MeshBasicMaterial({ color: 0xfff3cf });
+    const drum = solid(new THREE.CylinderGeometry(.83 * radius, .89 * radius, .13, 16), enamel);
+    drum.rotation.x = Math.PI / 2;
+    g.add(drum);
+    const rim = solid(new THREE.TorusGeometry(radius * .75, .033, 6, 24), brass);
+    rim.position.z = .072;
     g.add(rim);
-
-    const nut = solid(new THREE.CylinderGeometry(radius * 0.22, radius * 0.22, 0.19, 6), steelPal);
-    nut.rotation.x = Math.PI / 2;
-    nut.position.z = 0.06;
-    g.add(nut);
-
     for (let i = 0; i < spokes; i++) {
-      const a = (i / spokes) * Math.PI * 2;
-      const armLen = radius * 1.12;
-      const spoke = solid(new THREE.BoxGeometry(0.085, armLen, 0.075), steelPal);
-      spoke.position.set(Math.cos(a) * armLen * 0.5, Math.sin(a) * armLen * 0.5, 0.076);
-      spoke.rotation.z = a - Math.PI / 2;
-      g.add(spoke);
-
-      const cap = solid(new THREE.BoxGeometry(0.115, 0.115, 0.10), ironPal);
-      cap.position.set(Math.cos(a) * armLen, Math.sin(a) * armLen, 0.076);
-      cap.rotation.z = a;
-      g.add(cap);
+      const a = i * Math.PI * 2 / spokes + Math.PI / 4;
+      const arm = solid(new THREE.BoxGeometry(.066, radius, .068), brass);
+      arm.rotation.z = a - Math.PI / 2;
+      arm.position.set(Math.cos(a) * radius / 2, Math.sin(a) * radius / 2, .082);
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(.074, 10, 6), ivory);
+      knob.position.set(Math.cos(a) * radius, Math.sin(a) * radius, .11);
+      g.add(arm, knob);
     }
+    const pin = solid(new THREE.OctahedronGeometry(.108), enamel);
+    pin.position.z = .145;
+    g.add(pin);
   }
   return g;
 }
@@ -1056,7 +1040,7 @@ export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f
 /**
  * Slider handle:
  *   • rideable: warm gold 3-dot brass bar + luminous ring grip
- *   • non-rideable: cool slate-iron 3-bolt plate + squared steel T-bar handle
+ *   • non-rideable: teal enamel 3-bolt plate + brass T-bar handle
  */
 export function sliderHandle({ pal, color = 0xffd54f, rideable = true }) {
   const g = new THREE.Group();
@@ -1082,24 +1066,24 @@ export function sliderHandle({ pal, color = 0xffd54f, rideable = true }) {
     grip.position.set(0, -0.18, 0.135);
     g.add(grip);
   } else {
-    const ironPal = makePalette(0x3e4959, { plain: true, aoStrength: 0.06 });
-    const steelPal = makePalette(0x8e9eb0, { plain: true, aoStrength: 0.05 });
+    const enamelPal = makePalette(0x126477, { plain: true, aoStrength: 0.06 });
+    const brassTrim = makePalette(0xffcf71, { plain: true, aoStrength: 0.05 });
 
-    const body = solid(new THREE.BoxGeometry(0.42, 0.26, 0.20), ironPal);
+    const body = solid(new THREE.BoxGeometry(0.42, 0.26, 0.20), enamelPal);
     body.position.y = -0.18;
     g.add(body);
 
     for (const ox of [-0.11, 0, 0.11]) {
-      const bolt = solid(new THREE.BoxGeometry(0.055, 0.055, 0.04), steelPal);
+      const bolt = solid(new THREE.BoxGeometry(0.055, 0.055, 0.04), brassTrim);
       bolt.position.set(ox, -0.18, 0.105);
       g.add(bolt);
     }
 
-    const stem = solid(new THREE.BoxGeometry(0.075, 0.075, 0.10), steelPal);
+    const stem = solid(new THREE.BoxGeometry(0.075, 0.075, 0.10), brassTrim);
     stem.position.set(0, -0.18, 0.145);
     g.add(stem);
 
-    const tbar = solid(new THREE.BoxGeometry(0.30, 0.075, 0.075), steelPal);
+    const tbar = solid(new THREE.BoxGeometry(0.30, 0.075, 0.075), brassTrim);
     tbar.position.set(0, -0.18, 0.19);
     g.add(tbar);
   }
@@ -1466,16 +1450,25 @@ export function compassRing({ radius = 6.2, color = 0xffd54f, accent = 0xffffff 
   g.add(halo, track, inner);
 
   // Keep the degree marks clear of the four physical grips.
-  const tickGeo = new THREE.PlaneGeometry(0.21, 0.045).rotateX(-Math.PI / 2);
+  // All twenty marks share one immutable mesh and one draw call.
+  const marks = [];
+  const indices = [];
   for (let i = 0; i < 24; i++) {
     if (i % 6 === 3) continue;
     const a = i * Math.PI / 12;
-    const tick = new THREE.Mesh(tickGeo, tickMat);
-    tick.position.set(Math.cos(a) * (radius - 0.22), 0.022, Math.sin(a) * (radius - 0.22));
-    tick.rotation.y = -a;
-    tick.renderOrder = 1;
-    g.add(tick);
+    const x = Math.cos(a), z = Math.sin(a);
+    const n = marks.length / 3;
+    for (const r of [radius - .325, radius - .115]) {
+      for (const t of [-.0225, .0225]) marks.push(r*x - t*z, .022, r*z + t*x);
+    }
+    indices.push(n, n+1, n+2, n+1, n+3, n+2);
   }
+  const ticks = new THREE.BufferGeometry();
+  ticks.setAttribute('position', new THREE.Float32BufferAttribute(marks, 3));
+  ticks.setIndex(indices);
+  const tickMesh = new THREE.Mesh(ticks, tickMat);
+  tickMesh.renderOrder = 1;
+  g.add(tickMesh);
 
   // A brass socket stays on the track while the porcelain grip presses down.
   const brass = goldPalette(color);

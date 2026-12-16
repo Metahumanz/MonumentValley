@@ -535,7 +535,10 @@ export const level9 = {
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: 1.0 },
-      onEnterNode(id) {
+      onEnterNode(id, previous) {
+        if ((id === 'grav_a' || id === 'grav_b') && (previous === eastDock || previous === westLand)) {
+          mono.step();
+        }
         if (id === 'plate') {
           raiseSanctuary();
         } else if (id === 'act_portal') {

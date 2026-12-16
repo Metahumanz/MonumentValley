@@ -106,7 +106,8 @@ export const level3 = {
     const northLift = new Elevator({
       builder: b, id: 'north_lift', position: new THREE.Vector3(2, 0, -4),
       axis: 'y', positions: [0, 2], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f
+      // A standing grip on the left rim clears the foreground stair landing.
+      handlePalette: 'gold', handleOffset: { x: -.36, y: .47, z: .22, rotY: Math.PI / 4, fixed: true }
     }).attach();
     northLift.addTile(0, 0, 0, 'north_lift_top', pale, { thickness: 0.65 });
     northLift.locked = true;

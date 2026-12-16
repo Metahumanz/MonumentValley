@@ -29,7 +29,7 @@
   --mv-curtain-text: #1E1C1A;
   --mv-curtain-sub: #6D655C;
   --mv-gold-dot: #B98732;
-  --mv-iron-dot: #5A6776;
+  --mv-enamel-dot: #126477;
   --mv-time-bg: rgba(30, 28, 26, 0.06);
   --mv-bar-bg: rgba(30, 28, 26, 0.08);
   --mv-body-bg: #EDE7DC;
@@ -67,7 +67,7 @@
     --mv-curtain-text: #EDE7DC;
     --mv-curtain-sub: #A9A296;
     --mv-gold-dot: #C7A25E;
-    --mv-iron-dot: #8FA0B5;
+    --mv-enamel-dot: #62d4dd;
     --mv-time-bg: rgba(237, 231, 220, 0.08);
     --mv-bar-bg: rgba(237, 231, 220, 0.10);
     --mv-body-bg: #15171B;
@@ -100,7 +100,7 @@
   --mv-curtain-text: #EDE7DC;
   --mv-curtain-sub: #A9A296;
   --mv-gold-dot: #C7A25E;
-  --mv-iron-dot: #8FA0B5;
+  --mv-enamel-dot: #62d4dd;
   --mv-time-bg: rgba(237, 231, 220, 0.08);
   --mv-bar-bg: rgba(237, 231, 220, 0.10);
   --mv-body-bg: #15171B;
@@ -477,19 +477,23 @@ body, html {
 
 .hint-dock {
   position: relative;
+  width: 100%;
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: flex-end;
   justify-content: flex-end;
-  pointer-events: auto;
+  pointer-events: none;
 }
 
-#ui-overlay.hidden-hud .hint-dock {
+#ui-overlay.hidden-hud .hint-dock > * {
   pointer-events: none;
 }
 
 .hint-trigger {
   position: absolute;
+  pointer-events: auto;
+  right: 0;
+  white-space: nowrap;
   bottom: 0;
   display: inline-flex;
   align-items: center;
@@ -989,8 +993,8 @@ body, html {
   font-weight: 700;
 }
 
-.legend-iron {
-  color: var(--mv-iron-dot);
+.legend-enamel {
+  color: var(--mv-enamel-dot);
   font-weight: 700;
 }
 

@@ -187,9 +187,8 @@ export class InputController {
       if ((!hit || kind === 'orbit') && ctx.rotatable && !ctx.ida?._isCrossingIllusion && !ctx.isOrbiting) {
         gesture.orbitScene = true;
         if (kind === 'orbit') {
-          // Project the vertical camera pivot at the grip's height, even if
-          // the ring is off-centre or the camera has reframed between acts.
-          const axis = ctx.orbitTarget.clone();
+          // Measure the gesture around the actual water ring.
+          const axis = hit.picker.object.parent.getWorldPosition(new THREE.Vector3());
           axis.y = hit.point.y;
           gesture.centerScreen = this.picker.worldToScreen(axis);
           gesture.orbitAspect = 1 / ctx.camDir.y;
@@ -395,7 +394,8 @@ export class InputController {
           }
         }
       } else if (prevState === PointerState.DRAG_MECH && d.mechanism.endDrag) {
-        const vel = d.mechanism.dragMode === 'rotate' ? (d.angVel || 0) : (d.linVel || 0);
+        const age = (globalThis.performance?.now() ?? Date.now()) - d.lastTime;
+        const vel = age > 90 ? 0 : d.mechanism.dragMode === 'rotate' ? d.angVel : d.linVel;
         this.callbacks.onInteraction?.();
         d.mechanism.endDrag(vel);
       }

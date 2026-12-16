@@ -4,6 +4,7 @@ export class WalkGraph {
   constructor() {
     this.nodes = new Map();   // id -> { id, position, neighbors:Set, stairDir:string|null, act:number }
     this.rules = [];          // { ids:[...], when:()=>bool, bidirectional:bool }
+    this._ruledPairs = new Set();
     this._active = new Set(); // rule indices currently applied
     this._staticEdges = [];   // [a, b, bidirectional]
     this._autoEdges = [];     // [a, b]
@@ -127,6 +128,10 @@ export class WalkGraph {
    * refresh() runs (mechanism moves, level state changes…).
    */
   rule(ids, when, bidirectional = true) {
+    for (let i = 1; i < ids.length; i++) {
+      this._ruledPairs.add(`${ids[i - 1]}|${ids[i]}`);
+      this._ruledPairs.add(`${ids[i]}|${ids[i - 1]}`);
+    }
     this.rules.push({ ids: ids.slice(), when, bidirectional });
     this.refresh();
   }
@@ -169,14 +174,6 @@ export class WalkGraph {
     // 5. Automatically link any two walkable nodes that are physically flush & cardinally adjacent in 3D,
     // except pairs governed by explicit conditional rules.
     if (this.autoLink) {
-      const ruledPairs = new Set();
-      for (const rule of this.rules) {
-        for (let k = 0; k < rule.ids.length - 1; k++) {
-          const u = rule.ids[k], v = rule.ids[k + 1];
-          ruledPairs.add(`${u}|${v}`);
-          ruledPairs.add(`${v}|${u}`);
-        }
-      }
       const list = [...this.nodes.values()];
       for (let i = 0; i < list.length; i++) {
         const a = list[i];
@@ -185,12 +182,12 @@ export class WalkGraph {
           const b = list[j];
           if (!this.isNodeActive(b)) continue;
           if (a.neighbors.has(b.id)) continue;
-          if (ruledPairs.has(`${a.id}|${b.id}`)) continue;
           const dx = Math.abs(a.position.x - b.position.x);
           const dz = Math.abs(a.position.z - b.position.z);
           const dy = Math.abs(a.position.y - b.position.y);
           if (Math.abs(dx + dz - 1) > 0.06 || (dx > 0.06 && dz > 0.06)) continue;
 
+          if (this._ruledPairs.has(`${a.id}|${b.id}`)) continue;
           if (!a.stairDir && !b.stairDir) {
             if (dy < 0.12) {
               this._rawLink(a.id, b.id, true);

@@ -166,8 +166,9 @@ assert.ok(actor.body.position.x > 0 && actor.body.rotation.z < 0);
 actor.resetStride();
 for (const { position, rest } of actor.fabric) assert.deepEqual(position.array, rest);
 
-// Every act should offer at least one reachable grip, even on narrow screens.
-for (const [width, height] of [[320,568],[844,390],[1280,800]]) {
+// Test the whole sweep, including a long reverse pull and the settling tween.
+const orbitSizes = [[320,568],[390,844],[768,1024],[844,390],[1280,800],[1920,800]];
+for (const [width, height] of orbitSizes) {
   game._handleResize(width, height);
   for (const id of [4,5,9,10]) {
     game.loadLevel(id, { showCurtain: false });
@@ -185,7 +186,8 @@ for (const [width, height] of [[320,568],[844,390],[1280,800]]) {
         const reachable = [];
         for (const det of grips) {
           const p = game.worldToScreen(det.cap.getWorldPosition(new THREE.Vector3()));
-          if (p.x < 15 || p.x > width-15 || p.y < 15 || p.y > height-15) continue;
+          assert.ok(p.x >= 15 && p.x <= width-15 && p.y >= 15 && p.y <= height-15,
+            `clipped compass ${width}px ch${id} act${act} view${v} at ${p.x},${p.y}`);
           const event = {pointerType:'touch',pointerId:4,clientX:p.x,clientY:p.y,preventDefault(){}};
           game.input.onPointerDown(event);
           if (game.input.gesture?.picker?.detent === det) reachable.push(event);
@@ -193,21 +195,55 @@ for (const [width, height] of [[320,568],[844,390],[1280,800]]) {
         }
         assert.ok(reachable.length, `No grip at ${width}px ch${id} act${act} view${v}`);
         const event = reachable[0];
-        const drag = (cancel) => {
+        const rig = game.cameraRig;
+        const checkFrame = () => {
+          const px = height * rig.camera.zoom / (rig.camera.top - rig.camera.bottom);
+          const check = (object, radius, name) => {
+            const p = game.worldToScreen(object.getWorldPosition(new THREE.Vector3()));
+            assert.ok(Math.min(p.x,width-p.x,p.y,height-p.y) >= radius * px,
+              `${name} clipped at ${width}px ch${id} act${act} angle ${rig.orbitAngle}`);
+          };
+          for (const det of grips) check(det.group, 1.1, 'compass');
+          const view = { camDir: rig.getCamDir(), orbitAngle: rig.orbitAngle };
+          for (const m of game.builder.mechanisms) {
+            if (!m.handle || m._handleHidden || (m.act && m.act !== act)) continue;
+            m.update(view);
+            check(m.handle, .6, m.id);
+          }
+        };
+        const drag = (quarters, cancel = false) => {
           game.input.onPointerDown(event);
           const { centerScreen: c, orbitAspect } = game.input.gesture;
           const x = event.clientX - c.x, y = (event.clientY - c.y) * orbitAspect;
-          const move = { ...event, clientX: c.x + y, clientY: c.y - x / orbitAspect };
-          game.input.onPointerMove(move);
-          assert.ok(game.cameraRig.isOrbiting);
+          const samples = Math.ceil(Math.abs(quarters) * 12);
+          let move;
+          for (let i = 1; i <= samples; i++) {
+            const angle = quarters * Math.PI / 2 * i / samples;
+            const sin = Math.sin(angle), cos = Math.cos(angle);
+            move = { ...event, clientX: c.x + x*cos + y*sin,
+              clientY: c.y + (y*cos - x*sin) / orbitAspect };
+            game.input.onPointerMove(move);
+            checkFrame();
+          }
+          assert.ok(rig.isOrbiting);
           if (cancel) game.input.onPointerCancel(move);
           else game.input.onPointerUp(move);
+          const snap = rig._orbitTween;
+          for (let k = 1; k < 8; k++) {
+            snap.update(snap._startTime + snap._duration * k / 8);
+            checkFrame();
+          }
           settle();
+          checkFrame();
+          assert.equal(rig.orbitAngle, rig.viewIndex * Math.PI / 2);
         };
-        drag(true);
-        assert.equal(game.cameraRig.viewIndex, v);
-        drag(false);
-        assert.equal(game.cameraRig.viewIndex, (v + 1) % 4);
+        drag(1.25, true);
+        assert.equal(rig.viewIndex, v);
+        drag(.2);
+        assert.equal(rig.viewIndex, v);
+        // A negative drag past a full circle stops at -270, equivalent to +90.
+        drag(v % 2 ? -4.25 : .95);
+        assert.equal(rig.viewIndex, (v + 1) % 4);
         assert.equal(ring.userData.compassRing.lockTime, 0);
         game._onFrame(0, 0.1);
         assert.ok(grips.every(d => d.grip.position.y < 0));
@@ -216,6 +252,43 @@ for (const [width, height] of [[320,568],[844,390],[1280,800]]) {
       }
     }
   }
+}
+
+// Pull through a stop, then release with a final velocity in the opposite direction.
+game.loadLevel(4, { showCurtain: false });
+settle();
+const elevator = game.builder.mechanisms.find(m => m.id === 'lift_a');
+for (const direction of [1, -1]) {
+  elevator.beginDrag();
+  elevator.dragBy(direction * 4);
+  elevator.dragBy(direction * 40);
+  elevator.endDrag(-direction * 100);
+  settle();
+  assert.equal(elevator.index, direction === 1 ? 2 : 0);
+  const rig = game.cameraRig;
+  const before = rig.viewIndex;
+  rig.beginOrbit(game.builder, game.activeAct);
+  rig.dragOrbitBy(direction * Math.PI * 5);
+  rig.endOrbit({ velocity: -direction * 100 });
+  settle();
+  assert.equal(rig.viewIndex, (before + 4 + direction * 3) % 4);
+}
+game.loadLevel(9, { showCurtain: false });
+settle();
+const monolith = game.builder.mechanisms.find(m => m.id === 'monolith');
+monolith.beginDrag();
+monolith.dragBy(Math.PI);
+monolith.dragBy(4 * Math.PI);
+monolith.endDrag(-100);
+settle();
+assert.equal(monolith.stepIndex, 1);
+game.setActImmediate(2);
+const pair = game.builder.mechanisms.filter(m => ['orr_a','orr_b'].includes(m.id));
+assert.equal(pair.length, 2);
+for (const id of ['oa_c','ob_w',null]) {
+  game.ida.currentTileId = id;
+  game.syncMechanismHandles(false);
+  for (const m of pair) assert.equal(m.handle.visible, !id);
 }
 
 // Check unified orbit zoom stability and on-screen framing across all 4 views of rotatable chapters
@@ -354,8 +427,17 @@ const dragControl = (m, scan, direction = 1) => {
   for (const [w,h] of [[320,568],[844,390],[1280,800]]) {
     game._handleResize(w,h);
     game._onFrame(1,0);
-    const grip = m.stations ? m.tiles[0].object : rotate ? m.handle : m.handle.children[0];
+    const grip = m.stations && !m.handle ? m.tiles[0].object : rotate ? m.handle : m.handle.children[0];
     const pos = grip.getWorldPosition(new THREE.Vector3());
+    if (w === 1280 && m.handle && scan) {
+      const dir = game.cameraRig.getCamDir();
+      const ray = new THREE.Raycaster(pos.clone().addScaledVector(dir, 50), dir.negate(), 0, 49.9);
+      for (const t of game.builder.terrains) {
+        if (t.act && t.act !== game.activeAct) continue;
+        const covered = ray.intersectObjects(t.group.children, false).some(hit => hit.object.visible);
+        assert.ok(!covered, m.id + ' grip behind ' + t.name);
+      }
+    }
     const {x,y} = game.worldToScreen(pos);
     assert.ok(x>0 && x<w && y>0 && y<h, m.id+' offscreen '+w);
     const event = (dx,dy) => ({pointerType:'touch',pointerId:3,clientX:x+dx,clientY:y+dy,preventDefault(){}});

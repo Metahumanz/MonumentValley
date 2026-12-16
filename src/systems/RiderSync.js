@@ -24,19 +24,7 @@ export class RiderSync {
     const id = ida.currentTileId;
     if (!id) return;
 
-    let owner = null;
-    let tileEntry = null;
-    for (const m of builder.mechanisms) {
-      if (m.tiles) {
-        const found = m.tiles.find(t => t.id === id);
-        if (found) {
-          owner = m;
-          tileEntry = found;
-          break;
-        }
-      }
-    }
-
+    const owner = builder.graph.nodes.get(id)?.owner;
     if (!owner) {
       this._riderOwner = null;
       this._riderLastAngle = null;
@@ -57,7 +45,7 @@ export class RiderSync {
       }
       this._riderOwner = owner;
       this._riderLastAngle = curAngle;
-    } else if (owner.dragMode === 'rotate' && owner.axis !== 'y' && (!tileEntry || !tileEntry.gimbal)) {
+    } else if (owner.dragMode === 'rotate' && owner.axis !== 'y' && !owner.tiles.find(t => t.id === id)?.gimbal) {
       if (owner.isBusy || owner.dragging) {
         ida.group.rotation.z = owner.group.rotation[owner.axis];
         this._wasRiding = true;
@@ -90,12 +78,7 @@ export class RiderSync {
     const nextTileId = ida.nextTileId;
     for (const m of builder.mechanisms) {
       if (!m || !m.setRiderBlocked) continue;
-      const touchingThis = !!(
-        m.noRiderMove && m.tiles && (
-          (tileId && m.tiles.some(t => t.id === tileId)) ||
-          (nextTileId && m.tiles.some(t => t.id === nextTileId))
-        )
-      );
+      const touchingThis = m.isBlockedByRider(tileId, false, nextTileId);
       m.setRiderBlocked(touchingThis, { animate });
     }
   }

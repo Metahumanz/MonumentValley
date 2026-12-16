@@ -4,6 +4,7 @@
 //   Ferry    – a sliding pillar / Totem / barge that carries Ida across a channel
 // Every mechanism keeps its walk-graph nodes in sync with its world transform.
 
+import { nearestStop, turnDrag, releaseTurn } from './systems/Detents.js';
 import { sound } from './audio.js';
 import { girder, dial, sliderHandle } from './core/props.js';
 
@@ -171,6 +172,57 @@ class MechanismBase {
 
   setHandleState(state = 'idle') {
     this._handleTargetScale = state === 'drag' ? 1.12 : (state === 'hover' ? 1.07 : 1.0);
+  }
+
+  _placeGrip(dir) {
+    if (!dir || !this._compactHandle || this.dragging) return;
+    const pos = this.group.position;
+    if (this._gripDir?.equals(dir) && this._gripPos.equals(pos)) return;
+    this._gripDir = dir.clone();
+    this._gripPos = pos.clone();
+    const base = this._handleBaseOffset;
+    const r = Math.hypot(base.x, base.z);
+    const front = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+    const right = new THREE.Vector3(front.z, 0, -front.x);
+    const ray = new THREE.Ray(new THREE.Vector3(), dir);
+    const blocked = solid => !solid.soft && !solid.isFlatDecal && !solid.isTrigger &&
+      (!this.act || !solid.act || solid.act === this.act) && ray.intersectsBox(solid);
+    // Prefer a clear side face. In a shaft, mount the grip above the parapet.
+    const faces = [new THREE.Vector3(Math.sign(dir.x), 0, 0), new THREE.Vector3(0, 0, Math.sign(dir.z))];
+    const score = n => n.dot(dir) + .05 * (n.x * base.x + n.z * base.z);
+    faces.sort((a, b) => score(b) - score(a));
+    for (const face of [...faces, front.clone().add(right).normalize(), front.clone().sub(right).normalize(), front]) {
+      const raised = !faces.includes(face);
+      const offset = face.clone().multiplyScalar(raised ? .61 : r);
+      offset.y = raised ? .41 : base.y;
+      const normal = raised ? front : face;
+      this.handle.position.copy(offset);
+      this.handle.rotation.y = Math.atan2(normal.x, normal.z);
+      const clear = [0, -.13, .13].every(side => {
+        ray.origin.copy(pos).add(offset).addScaledVector(normal, .11).addScaledVector(right, side);
+        ray.origin.y -= .18;
+        return !this.b.solids.some(blocked);
+      });
+      if (clear) break;
+    }
+    this._mountGrip();
+    if (this._lockCap) {
+      this._lockCap.position.copy(this.handle.position);
+      this._lockCap.rotation.y = this.handle.rotation.y;
+    }
+  }
+
+  _mountGrip() {
+    const y = this.handle.position.y;
+    if (y > .31 && !this._bracket) {
+      this._bracket = new THREE.Mesh(new THREE.BoxGeometry(.16, 1, .12),
+        new THREE.MeshBasicMaterial({ color: 0x215965 }));
+      this.handle.add(this._bracket);
+    }
+    if (!this._bracket) return;
+    this._bracket.visible = y > .31;
+    this._bracket.scale.y = Math.max(.01, y - .22);
+    this._bracket.position.set(0, -.26 - this._bracket.scale.y / 2, -.04);
   }
 
   _updateHandleScale() {
@@ -483,6 +535,7 @@ export class Rotator extends MechanismBase {
     if (this.inTransit || this.locked || this.dragging) return;
     this.dragging = true;
     this.dragAnchor = this.angle;
+    this.turn = turnDrag(0, this.snapAngle, this.steps);
     this.dragDelta = 0;
     this._lastNotch = Math.round(this.dragAnchor / this.snapAngle);
     this.isBusy = true;
@@ -493,11 +546,12 @@ export class Rotator extends MechanismBase {
   /** `radians` is the total rotation requested since the drag started. */
   dragBy(radians) {
     if (this.locked || !this.dragging) return;
-    this.dragDelta = radians;
+    this.turn = turnDrag(radians, this.snapAngle, this.steps, this.turn.notch);
+    this.dragDelta = this.turn.angle;
     const nextAngle = this.dragAnchor + this.dragDelta;
     this.group.rotation[this.axis] = nextAngle;
 
-    const notch = Math.round(nextAngle / this.snapAngle);
+    const notch = Math.round(this.dragAnchor / this.snapAngle) + this.turn.notch;
     if (notch !== this._lastNotch) {
       this._lastNotch = notch;
       sound.playRotate();
@@ -510,14 +564,7 @@ export class Rotator extends MechanismBase {
     this.dragging = false;
     const current = this.dragAnchor + this.dragDelta;
     const anchorIdx = Math.round(this.dragAnchor / this.snapAngle);
-    const velBoost = THREE.MathUtils.clamp(velocity * 0.075, -this.snapAngle * 0.32, this.snapAngle * 0.32);
-    const effDelta = this.dragDelta + velBoost;
-    let rawIdx;
-    if (Math.abs(effDelta) >= this.snapAngle * 0.25 && Math.abs(effDelta) < this.snapAngle * 0.5) {
-      rawIdx = anchorIdx + Math.sign(effDelta);
-    } else {
-      rawIdx = Math.round((this.dragAnchor + effDelta) / this.snapAngle);
-    }
+    const rawIdx = anchorIdx + releaseTurn(this.turn, this.snapAngle, velocity);
     const targetAngle = rawIdx * this.snapAngle;
     const idx = ((rawIdx % this.steps) + this.steps) % this.steps;
 
@@ -595,7 +642,7 @@ export class Rotator extends MechanismBase {
           this._baseDialPos.y,
           signZ > 0 ? magZ : -(magZ + 0.43)
         );
-        this._dialRoot.lookAt(this._dialRoot.position.clone().add(camDir));
+        this._dialRoot.rotation.set(-Math.asin(camDir.y), Math.atan2(camDir.x, camDir.z), 0, 'YXZ');
       }
       if (this.dialFace) {
         this.dialFace.rotation.z = signZ * this.group.rotation.z;
@@ -610,7 +657,7 @@ export class Rotator extends MechanismBase {
           this._baseDialPos.y,
           this._baseDialPos.z
         );
-        this._dialRoot.lookAt(this._dialRoot.position.clone().add(camDir));
+        this._dialRoot.rotation.set(-Math.asin(camDir.y), Math.atan2(camDir.x, camDir.z), 0, 'YXZ');
       }
       if (this.dialFace) {
         this.dialFace.rotation.z = signX * this.group.rotation.x;
@@ -656,9 +703,10 @@ export class Elevator extends MechanismBase {
       if (off.rotY) h.rotation.y = off.rotY;
       this._handleBaseOffset = { x: ox, y: oy, z: oz, rotY: off.rotY || 0 };
       const radXZ = Math.hypot(ox, oz);
-      this._compactHandle = this.axis === 'y' && radXZ > 0.1 && radXZ < 0.8;
+      this._compactHandle = !off.fixed && this.axis === 'y' && radXZ > 0.1 && radXZ < 0.8;
       this.group.add(h);
       this.handle = h;
+      this._mountGrip();
 
       // Dormant lock seal bezel shown when lift is locked
       const lockCap = new THREE.Group();
@@ -710,11 +758,7 @@ export class Elevator extends MechanismBase {
     else if (next > hi) next = hi + ((next - hi) / (1 + (next - hi) * 3.2)) * 0.35;
     this.group.position[this.axis] = next;
 
-    let nearIdx = 0, nearD = Infinity;
-    this.positions.forEach((p, i) => {
-      const d = Math.abs(p - next);
-      if (d < nearD) { nearD = d; nearIdx = i; }
-    });
+    const nearIdx = nearestStop(this.positions, next, this._lastStopTick, this.index);
     if (nearIdx !== this._lastStopTick) {
       this._lastStopTick = nearIdx;
       sound.playRotate();
@@ -726,29 +770,7 @@ export class Elevator extends MechanismBase {
     if (!this.dragging) return;
     this.dragging = false;
     const cur = this.group.position[this.axis];
-    // A release at a detent must stay there even on closely spaced rails.
-    const proj = cur + THREE.MathUtils.clamp(velocity * 0.08, -0.35, 0.35);
-    let best = 0, bestD = Infinity;
-    this.positions.forEach((p, i) => {
-      const d = Math.abs(p - proj);
-      if (d < bestD) { bestD = d; best = i; }
-    });
-    let anchorIdx = 0, anchorD = Infinity;
-    this.positions.forEach((p, i) => {
-      const d = Math.abs(p - this.dragAnchor);
-      if (d < anchorD) { anchorD = d; anchorIdx = i; }
-    });
-    if (best === anchorIdx) {
-      const effDelta = (cur - this.dragAnchor) + THREE.MathUtils.clamp(velocity * 0.08, -0.45, 0.45);
-      for (const cand of [anchorIdx - 1, anchorIdx + 1]) {
-        if (cand < 0 || cand >= this.positions.length) continue;
-        const seg = this.positions[cand] - this.positions[anchorIdx];
-        if (Math.abs(seg) > 1e-4 && effDelta * seg > 0 && Math.abs(effDelta) >= Math.abs(seg) * 0.32) {
-          best = cand;
-          break;
-        }
-      }
-    }
+    const best = nearestStop(this.positions, cur, this._lastStopTick, this.index, velocity);
     this.index = best;
     const span = Math.max(Math.abs(this.positions[best] - cur), 0.01);
     const dur = THREE.MathUtils.clamp(span * 150, 110, 230);
@@ -798,56 +820,7 @@ export class Elevator extends MechanismBase {
 
   update(viewInfo = null) {
     this._updateHandleScale();
-    if (this._compactHandle && this.handle && viewInfo && viewInfo.camDir) {
-      const base = this._handleBaseOffset;
-      const r = Math.hypot(base.x, base.z);
-      const gx = this.group.position.x;
-      const gy = this.group.position.y;
-      const gz = this.group.position.z;
-      const baseNx = Math.abs(base.x) >= Math.abs(base.z) ? Math.sign(base.x) : 0;
-      const baseNz = baseNx === 0 ? Math.sign(base.z) : 0;
-      const faces = [
-        { nx: 1, nz: 0, rotY: Math.PI / 2 },
-        { nx: 0, nz: 1, rotY: 0 },
-        { nx: -1, nz: 0, rotY: -Math.PI / 2 },
-        { nx: 0, nz: -1, rotY: Math.PI }
-      ];
-      let bestFace = null;
-      let bestScore = -Infinity;
-      for (const f of faces) {
-        const tx = gx + f.nx;
-        const ty = gy - 0.18;
-        const tz = gz + f.nz;
-        let blocked = false;
-        if (this.b && this.b.solids) {
-          for (const s of this.b.solids) {
-            if (s.soft || s.isFlatDecal || s.isTrigger) continue;
-            if (this.act && s.act && s.act !== this.act) continue;
-            if (tx > s.min.x + 0.05 && tx < s.max.x - 0.05 &&
-                tz > s.min.z + 0.05 && tz < s.max.z - 0.05 &&
-                ty > s.min.y + 0.05 && ty < s.max.y - 0.05) {
-              blocked = true;
-              break;
-            }
-          }
-        }
-        if (blocked) continue;
-        const isBase = f.nx === baseNx && f.nz === baseNz;
-        const score = f.nx * viewInfo.camDir.x + f.nz * viewInfo.camDir.z + (isBase ? 0.05 : 0);
-        if (score > bestScore) {
-          bestScore = score;
-          bestFace = f;
-        }
-      }
-      if (bestFace) {
-        this.handle.position.set(bestFace.nx * r, base.y, bestFace.nz * r);
-        this.handle.rotation.y = bestFace.rotY;
-        if (this._lockCap) {
-          this._lockCap.position.copy(this.handle.position);
-          this._lockCap.rotation.y = bestFace.rotY;
-        }
-      }
-    }
+    this._placeGrip(viewInfo?.camDir);
   }
 }
 
@@ -923,11 +896,7 @@ export class Ferry extends MechanismBase {
   }
 
   _checkStationTick(u) {
-    let nearIdx = 0, nearD = Infinity;
-    for (let i = 0; i < this._cumLens.length; i++) {
-      const d = Math.abs(this._cumLens[i] - u);
-      if (d < nearD) { nearD = d; nearIdx = i; }
-    }
+    const nearIdx = nearestStop(this._cumLens, u, this._lastStationTick, this.index);
     if (nearIdx !== this._lastStationTick) {
       this._lastStationTick = nearIdx;
       sound.playRotate();
@@ -1022,29 +991,7 @@ export class Ferry extends MechanismBase {
     if (!this.dragging) return;
     this.dragging = false;
     this.isBusy = false;
-    const projArc = THREE.MathUtils.clamp(
-      this._arcPos + THREE.MathUtils.clamp(velocity * 0.08, -0.35, 0.35),
-      0,
-      this._totalLen
-    );
-    const projPos = this._posAtArc(projArc);
-    let best = 0, bestD = Infinity;
-    this.stations.forEach((s, i) => {
-      const d = s.distanceToSquared(projPos);
-      if (d < bestD) { bestD = d; best = i; }
-    });
-    if (best === this.index) {
-      const anchorArc = this._cumLens[this.index] || 0;
-      const effArc = (this._arcPos - anchorArc) + THREE.MathUtils.clamp(velocity * 0.08, -0.55, 0.55);
-      for (const cand of [this.index - 1, this.index + 1]) {
-        if (cand < 0 || cand >= this.stations.length) continue;
-        const seg = (this._cumLens[cand] || 0) - anchorArc;
-        if (Math.abs(seg) > 1e-4 && effArc * seg > 0 && Math.abs(effArc) >= Math.abs(seg) * 0.32) {
-          best = cand;
-          break;
-        }
-      }
-    }
+    const best = nearestStop(this._cumLens, this._arcPos, this._lastStationTick, this.index, velocity);
     const dist = this.stations[best].distanceTo(this.group.position);
     const dur = THREE.MathUtils.clamp(dist * 150, 120, 260);
     this.goTo(best, dur, null, true, TWEEN.Easing.Cubic.Out);
@@ -1126,56 +1073,7 @@ export class Ferry extends MechanismBase {
   toggle(done) { this.goTo((this.index + 1) % this.stations.length, 640, done); }
   update(viewInfo = null) {
     this._updateHandleScale();
-    if (this._compactHandle && this.handle && viewInfo && viewInfo.camDir) {
-      const base = this._handleBaseOffset;
-      const r = Math.hypot(base.x, base.z);
-      const gx = this.group.position.x;
-      const gy = this.group.position.y;
-      const gz = this.group.position.z;
-      const baseNx = Math.abs(base.x) >= Math.abs(base.z) ? Math.sign(base.x) : 0;
-      const baseNz = baseNx === 0 ? Math.sign(base.z) : 0;
-      const faces = [
-        { nx: 1, nz: 0, rotY: Math.PI / 2 },
-        { nx: 0, nz: 1, rotY: 0 },
-        { nx: -1, nz: 0, rotY: -Math.PI / 2 },
-        { nx: 0, nz: -1, rotY: Math.PI }
-      ];
-      let bestFace = null;
-      let bestScore = -Infinity;
-      for (const f of faces) {
-        const tx = gx + f.nx;
-        const ty = gy - 0.18;
-        const tz = gz + f.nz;
-        let blocked = false;
-        if (this.b && this.b.solids) {
-          for (const s of this.b.solids) {
-            if (s.soft || s.isFlatDecal || s.isTrigger) continue;
-            if (this.act && s.act && s.act !== this.act) continue;
-            if (tx > s.min.x + 0.05 && tx < s.max.x - 0.05 &&
-                tz > s.min.z + 0.05 && tz < s.max.z - 0.05 &&
-                ty > s.min.y + 0.05 && ty < s.max.y - 0.05) {
-              blocked = true;
-              break;
-            }
-          }
-        }
-        if (blocked) continue;
-        const isBase = f.nx === baseNx && f.nz === baseNz;
-        const score = f.nx * viewInfo.camDir.x + f.nz * viewInfo.camDir.z + (isBase ? 0.05 : 0);
-        if (score > bestScore) {
-          bestScore = score;
-          bestFace = f;
-        }
-      }
-      if (bestFace) {
-        this.handle.position.set(bestFace.nx * r, base.y, bestFace.nz * r);
-        this.handle.rotation.y = bestFace.rotY;
-        if (this._lockCap) {
-          this._lockCap.position.copy(this.handle.position);
-          this._lockCap.rotation.y = bestFace.rotY;
-        }
-      }
-    }
+    this._placeGrip(viewInfo?.camDir);
   }
 }
 

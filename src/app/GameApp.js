@@ -55,7 +55,6 @@ export class GameApp {
         modalOpen: !!this.screens?.levelSelectModal?.classList.contains('active'),
         rotatable: this.levelFlow ? this.levelFlow.isRotatable() : false,
         isOrbiting: this.cameraRig ? this.cameraRig.isOrbiting : false,
-        orbitTarget: this.cameraRig?.cameraTarget,
         camDir: this.cameraRig ? this.cameraRig.getCamDir() : null,
         isOnTitleScreen: this.isOnTitleScreen,
         curtainActive: this.curtainActive
@@ -66,7 +65,7 @@ export class GameApp {
         onHighlightTile: (pos, accent) => this._showHighlight(pos, accent),
         onClearHighlight: () => this._clearHighlight(),
         onBeginOrbit: () => {
-          this.cameraRig.beginOrbit();
+          this.cameraRig.beginOrbit(this.builder, this.activeAct);
           this.builder?.graph?.refresh();
         },
         onDragOrbit: (deltaRad) => this.cameraRig.dragOrbitBy(deltaRad),
@@ -293,7 +292,7 @@ export class GameApp {
         ? { camDir: this.cameraRig.getCamDir(), orbitAngle: this.cameraRig.orbitAngle }
         : null;
       for (const m of builder.mechanisms) {
-        if (m.update) m.update(viewInfo);
+        if (m.update && m.group.parent?.visible !== false) m.update(viewInfo);
       }
       for (const fn of builder.animators) {
         fn(t);

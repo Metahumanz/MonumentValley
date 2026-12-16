@@ -1,7 +1,17 @@
 // Isometric camera framing, 90-degree scene orbit, smooth transitions, and atmosphere/sky coordination.
 
 import { setAtmosphere, updateCameraBasis, updateCameraPosition } from '../core/materials.js';
+import { turnDrag, releaseTurn } from './Detents.js';
 import { dustMotes } from '../core/props.js';
+
+// The framing target can be off-centre. Rotate that offset with the view
+// so the compass stays under the pointer throughout a drag.
+function compassCenter(builder, activeAct, fallback) {
+  const ring = builder?.compassRings?.find(o => (o.parent.userData.act || 0) === activeAct);
+  return ring ? ring.getWorldPosition(new THREE.Vector3()) : fallback.clone();
+}
+
+const vertical = new THREE.Vector3(0, 1, 0);
 
 export const FRUSTUM = 14;
 export const CAM_DIR = new THREE.Vector3(1, 1, 1).normalize();
@@ -51,7 +61,21 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle 
 
   try {
     const walk = (o) => {
-      if (o.visible === false || (o.userData && o.userData.noFrame)) return;
+      if (!o.visible) return;
+      // The decorative track sits below floorY, but the four controls need
+      // space inside the viewport, including the lower hint button margin.
+      const compass = o.userData.compassRing;
+      if (compass) {
+        o.getWorldPosition(v);
+        const r = v.dot(right), u = v.dot(up), radius = compass.baseRadius;
+        const drop = compass.lowY == null ? 0 : Math.max(0, o.position.y - compass.lowY);
+        minR = Math.min(minR, r - radius - .76);
+        maxR = Math.max(maxR, r + radius + .76);
+        minU = Math.min(minU, u - drop * up.y - radius * dir.y - 1.1);
+        maxU = Math.max(maxU, u + radius * dir.y + .85);
+        return;
+      }
+      if (o.userData.noFrame) return;
       if (activeAct && o.userData && o.userData.act && o.userData.act !== activeAct) return;
       if (o.isMesh && o.geometry) {
         o.updateWorldMatrix(true, false);
@@ -170,12 +194,13 @@ export class CameraRig {
     }
     const rotPad = opts.padding ? Math.min(opts.padding, 1.18) : 1.16;
     const stableOpts = { ...opts, padding: rotPad };
-    let unifiedZoom = 0;
+    let unifiedZoom = 0, current;
     for (let v = 0; v < 4; v++) {
       const f = this.computeFrame(builder, activeAct, stableOpts, v * (Math.PI / 2));
+      if (Math.abs(orbitAngle - v * Math.PI / 2) < 1e-7) current = f;
       if (f.zoom > unifiedZoom) unifiedZoom = f.zoom;
     }
-    const cur = this.computeFrame(builder, activeAct, stableOpts, orbitAngle);
+    const cur = current || this.computeFrame(builder, activeAct, stableOpts, orbitAngle);
     return { target: cur.target, zoom: unifiedZoom || cur.zoom };
   }
 
@@ -205,15 +230,20 @@ export class CameraRig {
     this._syncCameraPose();
   }
 
-  beginOrbit() {
+  beginOrbit(builder, activeAct = 0) {
     this.stopTween();
     this.isOrbiting = true;
     this._orbitAnchor = this.orbitAngle;
+    this._pivot = compassCenter(builder, activeAct, this.cameraTarget);
+    this._dragOffset = this.cameraTarget.clone().sub(this._pivot);
+    this.turn = turnDrag(0, Math.PI / 2, 4);
   }
 
   dragOrbitBy(deltaRadians) {
     if (!this.isOrbiting) return;
-    this.orbitAngle = this._orbitAnchor + deltaRadians;
+    this.turn = turnDrag(deltaRadians, Math.PI / 2, 4, this.turn.notch);
+    this.orbitAngle = this._orbitAnchor + this.turn.angle;
+    this.cameraTarget.copy(this._dragOffset).applyAxisAngle(vertical, -this.turn.angle).add(this._pivot);
     this._syncCameraPose();
   }
 
@@ -244,14 +274,17 @@ export class CameraRig {
 
     if (duration <= 0) { finish(); return; }
     const o = { t: 0 };
-    const curTarget = new THREE.Vector3();
+    // Interpolate the framing offsets in camera space, including on cancel.
+    const pivot = compassCenter(builder, activeAct, fromTarget);
+    const start = fromTarget.clone().sub(pivot).applyAxisAngle(vertical, fromAngle);
+    const end = toTarget.clone().sub(pivot).applyAxisAngle(vertical, targetAngle);
     this._orbitTween = new TWEEN.Tween(o)
       .to({ t: 1 }, duration)
       .easing(TWEEN.Easing.Cubic.Out)
       .onUpdate(() => {
         this.orbitAngle = THREE.MathUtils.lerp(fromAngle, targetAngle, o.t);
-        curTarget.lerpVectors(fromTarget, toTarget, o.t);
-        this.cameraTarget.copy(curTarget);
+        this.cameraTarget.lerpVectors(start, end, o.t)
+          .applyAxisAngle(vertical, -this.orbitAngle).add(pivot);
         this.camera.zoom = THREE.MathUtils.lerp(fromZoom, toZoom, o.t);
         this.camera.updateProjectionMatrix();
         this._syncCameraPose();
@@ -262,16 +295,8 @@ export class CameraRig {
 
   endOrbit(opts = {}) {
     const velocity = opts.velocity || 0;
-    const deltaFromAnchor = this.orbitAngle - this._orbitAnchor;
-    const velBoost = THREE.MathUtils.clamp(velocity * 0.08, -Math.PI * 0.22, Math.PI * 0.22);
-    const eff = deltaFromAnchor + velBoost;
     const quarter = Math.PI / 2;
-    let targetAngle;
-    if (Math.abs(eff) >= Math.PI * 0.14 && Math.abs(eff) < Math.PI * 0.25) {
-      targetAngle = this._orbitAnchor + Math.sign(eff) * quarter;
-    } else {
-      targetAngle = Math.round((this._orbitAnchor + eff) / quarter) * quarter;
-    }
+    const targetAngle = this._orbitAnchor + releaseTurn(this.turn, quarter, velocity) * quarter;
     this._tweenOrbitTo(targetAngle, { ...opts, duration: 280 });
   }
 
@@ -301,13 +326,11 @@ export class CameraRig {
     }
 
     const o = { t: 0 };
-    const curTarget = new THREE.Vector3();
     this._camTween = new TWEEN.Tween(o)
       .to({ t: 1 }, duration)
       .easing(TWEEN.Easing.Cubic.InOut)
       .onUpdate(() => {
-        curTarget.lerpVectors(fromTarget, toTarget, o.t);
-        this.cameraTarget.copy(curTarget);
+        this.cameraTarget.lerpVectors(fromTarget, toTarget, o.t);
         this.camera.zoom = THREE.MathUtils.lerp(fromZoom, toZoom, o.t);
         this.camera.updateProjectionMatrix();
         this._syncCameraPose();

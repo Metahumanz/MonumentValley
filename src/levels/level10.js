@@ -10,7 +10,7 @@
 //     Optical Bridge (-1·(1,1,1)), Crown Rotator, and Final Royal Lift!
 
 import {
-  dome, minaret, pillar, lantern, banner,
+  dome, minaret, pillar, lantern, banner, sliderHandle,
   pressurePlate, holdPlate, prismRelay, portalDoor, goalAltar, water, contactShadow, gearRing, couplingCollar,
   lotusBeacon, counterweightChain, waterChannelTrack, armillaryRing, floatingObelisk, compassRing,
   opticalMarker
@@ -170,6 +170,13 @@ export const level10 = {
       post.position.set(ox, 0.02, -0.38);
       bargeTile.add(post);
     });
+    const grip = sliderHandle({ pal: gold });
+    grip.position.set(0, 0, .54);
+    ferry.group.add(grip);
+    ferry.handle = grip;
+    ferry._compactHandle = true;
+    ferry._handleBaseOffset = grip.position.clone();
+    b.pickers.push({ object: grip, kind: 'handle', ref: grip, mechanism: ferry, act: 1 });
     ferry.locked = true;
     ferry.updateNodes();
 
@@ -638,6 +645,7 @@ export const level10 = {
     act3.group.add(voidSea3);
     const compass3 = compassRing({ radius: 8.2, color: 0xffd76b, accent: 0xc9a6ff });
     compass3.position.set(-2, -.42, -5);
+    compass3.userData.compassRing.lowY = -2.41;
     compass3.userData.noFrame = true;
     act3.group.add(compass3);
 

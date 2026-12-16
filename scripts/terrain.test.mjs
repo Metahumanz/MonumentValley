@@ -64,6 +64,19 @@ test('arched windows face outward on all sides and clear adjacent roofs', () => 
 runInThisContext(readFileSync('libs/tween.umd.js', 'utf8'));
 const { Ida } = await import('../src/entities.js');
 
+test('lifting the cap fades the brim shadow and a restart restores it', () => {
+  TWEEN.removeAll();
+  const actor = new Ida();
+  const colors = actor.head.geometry.attributes.color.array;
+  const shaded = colors.slice();
+  actor.celebrate();
+  const toss = actor._activeTweens[0];
+  toss.update(toss._startTime + toss._duration);
+  assert.ok(colors.some((v, i) => v > shaded[i]));
+  actor.stopImmediate();
+  assert.deepEqual(colors, shaded);
+});
+
 test('straight paths cruise across tile and illusion joins at different frame rates', () => {
   for (const fps of [30, 60, 120]) {
     for (const depth of [0, 2]) {
@@ -75,16 +88,31 @@ test('straight paths cruise across tile and illusion joins at different frame ra
       });
       actor.walkPath(path);
       const start = actor._activeTweens[0]._startTime;
-      for (let ms = 0; ms < 1344; ms += 1000 / fps) {
+      for (let ms = 0; ms < 1280; ms += 1000 / fps) {
         TWEEN.update(start + ms);
         const { y, z } = actor.group.position;
-        if (ms >= 64 && ms <= 1280) assert.ok(Math.abs(z - y - (ms - 32) / 320) < 1e-6);
+        assert.ok(Math.abs(z - y - ms / 320) < 1e-6);
       }
-      TWEEN.update(start + 1345);
+      TWEEN.update(start + 1281);
       assert.equal(actor.isMoving, false);
       assert.equal(actor.currentTileId, '4');
     }
   }
+});
+
+test('corners keep the same projected speed through irregular frame intervals', () => {
+  TWEEN.removeAll();
+  const actor = new Ida();
+  const path = [[0,0],[0,1],[1,1],[1,2]].map(([x,z], id) =>
+    ({ id: String(id), position: new THREE.Vector3(x,0,z) }));
+  actor.walkPath(path);
+  const start = actor._activeTweens[0]._startTime;
+  for (const ms of [17, 211, 319, 320, 325, 489, 640, 642, 775, 958, 961]) {
+    TWEEN.update(start + ms);
+    const { x, z } = actor.group.position;
+    assert.ok(Math.abs(x + z - Math.min(3, ms / 320)) < 1e-6);
+  }
+  assert.equal(actor.isMoving, false);
 });
 
 test('extending a straight route mid-stride preserves speed and updates the goal', () => {
@@ -101,7 +129,7 @@ test('extending a straight route mid-stride preserves speed and updates the goal
   TWEEN.update(start + 180);
   actor.walkPath(path, null, () => done++, b.graph);
   TWEEN.update(start + 400);
-  assert.ok(Math.abs(actor.group.position.z - 1.15) < 1e-6);
+  assert.ok(Math.abs(actor.group.position.z - 1.25) < 1e-6);
   TWEEN.update(start + 1025);
   assert.equal(actor.currentTileId, ids[3]);
   assert.equal(done, 1);
@@ -150,7 +178,7 @@ test('stair contacts land on visible treads ascending and descending', () => {
       for (let k = 1; k < 40; k++) {
         tween.update(tween._startTime + tween._duration * k / 40);
         if (i === 2) {
-          assert.equal(tween._duration, 460);
+          assert.equal(tween._duration, 320 * Math.sqrt(3));
           const expected = route === ids ? 0.125 + k / 40 : 1.125 - k / 40;
           assert.ok(Math.abs(actor.group.position.x - expected) < 1e-6);
         }
@@ -170,7 +198,7 @@ test('a half-turn takes four alternating pivot steps with a fixed stance foot', 
   const actor = new Ida();
   actor.walkPath([0, -1].map(z => ({ id: String(z), position: new THREE.Vector3(0, 0, z) })));
   const tween = actor._activeTweens[0];
-  const turnMs = tween._duration - 384;
+  const turnMs = tween._duration - 320;
   assert.ok(turnMs > 240 && turnMs < 280);
   for (let i = 0; i < 4; i++) {
     let anchor;

@@ -22,27 +22,7 @@ const hemPal = makePalette(0xffe0a0, { plain: true, aoStrength: 0.04 });
 /* ------------------------------------------------------------------- Ida */
 
 const IDA_SCALE = 0.84;
-const FLAT_MS = 320, STAIR_MS = 460, RAMP_MS = 64;
-
-// Integrate a constant cruising speed with brief acceleration at each end.
-// Walking time depends on the distance, independently of the number of steps.
-function travelClock(distance, stairs, start, stop) {
-  const cruise = Math.max(1, distance * (stairs ? STAIR_MS : FLAT_MS));
-  const ramp = Math.min(RAMP_MS, cruise);
-  const enter = start ? ramp : 0, exit = stop ? ramp : 0;
-  const duration = cruise + (enter + exit) / 2;
-  return {
-    duration,
-    progress(ms) {
-      if (ms <= 0) return 0;
-      if (ms >= duration) return 1;
-      if (ms < enter) return ms * ms / (2 * enter * cruise);
-      const left = duration - ms;
-      if (left < exit) return 1 - left * left / (2 * exit * cruise);
-      return (ms - enter / 2) / cruise;
-    }
-  };
-}
+const FLAT_MS = 320;
 
 // The two outside samples describe the free foot at departure and arrival.
 // Carry it across straight tile boundaries, but bring both feet together at rest.
@@ -201,22 +181,40 @@ export class Ida {
     const headGroup = this.headGroup = new THREE.Group();
     headGroup.position.y = 0.65;
     body.add(headGroup);
-    const oval = (parent, material, size, xyz) => {
-      const geo = new THREE.SphereGeometry(1, 20, 14);
-      geo.scale(...size);
-      const mesh = new THREE.Mesh(facet(geo), material);
-      mesh.position.set(...xyz);
-      parent.add(mesh);
-      return mesh;
-    };
-    // The hood encloses the back of the head. Only the forward opening is dark.
-    this.head = oval(headGroup, hatMat, [0.169, 0.173, 0.162], [0, 0.11, -0.024]);
-    const face = oval(headGroup, dark, [0.139, 0.118, 0.094], [0, 0.104, 0.091]);
-    face.rotation.x = -0.22;
-    const light = new THREE.MeshBasicMaterial({color: 0xffecae});
-    for (const side of [-1, 1]) {
-      oval(face, light, [0.015, 0.027, 0.011], [side * 0.052, 0.006, 0.087]);
+    // One continuous ivory head, including the crown exposed by the hat toss.
+    const headGeo = new THREE.SphereGeometry(1, 24, 18);
+    const points = headGeo.attributes.position;
+    const colors = new THREE.BufferAttribute(new Float32Array(points.count * 3), 3);
+    const shaded = new Float32Array(colors.array.length);
+    const exposed = new Float32Array(colors.array.length);
+    const ivory = new THREE.Color(0xffe4ba), shade = new THREE.Color(0xc58162);
+    const tint = new THREE.Color();
+    for (let i = 0; i < points.count; i++) {
+      const y = points.getY(i), z = points.getZ(i);
+      const brim = THREE.MathUtils.smoothstep(y - .07 * z, .12, .48)
+        * (1 - THREE.MathUtils.smoothstep(y, .48, .94));
+      const lower = 1 - THREE.MathUtils.smoothstep(y, -.98, -.28);
+      const warmth = .26 * lower + .065 * (1 - z);
+      tint.copy(ivory).lerp(shade, warmth).toArray(exposed, i * 3);
+      tint.copy(ivory).lerp(shade, warmth + .56 * brim).toArray(shaded, i * 3);
     }
+    colors.array.set(shaded);
+    headGeo.setAttribute('color', colors);
+    // Only the victory animation lifts the brim away from the head.
+    let lastLift = 0;
+    this._fadeBrimShadow = lift => {
+      if (lift === lastLift) return;
+      lastLift = lift;
+      for (let i = 0; i < colors.array.length; i++) {
+        colors.array[i] = shaded[i] + lift * (exposed[i] - shaded[i]);
+      }
+      colors.needsUpdate = true;
+    };
+    headGeo.scale(.153, .147, .158);
+    this.head = new THREE.Mesh(headGeo, new THREE.MeshBasicMaterial({ vertexColors: true }));
+    this.head.position.set(0, .115, .004);
+    headGroup.add(this.head);
+
     const clasp = new THREE.Mesh(new THREE.OctahedronGeometry(0.04), hemPal.material);
     clasp.position.set(0, 0.55, 0.149);
     body.add(clasp);
@@ -231,15 +229,15 @@ export class Ida {
       new THREE.Vector2(0.14, 0.17), new THREE.Vector2(0.076, 0.207),
       new THREE.Vector2(0, 0.218)
     ], 20)), hatMat);
-    cap.position.z = -0.035;
+    cap.position.z = -0.012;
     hatRig.add(cap);
     const band = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.177, 0.181, 0.038, 20)), mantlePal.material);
-    band.position.set(0, 0.094, -0.035);
+    band.position.set(0, 0.094, -0.012);
     hatRig.add(band);
     const plume = this.plume = new THREE.Mesh(facet(new THREE.OctahedronGeometry(1)), plumePal.material);
     plume.scale.set(0.048, 0.146, 0.069);
     plume.rotation.set(-0.89, 0, -0.25);
-    plume.position.set(0.056, 0.235, -0.144);
+    plume.position.set(0.056, 0.235, -0.121);
     hatRig.add(plume);
 
     const shadow = contactShadow(0.29, 0.26);
@@ -405,6 +403,7 @@ export class Ida {
       this.headGroup.rotation.set(0, 0, 0);
     }
     this.hatRig.position.y = 0.10;
+    this._fadeBrimShadow(0);
     this.hatRig.rotation.set(-0.06, 0, 0);
     this.shadow.scale.set(1, 1, 1);
     this.shadow.material.opacity = 0.26;
@@ -720,9 +719,12 @@ export class Ida {
       const contacts = planFootfalls(from, to, graph?.nodes?.get(curStep.id),
         graph?.nodes?.get(nextStep.id), distance, visDy, continuing, strideThrough);
       const beats = contacts.length - 2;
-      const clock = travelClock(distance, onStairs, !continuing, !strideThrough);
-      const turnMs = Math.abs(angle) > 0.01 ? 44 + Math.abs(angle) * 68 : 0;
-      const duration = turnMs + clock.duration;
+      // Orthographic length in units of one visible horizontal tile.
+      const depth = dx * signs.sx + dz * signs.sz + visDy;
+      const projected = Math.sqrt(Math.max(0, 1.5 * (distance ** 2 + visDy ** 2) - .5 * depth ** 2));
+      const walkMs = Math.max(1, projected * FLAT_MS);
+      const turnMs = Math.abs(angle) > Math.PI * .75 ? 44 + Math.abs(angle) * 68 : 0;
+      const duration = turnMs + walkMs;
       const initialLook = this.headGroup.rotation.y;
       const lookAhead = nextDx || nextDz
         ? THREE.MathUtils.clamp(shortestTurn(Math.atan2(nextDx, nextDz) - yaw - angle), -0.46, 0.46)
@@ -741,7 +743,7 @@ export class Ida {
             this.pivot(yaw, angle, elapsed / turnMs, initialLook);
             return;
           }
-          const p = clock.progress(elapsed - turnMs);
+          const p = (elapsed - turnMs) / walkMs;
           // Derive the leg phase from the hips passing each pair of contacts.
           // Short gather steps no longer consume the time of a full stride.
           let beat = 0;
@@ -752,13 +754,13 @@ export class Ida {
           const prev = contacts[beat], support = contacts[beat + 1], target = contacts[beat + 2];
           const amplitude = Math.min(1, (target.p - prev.p) * distance / (onStairs ? 0.5 : 0.8));
           const swing = Math.sin(Math.PI * f) * amplitude;
-          const ground = (support.y + THREE.MathUtils.lerp(prev.y, target.y, smooth(f))) / 2;
-          this.group.rotation.y = yaw + angle;
+          const ground = visDy * p;
+          this.group.rotation.y = yaw + angle * (turnMs ? 1 : smooth(Math.min(1, elapsed / Math.min(105, walkMs / 3))));
           this.headGroup.rotation.y = (turnMs ? 0 : initialLook * (1 - smooth(Math.min(1, phase))))
             + lookAhead * smooth(Math.max(0, phase - beats + 1));
           this.group.position.lerpVectors(startPos, endPos, p);
           this.group.position.y = startPos.y + ground;
-          this.body.position.set(side * swing * 0.031, swing * (onStairs ? 0.095 : 0.037), 0);
+          this.body.position.set(side * swing * 0.018, swing * (onStairs ? 0.034 : 0.019), 0);
           this.body.rotation.set(0.045 * swing, side * 0.09 * swing, -side * swing * 0.045);
           this.headGroup.rotation.z = side * swing * 0.025;
           const lag = swing * (1 - 0.42 * Math.cos(Math.PI * f));
@@ -813,6 +815,7 @@ export class Ida {
     sound.playWin();
     const t1 = new TWEEN.Tween(this.hatRig.position)
       .to({ y: 0.30 }, 700)
+      .onUpdate(({ y }) => this._fadeBrimShadow(THREE.MathUtils.smoothstep(y, .10, .22)))
       .easing(TWEEN.Easing.Back.Out)
       .start();
     const t2 = new TWEEN.Tween(this.group.position)

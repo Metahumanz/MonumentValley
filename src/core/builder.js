@@ -157,10 +157,10 @@ export class Builder {
       }
       if (object3D.userData.bob) {
         const target = object3D.userData.bob;
-        const baseY = y;
+        const baseY = y + 0.025;
         const phase = x * 1.4 + z * 1.9;
         this.animators.push(t => {
-          target.position.y = baseY + Math.sin(t * 1.5 + phase) * 0.045;
+          target.position.y = baseY + Math.sin(t * 1.5 + phase) * 0.012;
           target.rotation.y = Math.sin(t * 0.6 + phase) * 0.25;
         });
       }
