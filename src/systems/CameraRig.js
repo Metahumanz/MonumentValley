@@ -62,10 +62,25 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle 
   try {
     const walk = (o) => {
       if (!o.visible) return;
-      // The decorative track sits below floorY, but the four controls need
-      // space inside the viewport, including the lower hint button margin.
+      // Keep visible foreground/side orbit grips inside the viewport without
+      // inflating the bounding box around hidden rear-hemisphere segments.
       const compass = o.userData.compassRing;
       if (compass) {
+        if (o.userData.isOrbitControl) {
+          const camLenXZ = Math.hypot(dir.x, dir.z) || 1;
+          const cx = dir.x / camLenXZ, cz = dir.z / camLenXZ;
+          const minDot = compass.frontOnly ? 0.52 : -0.18;
+          for (const det of compass.detents) {
+            if (det.dirX * cx + det.dirZ * cz <= minDot) continue;
+            det.group.getWorldPosition(v);
+            const r = v.dot(right), u = v.dot(up);
+            minR = Math.min(minR, r - 0.56);
+            maxR = Math.max(maxR, r + 0.56);
+            minU = Math.min(minU, u - 0.62);
+            maxU = Math.max(maxU, u + 0.42);
+          }
+          return;
+        }
         o.getWorldPosition(v);
         const r = v.dot(right), u = v.dot(up), radius = compass.baseRadius;
         const drop = compass.lowY == null ? 0 : Math.max(0, o.position.y - compass.lowY);

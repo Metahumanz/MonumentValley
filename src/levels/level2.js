@@ -209,7 +209,8 @@ export const level2 = {
     g.chain([a2East1, a2CyanA]);
     g.portal(a2CyanA, a2CyanB);
     g.rule([a2CyanB, 'a2_lift_top'], () => a2Lift.index === 0);
-    g.rule(['a2_lift_top', a2Top, goalCell], () => a2Lift.index === 1);
+    g.chain([a2Top, goalCell]);
+    g.rule(['a2_lift_top', a2Top], () => a2Lift.index === 1);
 
     // Act II decor
     b.decor(portalDoor({ color: 0x7ff0dc, pal: jade, back: 'z-' }),

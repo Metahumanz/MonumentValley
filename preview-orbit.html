@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>场景旋转方案视觉实验与交互预览 · Monument Valley</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="libs/three.min.js"></script>
+  <script src="libs/tween.umd.js"></script>
+  <style>
+    .preview-stage {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 2;
+      pointer-events: none;
+    }
+    .preview-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      pointer-events: auto;
+      transition: width 0.25s ease, height 0.25s ease, border-radius 0.25s ease, box-shadow 0.25s ease;
+    }
+    .preview-frame.framed {
+      border-radius: 22px;
+      border: 2px solid rgba(255, 255, 255, 0.42);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.28);
+    }
+    .preview-frame #canvas-container {
+      position: absolute;
+      inset: 0;
+    }
+    .preview-bar {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 40;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      max-width: calc(100vw - 24px);
+      padding: 8px 12px;
+      border-radius: 16px;
+      background: rgba(20, 22, 30, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #f4f2ee;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+      font-size: 12px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.24);
+    }
+    .preview-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .preview-label {
+      opacity: 0.7;
+      margin-right: 2px;
+      white-space: nowrap;
+    }
+    .preview-btn {
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f4f2ee;
+      border-radius: 10px;
+      padding: 5px 9px;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .preview-btn:hover { background: rgba(255, 255, 255, 0.18); }
+    .preview-btn.active {
+      background: #e8b44a;
+      border-color: #ffe08a;
+      color: #1f1b16;
+      font-weight: 600;
+    }
+    .preview-meta {
+      padding: 0 6px;
+      opacity: 0.85;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="bg-gradient"></div>
+  <div id="bg-gradient-fade"></div>
+
+  <div class="preview-bar" id="preview-bar">
+    <div class="preview-group" id="scene-buttons">
+      <span class="preview-label">章节:</span>
+      <button class="preview-btn active" data-ch="4" data-act="0">Ch4 衡塔</button>
+      <button class="preview-btn" data-ch="5" data-act="1">Ch5-I</button>
+      <button class="preview-btn" data-ch="5" data-act="2">Ch5-II</button>
+      <button class="preview-btn" data-ch="9" data-act="1">Ch9-I</button>
+      <button class="preview-btn" data-ch="9" data-act="2">Ch9-II</button>
+      <button class="preview-btn" data-ch="10" data-act="1">Ch10-I</button>
+      <button class="preview-btn" data-ch="10" data-act="2">Ch10-II</button>
+      <button class="preview-btn" data-ch="10" data-act="3">Ch10-III</button>
+    </div>
+    <div class="preview-group" id="style-buttons">
+      <span class="preview-label">方案:</span>
+      <button class="preview-btn active" data-style="auto">各章默认</button>
+      <button class="preview-btn" data-style="plinth_arcs">基座日晷</button>
+      <button class="preview-btn" data-style="clockwork_rack">齿轮弧轨</button>
+      <button class="preview-btn" data-style="astrolabe_arcs">浑天双轨</button>
+      <button class="preview-btn" data-style="sanctum_plinth">星晷檐座</button>
+      <button class="preview-btn" data-style="front_arc">单侧前景弧</button>
+    </div>
+    <div class="preview-group" id="viewport-buttons">
+      <span class="preview-label">视口:</span>
+      <button class="preview-btn active" data-vp="full">全屏</button>
+      <button class="preview-btn" data-vp="390x844">竖屏 390×844</button>
+      <button class="preview-btn" data-vp="844x390">横屏 844×390</button>
+    </div>
+    <div class="preview-group">
+      <button class="preview-btn" id="btn-step-left">↺ -90°</button>
+      <button class="preview-btn" id="btn-step-right">↻ +90°</button>
+      <span class="preview-meta" id="view-readout">视角 0° · zoom 1.00</span>
+    </div>
+  </div>
+
+  <div class="preview-stage">
+    <div class="preview-frame" id="preview-frame">
+      <div id="canvas-container"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { GameApp } from './src/app/GameApp.js';
+    import { orbitControl } from './src/core/orbitControls.js';
+
+    const frame = document.getElementById('preview-frame');
+    const container = document.getElementById('canvas-container');
+    const readout = document.getElementById('view-readout');
+
+    const viewportProxy = {
+      get innerWidth() { return frame.clientWidth || window.innerWidth; },
+      get innerHeight() { return frame.clientHeight || window.innerHeight; },
+      get devicePixelRatio() { return window.devicePixelRatio || 1; },
+      addEventListener: (...args) => window.addEventListener(...args)
+    };
+
+    const bgEl = document.getElementById('bg-gradient');
+    const game = new GameApp({
+      container,
+      screens: {
+        applySkyGradient(topHex, botHex) {
+          bgEl.style.background = `linear-gradient(172deg, ${topHex} 0%, ${botHex} 100%)`;
+        },
+        hasCurtainDom: () => false,
+        closeResultModals() {},
+        syncOverlay() {},
+        dismissCurtain() {},
+        curtainActive: false
+      },
+      startOnTitle: false,
+      viewport: viewportProxy
+    });
+    window.previewGame = game;
+
+    let currentStyle = 'auto';
+    let currentScene = { ch: 4, act: 0 };
+
+    function applyOrbitStyleOverride(style) {
+      if (style === 'auto' || !game.builder) return;
+      const act = game.activeAct;
+      const old = game.builder.compassRings.filter(c => !act || !c.parent.userData.act || c.parent.userData.act === act);
+      for (const ring of old) {
+        const parent = ring.parent;
+        const pos = ring.position.clone();
+        const radius = ring.userData.compassRing?.baseRadius || 5.8;
+        const theme = game.currentLevel?.theme || {};
+        const color = new THREE.Color(theme.accent || 0xe8b44a).lerp(new THREE.Color(0xffd54f), 0.55).getHex();
+        const accent = theme.accent || 0xc9663f;
+        parent.remove(ring);
+        const idx = game.builder.compassRings.indexOf(ring);
+        if (idx >= 0) game.builder.compassRings.splice(idx, 1);
+
+        const next = orbitControl({ style, radius, color, accent });
+        next.position.copy(pos);
+        parent.add(next);
+        game.builder.compassRings.push(next);
+      }
+      game.reframe(game.levelRuntime?.frame || {}, 0);
+    }
+
+    function loadPreviewScene(ch, act) {
+      currentScene = { ch, act };
+      game.loadLevel(ch, { showCurtain: false });
+      if (act) {
+        game.setActImmediate(act);
+        const entry = act === 1
+          ? game.levelRuntime.startNodeId
+          : ['a' + act + '_entry', 'a' + act + '_start'].find(id => game.builder.graph.has(id));
+        if (entry) {
+          game.ida.currentTileId = entry;
+          game.ida.setPosition(...game.builder.graph.pos(entry).toArray());
+        }
+        game.reframe(game.levelRuntime?.frame || {}, 0);
+      }
+      if (currentStyle !== 'auto') applyOrbitStyleOverride(currentStyle);
+      updateReadout();
+    }
+
+    function updateReadout() {
+      const deg = ((game.cameraRig.viewIndex % 4) * 90);
+      readout.textContent = `视角 ${deg}° · zoom ${game.camera.zoom.toFixed(2)}`;
+    }
+
+    setInterval(updateReadout, 150);
+
+    document.getElementById('scene-buttons').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-ch]');
+      if (!btn) return;
+      document.querySelectorAll('#scene-buttons .preview-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      loadPreviewScene(Number(btn.dataset.ch), Number(btn.dataset.act));
+    });
+
+    document.getElementById('style-buttons').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-style]');
+      if (!btn) return;
+      document.querySelectorAll('#style-buttons .preview-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentStyle = btn.dataset.style;
+      loadPreviewScene(currentScene.ch, currentScene.act);
+    });
+
+    document.getElementById('viewport-buttons').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-vp]');
+      if (!btn) return;
+      document.querySelectorAll('#viewport-buttons .preview-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const vp = btn.dataset.vp;
+      if (vp === 'full') {
+        frame.classList.remove('framed');
+        frame.style.width = '100%';
+        frame.style.height = '100%';
+      } else {
+        const [w, h] = vp.split('x').map(Number);
+        frame.classList.add('framed');
+        frame.style.width = w + 'px';
+        frame.style.height = h + 'px';
+      }
+      setTimeout(() => game._handleResize(frame.clientWidth, frame.clientHeight), 260);
+    });
+
+    document.getElementById('btn-step-left').addEventListener('click', () => game.orbitScene(-1));
+    document.getElementById('btn-step-right').addEventListener('click', () => game.orbitScene(1));
+
+    loadPreviewScene(4, 0);
+  </script>
+</body>
+</html>

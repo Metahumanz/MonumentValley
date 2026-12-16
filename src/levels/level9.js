@@ -11,6 +11,7 @@ import {
   portalDoor, goalAltar, cypress, water, gearRing, armillaryRing, floatingObelisk,
   opticalMarker
 } from '../core/props.js';
+import { orbitControl } from '../core/orbitControls.js';
 import { Rotator, coupleRotators } from '../mechanisms.js';
 import { risingWalk, passageDeck } from './crossings.js';
 import { sound } from '../audio.js';
@@ -50,11 +51,9 @@ export const level9 = {
 
     const eastDock = rock.cell(5, 3, 0, { id: 'east_dock', palette: 'gold' });
     const eastWalk = rock.cell(5, 3, 1, { id: 'east_walk' });
-    rock.cell(6, 3, 0, { walkable: false });
-    rock.cell(5, 3, -1, { walkable: false });
-    rock.cell(7, 3, 0, { walkable: false });
+    rock.cell(6, 3, 1, { walkable: false });
+    rock.cell(7, 3, 1, { walkable: false });
     rock.cell(8, 3, 0, { walkable: false });
-    rock.cell(6, 3, -1, { walkable: false });
 
     // ---- 2. West Gimbal Landing (y = 2) -> Astrolabe Ring (0, 2, 3)
     const westLand = rock.cell(1, 2, 0, { id: 'west_land' });
@@ -209,13 +208,9 @@ export const level9 = {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l9Opt1R_${i}`, parent: risers, soft: true, act: 1 });
     });
     b.decor(pillar({ height: 1.5, radius: 0.22, pal: bone }),
-      { x: 5, y: 3, z: -1, w: 0.55, h: 1.5, d: 0.55, name: 'eastPillar', act: 1 });
-    b.decor(pillar({ height: 1.5, radius: 0.22, pal: bone }),
-      { x: 6, y: 3, z: 0, w: 0.55, h: 1.5, d: 0.55, name: 'eastPillar2', act: 1 });
+      { x: 6, y: 3, z: 1, w: 0.55, h: 1.5, d: 0.55, name: 'eastPillar', act: 1 });
     b.decor(cypress({ height: 1.55, color: 0x6f5f9e }),
-      { x: 7, y: 3, z: 0, w: 0.6, h: 1.55, d: 0.6, name: 'tree1', act: 1 });
-    b.decor(cypress({ height: 1.3, color: 0x7f6fae }),
-      { x: 6, y: 3, z: -1, w: 0.55, h: 1.3, d: 0.55, name: 'tree2', act: 1 });
+      { x: 7, y: 3, z: 1, w: 0.6, h: 1.55, d: 0.6, name: 'tree1', act: 1 });
     b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
       { x: -3, y: 2, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lamp3', act: 1 });
     b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
@@ -232,6 +227,10 @@ export const level9 = {
     water1.position.y = -3.4;
     water1.userData.noFrame = true;
     act1.group.add(water1);
+
+    const compass1 = orbitControl({ style: 'astrolabe_arcs', radius: 6.2, color: 0xffd54f, accent: 0x8a6fc4, stoneColor: 0x4c3878 });
+    compass1.position.set(2.0, -2.95, 1.0);
+    act1.group.add(compass1);
 
     b.decor(armillaryRing({ radius: 1.75, color: 0xffd54f, accent: 0xc0a6ff }),
       { x: 0, y: 6.2, z: -7, w: 3.6, h: 3.6, d: 3.6, name: 'a1Armillary', soft: true, noFrame: true, act: 1 });
@@ -273,7 +272,7 @@ export const level9 = {
     const starDais = b.terrain({ name: 'starDais', parent:skyTable, support: 'z', palette: 'bone', grounded: false, act: 2 });
     const starOpt = starDais.cell(1, 5, -7, { id: 'star_opt' });
     const goalCell = starDais.cell(1, 5, -8, { id: 'goal', palette: 'gold' });
-    starDais.cell(0, 5, -8, { walkable: false });
+    starDais.cell(2, 5, -8, { walkable: false });
     starDais.cell(1, 5, -9, { walkable: false });
 
     // Concentric Coupled Rotators (orr_a at (2,1,2), orr_b at (-2,2,-2))
@@ -402,9 +401,9 @@ export const level9 = {
     g.rule(['ob_e', a2WestLand], () => orrB.stepIndex === 2);
 
     g.rule([a2WestN, 'cg_w'], () => crownGimbal.stepIndex === 0);
-    g.rule(['cg_e', a2Top], () => crownGimbal.stepIndex === 0 && crownUnlocked);
+    g.rule(['cg_e', a2Top], () => crownGimbal.stepIndex === 0);
     g.rule([a2WestN, 'cg_e'], () => crownGimbal.stepIndex === 1);
-    g.rule(['cg_w', a2Top], () => crownGimbal.stepIndex === 1 && crownUnlocked);
+    g.rule(['cg_w', a2Top], () => crownGimbal.stepIndex === 1);
 
     // Act II decor
     const a2PrismProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0xc0a6ff, pal: ink });
@@ -431,9 +430,9 @@ export const level9 = {
     b.decor(goalAltar({ gem: 0xc0a6ff, pal: ink, halo: 0xf4eeff }),
       { x: 1, y: 5, z: -8, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', parent:skyTable, soft: true, act: 2 });
     b.decor(dome({ radius: 0.46, height: 1.2, bodyPal: ink, gold: 0xffe0a0 }),
-      { x: 1, y: 5, z: -9, w: 0.92, h: 1.7, d: 0.92, name: 'a2GoalDome', parent:skyTable, act: 2 });
-    b.decor(pillar({ height: 1.3, radius: 0.19, pal: bone }),
-      { x: 0, y: 5, z: -8, w: 0.48, h: 1.3, d: 0.48, name: 'a2Pillar', parent:skyTable, act: 2 });
+      { x: 2, y: 5, z: -8, w: 0.92, h: 1.7, d: 0.92, name: 'a2GoalDome', parent:skyTable, act: 2 });
+    b.decor(lantern({ color: 0xd8c2ff, post: 0.45 }),
+      { x: 1, y: 5, z: -9, w: 0.4, h: 0.9, d: 0.4, name: 'a2GoalLamp', parent:skyTable, act: 2 });
     b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: violet, gold: 0xffe0a0 }),
       { x: 5, y: 1, z: 2, w: 0.9, h: 1.55, d: 0.9, name: 'a2StartDome', act: 2 });
 
@@ -442,6 +441,10 @@ export const level9 = {
     water2.position.y = -3.4;
     water2.userData.noFrame = true;
     act2.group.add(water2);
+
+    const compass2 = orbitControl({ style: 'astrolabe_arcs', radius: 6.0, color: 0xffd54f, accent: 0x9c89d0, stoneColor: 0x4c3878 });
+    compass2.position.set(-1.0, -2.95, -1.5);
+    act2.group.add(compass2);
 
     b.decor(armillaryRing({ radius: 1.85, color: 0xffd54f, accent: 0xc0a6ff }),
       { x: 1, y: 6.8, z: -12, w: 3.8, h: 3.8, d: 3.8, name: 'a2Armillary', soft: true, noFrame: true, act: 2 });

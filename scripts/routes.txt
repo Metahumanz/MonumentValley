@@ -2,7 +2,7 @@
 slide_low #dual_slider #dual_slider plate #upper_arm #upper_arm -dual_slider act_portal a2_seal a2_lift_top #a2_lift goal
 arm_tip #palace_arm seal_1 arm_tip #palace_arm bell_seal arm_tip #palace_arm #palace_arm #palace_arm prism_btn arm_tip #palace_arm lift_seal arm_tip #palace_arm north_lift_top #north_lift goal
 @1 lift_a_top #lift_a @0 east_seal lift_a_top #lift_a clutch_tile lift_a_top -lift_a #lift_b lift_b_top #lift_b #top_arm t1 @3 goal
-@3 arm_c #penrose_arm bell_seal @0 act_portal #gear_a #gear_a a2_clutch gb_c #gear_b a2_top @3 goal
+@3 arm_c #penrose_arm bell_seal @0 act_portal #gear_a #gear_a a2_mid #gear_a a2_clutch gb_c #gear_b @3 a2_top @0 goal
 plate #roost_arm #crow_bell #roost_arm west5 #crow_lift #crow_bell #crow_lift goal
 #totem_ferry west_seal #totem_ferry #totem_ferry lift_top #totem_ferry #sanctuary_lift act_portal totem2_top #totem2_ferry #totem2_ferry #v_arm a2_seal va_c -totem2_ferry #v_arm vlift_top -totem2_ferry #v_lift goal
 #gate_bridge #roof_arm high_seal #gate_mid plate act_portal fb_tile #float_barge #float_barge a2_portal_a -float_barge tide_toggle #sluice #tide_arch #tide_arch #tide_arch #tower_latch core_seal tide_toggle #sluice #float_barge #core_arm core_lift_top -float_barge #core_lift goal

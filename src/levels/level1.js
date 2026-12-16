@@ -53,7 +53,7 @@ export const level1 = {
     // South switch island at y = 0
     const southA = rock.cell(3, 0, 4, { id: 'south_a' });
     const plate1 = rock.cell(4, 0, 4, { id: 'plate1' });
-    rock.cell(4, 0, 5, { walkable: false });
+    rock.cell(5, 0, 4, { walkable: false });
 
     // ------------------------------------------- Rising Terracotta Colonnade (y = 2)
     // When corner_arm at (3, 0, 2) is at step 1 (90°), its east tip is at (4, 0, 2).
@@ -172,7 +172,7 @@ export const level1 = {
       { x: -2, y: 2, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lampStart' });
 
     b.decor(cypress({ height: 1.45, color: 0x76a06b }),
-      { x: 4, y: 0, z: 5, w: 0.6, h: 1.45, d: 0.6, name: 'tree1' });
+      { x: 5, y: 0, z: 4, w: 0.6, h: 1.45, d: 0.6, name: 'tree1' });
 
     b.decor(pillar({ height: 1.15, radius: 0.2, pal: stone }),
       { x: 6, y: 2, z: 2, w: 0.52, h: 1.15, d: 0.52, name: 'midPillar', parent: risers });

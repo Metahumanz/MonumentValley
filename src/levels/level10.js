@@ -15,6 +15,7 @@ import {
   lotusBeacon, counterweightChain, waterChannelTrack, armillaryRing, floatingObelisk,
   opticalMarker
 } from '../core/props.js';
+import { orbitControl } from '../core/orbitControls.js';
 import {
   Rotator, Elevator, Ferry, HingedBridge, coupleRotators, coupleElevators
 } from '../mechanisms.js';
@@ -64,7 +65,7 @@ export const level10 = {
     const q0 = rock.cell(4, 1, 1, { id: 'q0' });
     rock.cell(5, 1, 1, { walkable: false });
     rock.cell(5, 1, 0, { walkable: false });
-    rock.cell(2, 1, 4, { walkable: false });
+    rock.cell(5, 1, -1, { walkable: false });
     rock.cell(2, 0, 1, { walkable: false }); // pivot pier
 
     // --- 2. North Astral Seal Pier (y = 0) — well clear of pivot's north tip
@@ -80,7 +81,7 @@ export const level10 = {
     const t2 = rock.cell(0, 1, -1, { id: 't2' });
     const plate = rock.cell(0, 1, 1, { id: 'plate' });
     rock.cell(0, 1, -2, { walkable: false });
-    rock.cell(-1, 1, 1, { walkable: false });
+    rock.cell(0, 1, 2, { walkable: false });
 
     // --- 5. Temple Court (y = 2) -> court_arm (-3, 2, -5) -> rising act1_portal (-3, 2, -7)
     const portalC = rock.cell(-1, 2, -3, { id: 'portal_c', palette: 'marble' });
@@ -111,6 +112,10 @@ export const level10 = {
     voidSea1.position.set(0, -1.5, 0);
     voidSea1.userData.noFrame = true;
     act1.group.add(voidSea1);
+
+    const compass1 = orbitControl({ style: 'sanctum_plinth', radius: 6.9, color: 0xf0c14b, accent: 0x6f56b0, stoneColor: 0x352c63 });
+    compass1.position.set(0, -1.44, -0.5);
+    act1.group.add(compass1);
 
     const arm = new Rotator({
       builder: b, id: 'pivot', position: new THREE.Vector3(2, 1, 1),
@@ -262,11 +267,11 @@ export const level10 = {
     b.decor(lantern({ color: 0xffe08a, post: 0.5 }),
       { x: 5, y: 1, z: 1, w: 0.4, h: 1.0, d: 0.4, name: 'spireLamp', act: 1 });
     b.decor(banner({ height: 1.5, color: 0xf0c14b, pal: violet }),
-      { x: 2, y: 1, z: 4, w: 0.4, h: 1.5, d: 0.4, name: 'plazaBanner', act: 1 });
+      { x: 5, y: 1, z: -1, w: 0.4, h: 1.5, d: 0.4, name: 'plazaBanner', act: 1 });
     b.decor(lantern({ color: 0xffe08a, post: 0.45 }),
       { x: 0, y: 1, z: -2, w: 0.4, h: 0.9, d: 0.4, name: 'landLamp', act: 1 });
     b.decor(banner({ height: 1.4, color: 0xd06a9a, pal: violet }),
-      { x: -1, y: 1, z: 1, w: 0.4, h: 1.4, d: 0.4, name: 'landBanner', act: 1 });
+      { x: 0, y: 1, z: 2, w: 0.4, h: 1.4, d: 0.4, name: 'landBanner', act: 1 });
     const plateProp = pressurePlate({ color: 0xffd76b, pal: marble });
     b.decor(plateProp, { x: 0, y: 1, z: 1, w: 0.88, h: 0.2, d: 0.88, name: 'plateProp', soft: true, act: 1 });
     b.decor(dome({ radius: 0.46, height: 1.25, bodyPal: violet, gold: 0xffe0a0 }),
@@ -296,7 +301,7 @@ export const level10 = {
     const a2W2 = bal.cell(0, 0, 0, { id: 'a2_w2' });
     const a2W3 = bal.cell(-1, 0, 0, { id: 'a2_w3' });
     const a2W4 = bal.cell(-2, 0, 0, { id: 'a2_w4' });
-    bal.cell(-1, 0, 2, { walkable: false });
+    bal.cell(0, 0, 3, { walkable: false });
     bal.cell(-2, -1, -2, { walkable: false }); // bal_b shaft base
 
     // Upper East Gallery (y = 2)
@@ -438,9 +443,9 @@ export const level10 = {
     // Optical seam (View 0): bal_a_top (2,2,2) visually fuses (-2·(1,1,1)) with a2_w3 (-1,0,0) to the upper-left
     g.rule(['bal_a_top', a2W3], () => balA.index === 1 && ctx.getViewIndex() === 0);
     g.rule([a2W4, 'a2_db', 'bal_b_top'], () => a2CrowOnPlate && a2Bridge.isOpen && balB.index === 0);
-    g.rule(['bal_b_top', a2Top], () => balB.index === 1 && a2CrowOnPlate);
+    g.rule(['bal_b_top', a2Top], () => balB.index === 1);
     // View 3 (sx = +1, sz = -1): a2_top (-2,2,-3) + (0,0,-1) + 2*(+1,+1,-1) = (0,4,-6) = a2_exit_opt
-    g.rule([a2Top, a2ExitOpt], () => a2CrowOnPlate && ctx.getViewIndex() === 3);
+    g.rule([a2Top, a2ExitOpt], () => ctx.getViewIndex() === 3);
 
     // Act II decor & Temple Crow
     const a2UnlockProp = pressurePlate({ color: 0xf0c14b, pal: marble });
@@ -456,7 +461,7 @@ export const level10 = {
     b.decor(dome({ radius: 0.46, height: 1.2, bodyPal: violet, gold: 0xffe0a0 }),
       { x: 0, y: 4, z: -8, w: 0.92, h: 1.7, d: 0.92, name: 'a2EndDome', act: 2 });
     b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: marble, gold: 0xffe0a0 }),
-      { x: -1, y: 0, z: 2, w: 0.9, h: 1.55, d: 0.9, name: 'a2StartDome', act: 2 });
+      { x: 0, y: 0, z: 3, w: 0.9, h: 1.55, d: 0.9, name: 'a2StartDome', act: 2 });
 
     const templeCrow = new Crow([new THREE.Vector3(2, 2.02, -4)]);
     act2.group.add(templeCrow.group);
@@ -465,6 +470,10 @@ export const level10 = {
     voidSea2.position.set(0, -1.6, 0);
     voidSea2.userData.noFrame = true;
     act2.group.add(voidSea2);
+
+    const compass2 = orbitControl({ style: 'sanctum_plinth', radius: 5.6, color: 0xf0c14b, accent: 0x8c7fc4, stoneColor: 0x382a5f });
+    compass2.position.set(0.5, -1.54, -1.5);
+    act2.group.add(compass2);
     [[-1, 0, 0], [-2, 2, -3], [0, 4, -6]].forEach(([mx, my, mz], i) => {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l10Opt2_${i}`, soft: true, act: 2 });
     });
@@ -598,7 +607,7 @@ export const level10 = {
     g.rule([a3C0, 'a3_ae'], () => a3Arm.stepIndex === 3 && a3OptUp);
     g.rule(['a3_ae', a3C1], () => a3Arm.stepIndex === 1);
     g.rule(['a3_aw', a3C1], () => a3Arm.stepIndex === 2);
-    g.rule([a3C1, 'a3_lift_top'], () => a3OptUp && a3Lift.index === 0);
+    g.rule([a3C1, 'a3_lift_top'], () => a3Lift.index === 0);
     // View 2 (sx = -1, sz = -1): a3_lift_top (-5,1,-11) + (0,0,-1) + 2*(-1,+1,-1) = (-7,3,-14) = crown_opt
     g.chain([crownOpt, goalCell]);
     g.rule(['a3_lift_top', crownOpt], () => a3OptUp && a3Lift.index === 1 && ctx.getViewIndex() === 2);
@@ -629,6 +638,10 @@ export const level10 = {
     voidSea3.position.set(0, trackY - .24, 0);
     voidSea3.userData.noFrame = true;
     act3.group.add(voidSea3);
+
+    const compass3 = orbitControl({ style: 'sanctum_plinth', radius: 6.6, color: 0xf0c14b, accent: 0xe8b44a, stoneColor: 0x352c63 });
+    compass3.position.set(-2.0, -2.18, -5.0);
+    act3.group.add(compass3);
 
     b.decor(waterChannelTrack({
       points: [

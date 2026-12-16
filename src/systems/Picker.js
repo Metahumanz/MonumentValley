@@ -98,16 +98,20 @@ export class Picker {
       while (parent && parent.visible && !parent.userData.pickDisabled) parent = parent.parent;
       if (parent) continue;
       for (const detent of ring.userData.compassRing.detents) {
+        if (detent.group.visible === false || (detent.visibleWeight !== undefined && detent.visibleWeight < 0.35)) continue;
         detent.cap.getWorldPosition(wp);
         const screen = this.worldToScreen(wp);
         const d = Math.hypot(clientX - screen.x, clientY - screen.y);
         if (d > Math.max(isTouch ? 27 : 17, units * 0.73) || (best && d >= best.distance)) continue;
-        // A grip behind a tower must not capture touches on the wall.
+        // A grip behind a tower or mechanism must not capture touches on walls.
         this.gripRay.ray.origin.copy(wp);
         this.gripRay.ray.direction.setFromMatrixColumn(this.camera.matrixWorld, 2);
         const obscured = builder.terrains.some(t => {
           if (!this.isPickerActive({object: t.group}, activeAct)) return false;
           return this.gripRay.intersectObjects(t.group.children, false).some(h => h.object.visible);
+        }) || builder.mechanisms.some(m => {
+          if (activeAct && m.act && m.act !== activeAct) return false;
+          return m.group.visible && this.gripRay.intersectObjects(m.tiles.map(t => t.object), true).some(h => h.object.visible);
         });
         if (obscured) continue;
         best = { picker: { kind: 'orbit', detent, object: detent.group }, distance: d, point: wp.clone() };

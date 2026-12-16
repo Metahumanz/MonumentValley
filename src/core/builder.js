@@ -552,7 +552,7 @@ export class Terrain {
         this.group.add(mesh);
         this.b.reserve(
           `${this.name}:${mesh.name}`,
-          new THREE.Vector3(x - 0.5, run.bottom, z - 0.5).add(parentOffset),
+          new THREE.Vector3(x - 0.5, raised ? run.top - thickness : run.bottom, z - 0.5).add(parentOffset),
           new THREE.Vector3(x + 0.5, run.top, z + 0.5).add(parentOffset),
           false,
           this.act

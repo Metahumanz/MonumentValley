@@ -311,7 +311,8 @@ export const level7 = {
     g.rule(['va_w', vs1, vs2], () => vsUp && vArm.stepIndex === 2);
     g.rule([vs2, 'vb_tile'], () => vsUp && a2SealPressed && vaultBridge.isOpen);
     g.rule(['vb_tile', 'vlift_top'], () => a2SealPressed && vaultBridge.isOpen && vLift.index === 0);
-    g.rule(['vlift_top', a2Top, goalCell], () => a2SealPressed && vLift.index === 1 && ferry2.index === 0 && !ferry2.inTransit);
+    g.rule([a2Top, goalCell], () => ferry2.index === 0 && !ferry2.inTransit);
+    g.rule(['vlift_top', a2Top], () => a2SealPressed && vLift.index === 1 && ferry2.index === 0 && !ferry2.inTransit);
 
     // Act II decor
 

@@ -119,7 +119,7 @@ export const level6 = {
     rock.cell(1, 1, 3, { id: 'gal_a' });
     rock.stairs(1, 2, 2, 'z+', 1, { id: 'gal_step2' });
     rock.cell(1, 2, 1, { id: 'plate' });
-    ledge(0, 1, 2);
+    ledge(0, 1, 0);
     ledge(0, 2, 1);
     ledge(1, 2, 0);
 
@@ -191,7 +191,7 @@ export const level6 = {
       { x: 0, y: 2, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lamp5' });
 
     b.decor(dome({ radius: 0.44, height: 1.15, bodyPal: plum, gold: 0xffd489 }),
-      { x: 0, y: 1, z: 2, w: 0.9, h: 1.65, d: 0.9, name: 'courtDome' });
+      { x: 0, y: 1, z: 0, w: 0.9, h: 1.65, d: 0.9, name: 'courtDome' });
 
     b.decor(dome({ radius: 0.46, height: 1.25, bodyPal: plum, gold: 0xffe0a0 }),
       { x: -2, y: 1, z: -4, w: 0.92, h: 1.75, d: 0.92, name: 'roostDome' });

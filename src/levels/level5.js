@@ -14,6 +14,7 @@ import {
   portalDoor, goalAltar, cypress, banner, water, gearRing, lotusBeacon,
   waterfallRibbon, windmillSail, opticalMarker
 } from '../core/props.js';
+import { orbitControl } from '../core/orbitControls.js';
 import { Rotator, coupleRotators } from '../mechanisms.js';
 import { risingWalk } from './crossings.js';
 import { sound } from '../audio.js';
@@ -48,6 +49,7 @@ export const level5 = {
     // ---- 1. Lower Gallery (y = 0) -> View 3 (270°) optical stair onto mid_a (3, 2, -1)
     const start = rock.cell(1, 0, 3, { id: 'start' });
     const c = rock.cell(1, 0, 2, { id: 'c', palette: 'gold' });
+    rock.cell(-1, 0, 3, { walkable: false });
     rock.cell(0, 0, 3, { walkable: false });
     rock.cell(0, 0, 2, { walkable: false });
 
@@ -79,13 +81,12 @@ export const level5 = {
     const keystone = keyTerrain.cell(7, 4, -4, { id: 'keystone' });
 
     const stairHigh = rock.stairs(7, 5, -5, 'z+', 1, { palette: 'moss' });
-    const actPortal = rock.cell(7, 5, -6, { id: 'act_portal' });
-    rock.cell(8, 4, -3, { walkable: false });
-    rock.cell(6, 5, -6, { walkable: false });
-    rock.cell(7, 5, -7, { walkable: false });
+    const actPortal = rock.cell(8, 5, -5, { id: 'act_portal' });
+    rock.cell(9, 5, -5, { walkable: false });
+    rock.cell(8, 5, -6, { walkable: false });
 
     const sky1 = b.terrain({ name: 'sky1', palette: 'deep', baseY: -12, act: 1 });
-    sky1.cell(2, 4, -6, { walkable: false });
+    sky1.cell(1, 3, -8, { walkable: false });
     sky1.cell(-3, 3, 0, { walkable: false });
 
     const arm = new Rotator({
@@ -130,8 +131,8 @@ export const level5 = {
       { x: 1, y: 2, z: -4, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorA', soft: true, act: 1 });
     b.decor(portalDoor({ color: 0x9fe8c2, pal: jade, back: 'x-' }),
       { x: -1, y: 4, z: -3, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB', soft: true, act: 1 });
-    b.decor(portalDoor({ color: 0xffd54f, pal: jade, back: 'z-' }),
-      { x: 7, y: 5, z: -6, w: 0.8, h: 0.95, d: 0.8, name: 'actDoor', soft: true, act: 1 });
+    b.decor(portalDoor({ color: 0xffd54f, pal: jade, back: 'x+' }),
+      { x: 8, y: 5, z: -5, w: 0.8, h: 0.95, d: 0.8, name: 'actDoor', soft: true, act: 1 });
 
     const sealProp = pressurePlate({ color: 0x2f7d5c, pal: gold });
     b.decor(sealProp, { x: -1, y: 4, z: -5, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true, act: 1 });
@@ -141,17 +142,15 @@ export const level5 = {
     b.decor(lantern({ color: 0xbdf0d2, post: 0.5 }),
       { x: -2, y: 4, z: -4, w: 0.4, h: 0.95, d: 0.4, name: 'bellLamp', act: 1 });
     b.decor(dome({ radius: 0.48, height: 1.25, bodyPal: jade, gold: 0xffe0a0 }),
-      { x: 2, y: 4, z: -6, w: 0.96, h: 1.75, d: 0.96, name: 'skyDome', noFrame: true, act: 1 });
+      { x: 1, y: 3, z: -8, w: 0.96, h: 1.75, d: 0.96, name: 'skyDome', noFrame: true, act: 1 });
     b.decor(minaret({ height: 1.55, radius: 0.24, pal: jade, gold: 0xffd98a }),
       { x: -3, y: 3, z: 0, w: 0.65, h: 2.1, d: 0.65, name: 'skySpire', noFrame: true, act: 1 });
     b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: moss, gold: 0xffe0a0 }),
-      { x: 8, y: 4, z: -3, w: 0.9, h: 1.55, d: 0.9, name: 'topDome', act: 1 });
-    b.decor(pillar({ height: 1.4, radius: 0.2, pal: moss }),
-      { x: 6, y: 5, z: -6, w: 0.5, h: 1.4, d: 0.5, name: 'summitPillarL', act: 1 });
-    b.decor(pillar({ height: 1.4, radius: 0.2, pal: moss }),
-      { x: 7, y: 5, z: -7, w: 0.5, h: 1.4, d: 0.5, name: 'summitPillarR', act: 1 });
+      { x: 9, y: 5, z: -5, w: 0.9, h: 1.55, d: 0.9, name: 'topDome', act: 1 });
+    b.decor(lantern({ color: 0xbdf0d2, post: 0.45 }),
+      { x: 8, y: 5, z: -6, w: 0.4, h: 0.9, d: 0.4, name: 'summitLampR', act: 1 });
     b.decor(cypress({ height: 1.25, color: 0x74a37f }),
-      { x: 0, y: 0, z: 3, w: 0.55, h: 1.25, d: 0.55, name: 'tree2', act: 1 });
+      { x: -1, y: 0, z: 3, w: 0.55, h: 1.25, d: 0.55, name: 'tree2', act: 1 });
     b.decor(banner({ height: 1.4, color: 0x2f7d5c, pal: moss }),
       { x: 0, y: 2, z: -4, w: 0.4, h: 1.4, d: 0.4, name: 'banner1', act: 1 });
     b.decor(lantern({ color: 0xbdf0d2, post: 0.5 }),
@@ -165,13 +164,17 @@ export const level5 = {
     water1.userData.noFrame = true;
     act1.group.add(water1);
 
-    [[-3, 4, 0x9fe8c2], [7, 3, 0xffd54f], [8, -2, 0x9fe8c2]].forEach(([lx, lz, col], i) => {
+    const compass1 = orbitControl({ style: 'clockwork_rack', radius: 7.0, color: 0xe8b44a, accent: 0x4f8f78, stoneColor: 0x3a6d5b });
+    compass1.position.set(3.2, -3.35, -1.6);
+    act1.group.add(compass1);
+
+    [[-3, 4, 0x9fe8c2], [1.5, 5.2, 0xffd54f], [10, -2, 0x9fe8c2]].forEach(([lx, lz, col], i) => {
       b.decor(lotusBeacon({ color: col, petalColor: 0xeefaf3, scale: 0.92 }),
         { x: lx, y: -3.58, z: lz, w: 0.7, h: 0.35, d: 0.7, name: `l5Lotus1_${i}`, soft: true, noFrame: true, act: 1 });
     });
 
     b.decor(waterfallRibbon({ height: 7.6, width: 0.56, color: 0x76d6ca, foam: 0xf4fffd }),
-      { x: 8.0, y: 4.0, z: -2.42, w: 0.56, h: 7.6, d: 0.16, name: 'a1CliffFall', soft: true, noFrame: true, act: 1 });
+      { x: 7.0, y: 4.0, z: -2.42, w: 0.56, h: 7.6, d: 0.16, name: 'a1CliffFall', soft: true, noFrame: true, act: 1 });
 
     /* ============================================================== ACT II */
     const act2 = b.createAct(2, { visible: false, hiddenY: -12 });
@@ -191,17 +194,16 @@ export const level5 = {
     const a2Clutch = vault.cell(3, 0, -4, { id: 'a2_clutch', palette: 'gold' });
     vault.cell(3, 0, -5, { walkable: false });
 
-    vault.cell(7, 2, 0, { id: 'a2_opt', palette: 'moss' });
-    // Upper Escher Terrace (y = 2) -> View 3 (270°) Optical Sanctuary (y = 4)
-    const a2Top = vault.cell(7, 2, -1, { id: 'a2_top', palette: 'moss' });
-    const escher = b.terrain({ name: 'escher', support: 'z', palette: 'moss', grounded: false, act: 2 });
-    const escherOpt = escher.cell(9, 4, -4, { id: 'escher_opt', palette: 'gold' });
-    const goalCell = escher.cell(9, 4, -5, { id: 'goal', palette: 'gold' });
-    escher.cell(8, 4, -5, { walkable: false });
-    escher.cell(9, 4, -6, { walkable: false });
+    // Upper Escher Terrace (y = 2) -> View 0 (0°) Optical Sanctuary (y = 4)
+    const a2Top = vault.cell(7, 2, -3, { id: 'a2_top', palette: 'moss' });
+    const escher = b.terrain({ name: 'escher', support: 'x', palette: 'moss', grounded: false, act: 2 });
+    const escherOpt = escher.cell(10, 4, -1, { id: 'escher_opt', palette: 'gold' });
+    const goalCell = escher.cell(11, 4, -1, { id: 'goal', palette: 'gold' });
+    escher.cell(11, 4, -2, { walkable: false });
+    escher.cell(12, 4, -1, { walkable: false });
 
     const sky2 = b.terrain({ name: 'sky2', palette: 'deep', baseY: -12, act: 2 });
-    sky2.cell(0, 3, -4, { walkable: false });
+    sky2.cell(-2, 2, -5, { walkable: false });
 
     // Coupled Clockwork Rotators (gear_a & gear_b, ratio: -1)
     const gearA = new Rotator({
@@ -222,7 +224,7 @@ export const level5 = {
 
     const gearB = new Rotator({
       builder: b, id: 'gear_b', position: new THREE.Vector3(3, 0, -2),
-      axis: 'y', steps: 4, initialStep: 1,
+      axis: 'y', steps: 4, initialStep: 0,
       dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
       dialColor: 0x3a6d5b, trimColor: 0xffd54f,
       act: 2
@@ -235,17 +237,49 @@ export const level5 = {
     gearB.group.add(ringB);
     gearB.updateNodes();
 
-    // After releasing the clutch, turning the near elbow away from the
-    // entrance lifts a balcony into projection with the far gear's north tip.
-    const balcony = risingWalk(b, 2, 'gear_balcony', 'moss', [[6,2,-1]]);
-    const [rim] = balcony.ids;
-    let gearsCoupled = true;
-    let spanReleased = false;
-    const syncDecks = () => {
-      if (!spanReleased) return;
-      balcony.move((1 - Math.cos(gearA.group.rotation.y)) / 2, !gearA.inTransit);
+    // Complementary rising platforms driven continuously by gear_a's phase:
+    // even steps (0/2) raise gear_balcony at (6,2,-3); odd steps (1/3) raise a2_opt at (7,2,-4).
+    const makeDeck = (name, id, x, y, z, palName) => {
+      const drop = 1.6;
+      const parent = new THREE.Group();
+      act2.group.add(parent);
+      const deck = b.terrain({ name, palette: palName, act: 2, parent, grounded: false, support: 'x' });
+      deck.cell(x, y, z, { id });
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 2.2, 8), gold.material);
+      shaft.position.set(x, y - 1.35, z);
+      parent.add(shaft);
+      b.decor(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.24, 8), jade.material),
+        { x, y: -0.9, z, w: 0.4, h: 0.24, d: 0.4, name: `${name}_guide`, soft: true, noFrame: true, act: 2 });
+      let up = false;
+      const move = (amount, settled) => {
+        const clamped = THREE.MathUtils.clamp(amount, 0, 1);
+        parent.position.y = drop * (clamped - 1);
+        const docked = settled && clamped > 0.99999;
+        if (up !== docked) {
+          up = docked;
+          if (up) g.unblock(id);
+          else g.block(id);
+        }
+        deck.syncNodes();
+      };
+      g.block(id);
+      return { id, move };
     };
-    gearA.supportsTile = id => id === rim;
+
+    const balcony = makeDeck('gear_balcony', 'gear_balcony_0', 6, 2, -3, 'moss');
+    const optDeck = makeDeck('opt_deck', 'a2_opt', 7, 2, -4, 'moss');
+    const rim = balcony.id;
+    const optId = optDeck.id;
+    let gearsCoupled = true;
+    const syncDecks = () => {
+      const evenPhase = (1 + Math.cos(2 * gearA.group.rotation.y)) / 2;
+      const settled = !gearA.inTransit;
+      balcony.move(evenPhase, settled);
+      optDeck.move(1 - evenPhase, settled);
+    };
+    syncDecks();
+    gearA.supportsTile = id => id === rim || id === optId;
+    gearB.supportsTile = id => gearsCoupled && (id === rim || id === optId);
     gearA.onChange = syncDecks;
     coupleRotators(gearA, gearB, { ratio: -1, isEnabled: () => gearsCoupled });
 
@@ -254,10 +288,11 @@ export const level5 = {
     g.chain(['gb_w', 'gb_c', 'gb_e']);
     g.chain([escherOpt, goalCell]);
 
-    // gear_a connections
+    // gear_a physical connections
     g.rule([a2W, 'ga_w'], () => gearA.stepIndex === 0);
     g.rule(['ga_n', a2Mid], () => gearA.stepIndex === 0);
     g.rule([a2W, 'ga_n'], () => gearA.stepIndex === 1);
+    g.rule(['ga_w', a2Mid], () => gearA.stepIndex === 3);
 
     // gear_b N-S connections (step 1 or 3): bridges a2_mid (3,0,0) <-> a2_clutch (3,0,-4)
     g.rule([a2Mid, 'gb_w'], () => gearB.stepIndex === 1);
@@ -265,17 +300,16 @@ export const level5 = {
     g.rule([a2Mid, 'gb_e'], () => gearB.stepIndex === 3);
     g.rule(['gb_w', a2Clutch], () => gearB.stepIndex === 3);
 
+    // Pure geometric/optical links to a2_top (7, 2, -3) at View 3 (270°)
     g.link(rim, a2Top);
-    g.rule(['gb_e', rim], () => gearB.stepIndex === 1 && ctx.getViewIndex() === 0);
-    g.rule(['gb_w', rim], () => gearB.stepIndex === 3 && ctx.getViewIndex() === 0);
+    g.link(optId, a2Top);
+    g.rule(['gb_w', rim], () => gearB.stepIndex === 1 && ctx.getViewIndex() === 3);
+    g.rule(['gb_e', rim], () => gearB.stepIndex === 3 && ctx.getViewIndex() === 3);
+    g.rule(['gb_e', optId], () => gearB.stepIndex === 0 && ctx.getViewIndex() === 3);
+    g.rule(['gb_w', optId], () => gearB.stepIndex === 2 && ctx.getViewIndex() === 3);
 
-    // gear_b E-W optical illusion at View 0 (step 0 or 2): east tip (4,0,-2) fuses with a2_opt (7,2,0)
-    g.rule(['gb_e', 'a2_opt'], () => gearB.stepIndex === 0 && spanReleased && ctx.getViewIndex() === 0);
-    g.rule(['gb_w', 'a2_opt'], () => gearB.stepIndex === 2 && spanReleased && ctx.getViewIndex() === 0);
-    g.rule(['a2_opt', a2Top], () => spanReleased);
-
-    // View 3 (sx = +1, sz = -1): a2_top (7,2,-1) + (0,0,-1) + 2*(+1,+1,-1) = (9,4,-4) = escher_opt
-    g.rule([a2Top, escherOpt], () => spanReleased && ctx.getViewIndex() === 3);
+    // View 0 (sx = +1, sz = +1): a2_top (7,2,-3) + (+1,0,0) + 2*(+1,+1,+1) = (10,4,-1) = escher_opt
+    g.rule([a2Top, escherOpt], () => ctx.getViewIndex() === 0);
 
     // Act II decor
     b.decor(portalDoor({ color: 0xffd54f, pal: jade, back: 'z-' }),
@@ -284,16 +318,16 @@ export const level5 = {
     const clutchProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0x52e0d4, pal: jade });
     b.decor(clutchProp, { x: 3, y: 0, z: -4, w: 0.88, h: 0.65, d: 0.88, name: 'a2ClutchProp', soft: true, act: 2 });
 
-    b.decor(windmillSail({ radius: 1.25, pal: moss, accent: 0xffd54f, spokes: 4 }),
-      { x: 3, y: 2.5, z: -5.65, w: 2.5, h: 2.5, d: 0.4, name: 'a2Windmill', soft: true, noFrame: true, act: 2 });
+    b.decor(windmillSail({ radius: 0.92, pal: moss, accent: 0xffd54f, spokes: 4 }),
+      { x: -2, y: 0.55, z: -4.34, w: 1.9, h: 1.9, d: 0.28, name: 'a2Windmill', soft: true, noFrame: true, act: 2 });
 
     b.decor(goalAltar({ gem: 0x9fe8c2, pal: jade, halo: 0xeefff4 }),
-      { x: 9, y: 4, z: -5, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true, act: 2 });
+      { x: 11, y: 4, z: -1, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true, act: 2 });
     b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: jade, gold: 0xffe0a0 }),
-      { x: 9, y: 4, z: -6, w: 0.92, h: 1.65, d: 0.92, name: 'a2GoalDome', act: 2 });
-    b.decor(pillar({ height: 1.3, radius: 0.19, pal: moss }),
-      { x: 8, y: 4, z: -5, w: 0.48, h: 1.3, d: 0.48, name: 'a2Pillar', act: 2 });
-    [[7, 2, -1], [9, 4, -4]].forEach(([mx, my, mz], i) => {
+      { x: 12, y: 4, z: -1, w: 0.92, h: 1.65, d: 0.92, name: 'a2GoalDome', act: 2 });
+    b.decor(lantern({ color: 0xbdf0d2, post: 0.45 }),
+      { x: 11, y: 4, z: -2, w: 0.4, h: 0.9, d: 0.4, name: 'a2GoalLamp', act: 2 });
+    [[7, 2, -3], [10, 4, -1]].forEach(([mx, my, mz], i) => {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l5Opt2_${i}`, soft: true, act: 2 });
     });
     b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: moss, gold: 0xffe0a0 }),
@@ -301,14 +335,18 @@ export const level5 = {
     b.decor(cypress({ height: 1.35, color: 0x5f9c86 }),
       { x: -1, y: 0, z: 2, w: 0.56, h: 1.35, d: 0.56, name: 'a2Tree1', act: 2 });
     b.decor(dome({ radius: 0.48, height: 1.25, bodyPal: jade, gold: 0xffe0a0 }),
-      { x: 0, y: 3, z: -4, w: 0.96, h: 1.75, d: 0.96, name: 'a2SkyDome', noFrame: true, act: 2 });
+      { x: -2, y: 2, z: -5, w: 0.96, h: 1.75, d: 0.96, name: 'a2SkyDome', noFrame: true, act: 2 });
 
     const water2 = water({ size: 36, deep: 0x245a55, shallow: 0x7cb8ad, opacity: 0.92 });
     water2.position.y = -3.4;
     water2.userData.noFrame = true;
     act2.group.add(water2);
 
-    [[-2, 5, 0xffd54f], [8, 4, 0x9fe8c2], [-3, -3, 0x9fe8c2]].forEach(([lx, lz, col], i) => {
+    const compass2 = orbitControl({ style: 'clockwork_rack', radius: 6.6, color: 0xe8b44a, accent: 0x4f8f78, stoneColor: 0x3a6d5b });
+    compass2.position.set(4.6, -3.15, -1.2);
+    act2.group.add(compass2);
+
+    [[-2, 5, 0xffd54f], [10.5, 5.0, 0x9fe8c2], [-4, -3, 0x9fe8c2]].forEach(([lx, lz, col], i) => {
       b.decor(lotusBeacon({ color: col, petalColor: 0xeefaf3, scale: 0.92 }),
         { x: lx, y: -3.38, z: lz, w: 0.7, h: 0.35, d: 0.7, name: `l5Lotus2_${i}`, soft: true, noFrame: true, act: 2 });
     });
@@ -363,16 +401,9 @@ export const level5 = {
       ringA.userData.setCoupled(gearsCoupled);
       ringB.userData.setCoupled(gearsCoupled);
       sound.playToggle(!gearsCoupled);
+      g.refresh();
       if (ctx && ctx.spawnPulse) {
         ctx.spawnPulse(new THREE.Vector3(3, 0.06, -4), gearsCoupled ? 0xffd54f : 0x52e0d4);
-      }
-      if (!spanReleased) {
-        spanReleased = true;
-        syncDecks();
-        if (ctx) {
-          if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(7, 2.06, 0), 0xffd54f);
-          ctx.reframe({ floorY: -0.6 }, 850);
-        }
       }
     };
 

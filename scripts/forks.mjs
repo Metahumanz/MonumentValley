@@ -1,7 +1,7 @@
 // [chapter, replay, required landmark, excluded landmark]. A minus sign drags backwards.
 export function forkRoutes(routes) {
   return [
-    [5, routes[4].replace('gb_c #gear_b', '#gear_a #gear_a gear_balcony_0'), 'gear_balcony_0', 'a2_opt'],
+    [5, routes[4].replace('gb_c #gear_b @3 a2_top', 'a2_mid #gear_a @3 gear_balcony_0 a2_top'), 'gear_balcony_0', 'a2_opt'],
     [6, 'plate #crow_lift #roost_arm #crow_bell #roost_arm #crow_lift crow_lift_top #crow_lift goal', 'perch_stairs_0', 'west2'],
     [7, routes[6].replace('#totem_ferry west_seal #totem_ferry #totem_ferry',
       'totem_top #totem_ferry #totem_ferry #totem_ferry west_seal stone3'), 'totem_top', 'stone0'],

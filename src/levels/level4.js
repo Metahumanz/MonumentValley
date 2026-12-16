@@ -6,8 +6,9 @@
 
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, goalAltar, cypress, banner, water,
-  couplingCollar, counterweightChain, lotusBeacon, compassRing, opticalMarker
+  couplingCollar, counterweightChain, lotusBeacon, opticalMarker
 } from '../core/props.js';
+import { orbitControl } from '../core/orbitControls.js';
 import { Elevator, Rotator, coupleElevators } from '../mechanisms.js';
 import { sound } from '../audio.js';
 
@@ -39,7 +40,7 @@ export const level4 = {
     const entryTerrain = b.terrain({ name: 'entry', support: 'x', palette: 'clay', grounded: false });
     const start = entryTerrain.cell(-2, 2, 5, { id: 'start' });
     const entryOpt = entryTerrain.cell(-2, 2, 4, { id: 'entry_opt', palette: 'gold' });
-    entryTerrain.cell(-3, 2, 5, { walkable: false });
+    entryTerrain.cell(-2, 2, 6, { walkable: false });
 
     const a = rock.cell(1, 0, 2, { id: 'a' });
     const bb = rock.cell(2, 0, 2, { id: 'b' });
@@ -91,7 +92,7 @@ export const level4 = {
     // Background skyline
     const sky = b.terrain({ name: 'sky', palette: 'deep', baseY: -11 });
     sky.cell(1, 3, -3, { walkable: false });
-    sky.cell(-2, 2, -1, { walkable: false });
+    sky.cell(-3, 2, -2, { walkable: false });
 
     // ------------------------------------------------------------- Coupled Lifts
     const liftA = new Elevator({
@@ -196,12 +197,12 @@ export const level4 = {
     b.decor(dome({ radius: 0.48, height: 1.2, bodyPal: rust, gold: 0xffe0a0 }),
       { x: 1, y: 3, z: -3, w: 0.96, h: 1.7, d: 0.96, name: 'skyDome', noFrame: true });
     b.decor(minaret({ height: 1.4, radius: 0.24, pal: rust, gold: 0xffd98a }),
-      { x: -2, y: 2, z: -1, w: 0.65, h: 2.0, d: 0.65, name: 'skySpire', noFrame: true });
+      { x: -3, y: 2, z: -2, w: 0.65, h: 2.0, d: 0.65, name: 'skySpire', noFrame: true });
 
     b.decor(banner({ height: 1.5, color: 0xe07a4f, pal: clay }),
-      { x: 8, y: 6, z: -9, w: 0.4, h: 1.5, d: 0.4, name: 'banner2' });
+      { x: 6, y: 6, z: -9, w: 0.4, h: 1.5, d: 0.4, name: 'banner2' });
     b.decor(cypress({ height: 1.45, color: 0x8aa06a }),
-      { x: -3, y: 2, z: 5, w: 0.6, h: 1.45, d: 0.6, name: 'tree1' });
+      { x: -2, y: 2, z: 6, w: 0.6, h: 1.45, d: 0.6, name: 'tree1' });
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
       { x: 7, y: 6, z: -10, w: 0.4, h: 0.95, d: 0.4, name: 'lamp1' });
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
@@ -215,9 +216,8 @@ export const level4 = {
     waterMesh.position.y = -3.4;
     waterMesh.userData.noFrame = true;
     b.group.add(waterMesh);
-    const compass = compassRing({ radius: 7.4, color: 0xe8b44a, accent: 0xc9663f });
-    compass.position.set(3, -3.36, -1);
-    compass.userData.noFrame = true;
+    const compass = orbitControl({ style: 'plinth_arcs', radius: 5.8, color: 0xe8b44a, accent: 0xc9663f, stoneColor: 0xd9a183 });
+    compass.position.set(3.0, -3.15, -1.5);
     b.group.add(compass);
 
     [[-2, 5, 0xffd54f], [8, 3, 0xffb74d], [8, -3, 0xffe0a0]].forEach(([lx, lz, col], i) => {

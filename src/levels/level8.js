@@ -219,7 +219,7 @@ export const level8 = {
     // East entry (y = 1)
     const a2Entry = core.cell(4, 1, 0, { id: 'a2_entry' });
     const a2E0 = core.cell(3, 1, 0, { id: 'a2_e0' });
-    core.cell(4, 1, -1, { walkable: false });
+    core.cell(4, 1, 1, { walkable: false });
 
     // West gallery (y = 1) + Buoyant Gate (-3, y, -1)
     const a2PortalA = core.cell(-3, 1, 0, { id: 'a2_portal_a' });
@@ -364,7 +364,7 @@ export const level8 = {
     b.decor(pillar({ height: 1.2, radius: 0.19, pal: teak }),
       { x: -4, y: 2, z: -6, w: 0.48, h: 1.2, d: 0.48, name: 'a2Pillar', act: 2 });
     b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: moss, gold: 0xffe0a0 }),
-      { x: 4, y: 1, z: -1, w: 0.9, h: 1.55, d: 0.9, name: 'a2StartDome', act: 2 });
+      { x: 4, y: 1, z: 1, w: 0.9, h: 1.55, d: 0.9, name: 'a2StartDome', act: 2 });
     b.decor(cypress({ height: 1.25, color: 0x5f9c86 }),
       { x: -4, y: 1, z: 0, w: 0.54, h: 1.25, d: 0.54, name: 'a2Tree1', act: 2 });
 
