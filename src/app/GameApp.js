@@ -289,11 +289,13 @@ export class GameApp {
     const runtime = this.levelFlow.levelRuntime;
     const orbit = this.input.state === PointerState.ORBIT_SCENE ? this.cameraRig.turn : null;
     this.input.previewStop(orbit);
+    let moving = this.cameraRig.isOrbiting || this.ida?.isMoving;
     if (builder) {
       const viewInfo = this.cameraRig
         ? { camDir: this.cameraRig.getCamDir(), orbitAngle: this.cameraRig.orbitAngle }
         : null;
       for (const m of builder.mechanisms) {
+        moving ||= m.isBusy || m.moving || m._shaking;
         if (m.update && m.group.parent?.visible !== false) m.update(viewInfo);
       }
       for (const fn of builder.animators) {
@@ -322,7 +324,6 @@ export class GameApp {
           if (!cr.visible || !cr.parent.visible) continue;
           const data = cr.userData.compassRing;
           if (!data) continue;
-          data.place?.(this.cameraRig.camera, orbitAngle);
           const ready = !!lockedStop;
           if (ready !== !!data.ready) {
             data.ready = ready;
@@ -381,6 +382,7 @@ export class GameApp {
 
     this.cameraRig.update(t, { isOnTitleScreen: this.isOnTitleScreen });
     this.renderer.render(this.scene, this.cameraRig.camera);
+    this.input.syncHover(moving || this.inputLocked);
   }
 
   /* ------------------------------------------------------------ public API */

@@ -1,18 +1,18 @@
 // Level 9 · 星轨同心 — The Astral Orrery
 // Two-act 3-axis Celestial Clockwork chapter:
 //   Act I (外轨天平): Z-Axis Gimbal Monolith + Y-Axis Astrolabe Ring +
-//     X-Axis Flipping Star-Bridge carrying Ida into the Eclipse Portal!
+//     X-Axis Flipping Star-Bridge carrying Ida to the orbiting transfer deck.
 //   Act II (星穹内轨): Concentric counter-rotating Astrolabes (orr_a & orr_b),
 //     a Portal Router Prism, a Clutch Toggle Crystal, and a Z-Axis Crown Gimbal
-//     ascending to the Astral Crown Altar!
+//     leading to the twin-ring alignment at the altar.
 
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, prismRelay,
   portalDoor, goalAltar, cypress, water, gearRing, armillaryRing, floatingObelisk,
-  compassRing, opticalMarker
+  opticalMarker
 } from '../core/props.js';
 import { Rotator, coupleRotators } from '../mechanisms.js';
-import { risingWalk } from './crossings.js';
+import { risingWalk, passageDeck } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level9 = {
@@ -89,8 +89,6 @@ export const level9 = {
     const ret3 = riseTerrain.cell(2, 2, 4, { id: 'ret_3', palette: 'gold' });
     const ret4 = riseTerrain.cell(2, 2, 3, { id: 'ret_4', palette: 'gold' });
 
-    b.decor(portalDoor({ color: 0xc0a6ff, pal: ink, back: 'x-' }),
-      { x: -6, y: 5, z: -1, w: 0.8, h: 0.95, d: 0.8, name: 'eclipseDoor', parent: risers, soft: true, act: 1 });
 
     const sky1 = b.terrain({ name: 'sky1', palette: 'deep', baseY: -13, act: 1 });
     sky1.cell(2, 4, -4, { walkable: false });
@@ -100,8 +98,7 @@ export const level9 = {
     const mono = new Rotator({
       builder: b, id: 'monolith', position: new THREE.Vector3(3, 2.5, 0),
       axis: 'z', steps: 2, initialStep: 0,
-      dial: true, dialPos: new THREE.Vector3(0, 0, 0.55),
-      dialRadius: 0.42, dialColor: 0x43327a, trimColor: 0xffd54f,
+      dial: false,
       act: 1
     }).attach(act1.group);
 
@@ -138,8 +135,7 @@ export const level9 = {
     const xGimbal = new Rotator({
       builder: b, id: 'x_gimbal', position: new THREE.Vector3(-2, 2.5, -1),
       axis: 'x', steps: 2, initialStep: 0,
-      dial: true, dialPos: new THREE.Vector3(0.55, 0, 0),
-      dialRadius: 0.4, dialColor: 0x43327a, trimColor: 0xffd54f,
+      dial: false,
       act: 1
     }).attach(act1.group);
     const xBeam = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.42, 2.4), ink.material);
@@ -236,10 +232,6 @@ export const level9 = {
     water1.position.y = -3.4;
     water1.userData.noFrame = true;
     act1.group.add(water1);
-    const compass1 = compassRing({ layout: 'stars', radius: 7.6, color: 0xffd54f, accent: 0xc0a6ff });
-    compass1.position.set(0, -3.36, 0);
-    compass1.userData.noFrame = true;
-    act1.group.add(compass1);
 
     b.decor(armillaryRing({ radius: 1.75, color: 0xffd54f, accent: 0xc0a6ff }),
       { x: 0, y: 6.2, z: -7, w: 3.6, h: 3.6, d: 3.6, name: 'a1Armillary', soft: true, noFrame: true, act: 1 });
@@ -276,7 +268,9 @@ export const level9 = {
 
     // Astral Crown Summit (y = 3) -> Floating Star Dais (y = 5) at View 3 (270°)
     const a2Top = orrery.cell(-1, 3, -4, { id: 'a2_top', palette: 'bone' });
-    const starDais = b.terrain({ name: 'starDais', support: 'z', palette: 'bone', grounded: false, act: 2 });
+    const skyTable = new THREE.Group();
+    act2.group.add(skyTable);
+    const starDais = b.terrain({ name: 'starDais', parent:skyTable, support: 'z', palette: 'bone', grounded: false, act: 2 });
     const starOpt = starDais.cell(1, 5, -7, { id: 'star_opt' });
     const goalCell = starDais.cell(1, 5, -8, { id: 'goal', palette: 'gold' });
     starDais.cell(0, 5, -8, { walkable: false });
@@ -302,7 +296,7 @@ export const level9 = {
     const orrB = new Rotator({
       builder: b, id: 'orr_b', position: new THREE.Vector3(-2, 2, -2),
       axis: 'y', steps: 4, initialStep: 0,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dial: true, dialPos: new THREE.Vector3(0.32, -0.38, 0.81),
       dialColor: 0x43327a, trimColor: 0xffd54f,
       noRiderMove: true,
       act: 2
@@ -328,21 +322,36 @@ export const level9 = {
     const north = risingWalk(b, 2, 'north_arcade', 'bone', [[-4,2,-1]], violetLight);
     g.chain([a2PortalB1, ...south.ids, ...north.ids, a2WestLand]);
     let orrCoupled = true;
+    const guides = [amber, violetLight].map((color, i) => {
+      const mesh = new THREE.Mesh(new THREE.RingGeometry(.215,.285,32,1,i*Math.PI,Math.PI-.06)
+        .rotateX(-Math.PI/2), new THREE.MeshBasicMaterial({color}));
+      mesh.position.set(1,5.016,-7);
+      skyTable.add(mesh);
+      return mesh;
+    });
+    const skyAligned = () => !orrA.inTransit && !orrB.inTransit && orrA.stepIndex === 3 && orrB.stepIndex === 1;
+    const onSky = id => id === starOpt || id === goalCell;
     const syncArcade = () => {
+      // The sun hand sets the horizontal offset and the moon sets elevation.
+      const sun = (1 - Math.sin(orrA.group.rotation.y))/2;
+      const moon = (1 + Math.sin(orrB.group.rotation.y))/2;
+      skyTable.position.set(1.6*(1-sun), -1.5*(1-moon), 0);
+      guides[0].position.x = 1 + .36*(1-sun);
+      guides[1].position.x = 1 - .36*(1-moon);
+      starDais.syncNodes();
       south.move((1 - Math.sin(orrA.group.rotation.y)) / 2, !orrA.inTransit);
       north.move((1 + Math.sin(orrB.group.rotation.y)) / 2, !orrB.inTransit);
     };
     orrA.onChange = orrB.onChange = syncArcade;
-    orrA.supportsTile = id => south.ids.includes(id) || (orrCoupled && north.ids.includes(id));
-    orrB.supportsTile = id => north.ids.includes(id) || (orrCoupled && south.ids.includes(id));
+    orrA.supportsTile = id => onSky(id) || south.ids.includes(id) || (orrCoupled && north.ids.includes(id));
+    orrB.supportsTile = id => onSky(id) || north.ids.includes(id) || (orrCoupled && south.ids.includes(id));
     coupleRotators(orrA, orrB, { ratio: -1, isEnabled: () => orrCoupled });
 
     // Z-Axis Crown Gimbal at (-3, 2.5, -4)
     const crownGimbal = new Rotator({
       builder: b, id: 'crown_gimbal', position: new THREE.Vector3(-3, 2.5, -4),
       axis: 'z', steps: 2, initialStep: 0,
-      dial: true, dialPos: new THREE.Vector3(0, 0, 0.55),
-      dialRadius: 0.4, dialColor: 0x43327a, trimColor: 0xffd54f,
+      dial: false,
       act: 2
     }).attach(act2.group);
     const cBeam = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.42, 0.36), ink.material);
@@ -377,7 +386,7 @@ export const level9 = {
     // View 1 (sx = -1, sz = +1): a2_portal_b1 (-4,2,2) + (0,0,+1) + 2*(-1,+1,+1) = (-6,4,5) = a2_clutch_opt
     g.rule([a2PortalB1, a2ClutchOpt], () => ctx.getViewIndex() === 1);
     // View 3 (sx = +1, sz = -1): a2_top (-1,3,-4) + (0,0,-1) + 2*(+1,+1,-1) = (1,5,-7) = star_opt
-    g.rule([a2Top, starOpt], () => crownUnlocked && ctx.getViewIndex() === 3);
+    g.rule([a2Top, starOpt], () => crownUnlocked && skyAligned() && ctx.getViewIndex() === 3);
 
     g.rule([a2Entry, 'oa_e'], () => orrA.stepIndex === 0);
     g.rule(['oa_w', a2Mid], () => orrA.stepIndex === 0);
@@ -412,8 +421,6 @@ export const level9 = {
 
     const a2DoorA = portalDoor({ color: 0xffd54f, pal: ink, back: 'z-', initialOpen: true });
     b.decor(a2DoorA, { x: 0, y: 1, z: 0, w: 0.8, h: 0.95, d: 0.8, name: 'a2DoorA', soft: true, act: 2 });
-    b.decor(portalDoor({ color: 0xffd54f, pal: ink, back: 'z-' }),
-      { x: 4, y: 1, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a2EntryDoor', soft: true, act: 2 });
     const a2DoorB1 = portalDoor({ color: 0xffd54f, pal: ink, back: 'x-', initialOpen: true });
     b.decor(a2DoorB1,
       { x: -4, y: 2, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a2DoorB1', soft: true, act: 2 });
@@ -422,22 +429,19 @@ export const level9 = {
       { x: 0, y: 2, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'a2DoorB2', soft: true, act: 2 });
 
     b.decor(goalAltar({ gem: 0xc0a6ff, pal: ink, halo: 0xf4eeff }),
-      { x: 1, y: 5, z: -8, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 2 });
+      { x: 1, y: 5, z: -8, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', parent:skyTable, soft: true, act: 2 });
     b.decor(dome({ radius: 0.46, height: 1.2, bodyPal: ink, gold: 0xffe0a0 }),
-      { x: 1, y: 5, z: -9, w: 0.92, h: 1.7, d: 0.92, name: 'a2GoalDome', act: 2 });
+      { x: 1, y: 5, z: -9, w: 0.92, h: 1.7, d: 0.92, name: 'a2GoalDome', parent:skyTable, act: 2 });
     b.decor(pillar({ height: 1.3, radius: 0.19, pal: bone }),
-      { x: 0, y: 5, z: -8, w: 0.48, h: 1.3, d: 0.48, name: 'a2Pillar', act: 2 });
+      { x: 0, y: 5, z: -8, w: 0.48, h: 1.3, d: 0.48, name: 'a2Pillar', parent:skyTable, act: 2 });
     b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: violet, gold: 0xffe0a0 }),
       { x: 5, y: 1, z: 2, w: 0.9, h: 1.55, d: 0.9, name: 'a2StartDome', act: 2 });
 
+    syncArcade();
     const water2 = water({ size: 40, deep: 0x160f36, shallow: 0x564191, opacity: 0.94 });
     water2.position.y = -3.4;
     water2.userData.noFrame = true;
     act2.group.add(water2);
-    const compass2 = compassRing({ layout: 'stars', radius: 7.6, color: 0xffd54f, accent: 0xc0a6ff });
-    compass2.position.set(-1, -3.36, -2);
-    compass2.userData.noFrame = true;
-    act2.group.add(compass2);
 
     b.decor(armillaryRing({ radius: 1.85, color: 0xffd54f, accent: 0xc0a6ff }),
       { x: 1, y: 6.8, z: -12, w: 3.8, h: 3.8, d: 3.8, name: 'a2Armillary', soft: true, noFrame: true, act: 2 });
@@ -445,6 +449,7 @@ export const level9 = {
       { x: -5.5, y: 4.2, z: -5.5, w: 0.8, h: 1.8, d: 0.8, name: 'a2Obelisk', soft: true, noFrame: true, act: 2 });
 
     /* ============================================================ RUNTIME */
+    const carrier = passageDeck(risers, 'orbit', ink, -6,5,-1);
     let transitioned = false;
 
     const raiseSanctuary = () => {
@@ -481,6 +486,7 @@ export const level9 = {
           fromAct: 1,
           toAct: 2,
           entryNodeId: 'a2_entry',
+          carrier,
           title: '内环星盘',
           subtitle: 'Inner Rings',
           skyTop: '#1b133d',
@@ -532,10 +538,7 @@ export const level9 = {
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: 1.0 },
-      onEnterNode(id, previous) {
-        if ((id === 'grav_a' || id === 'grav_b') && (previous === eastDock || previous === westLand)) {
-          mono.step();
-        }
+      onEnterNode(id) {
         if (id === 'plate') {
           raiseSanctuary();
         } else if (id === 'act_portal') {

@@ -349,6 +349,11 @@ export class LevelFlow {
             this.levelRuntime.onLeaveNode?.(prevId, step.id);
           }
           this.levelRuntime.onEnterNode?.(step.id, prevId);
+          const owner = graph.nodes.get(step.id)?.owner;
+          if (owner && graph.nodes.get(prevId)?.owner !== owner &&
+              owner.tiles.some(tile => tile.id === step.id && tile.gimbal)) {
+            owner.step();
+          }
         },
         () => {
           if (this.ida.currentTileId === this.levelRuntime.goalNodeId) {

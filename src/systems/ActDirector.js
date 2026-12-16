@@ -44,10 +44,87 @@ export class ActDirector {
     if (this.effects.clearHighlight) this.effects.clearHighlight();
   }
 
+  // Keep the traveller and deck in the same world space while the two
+  // districts move past them. The arrival tile stays unpickable until docking.
+  rideToAct({ builder, prev, next, toAct, entryNodeId, carrier, frameOpts, gen, onComplete, atmosphere }) {
+    const rig = this.cameraRig;
+    rig.stopTween();
+    const start = this.ida.group.position.clone();
+    builder.group.attach(carrier);
+    const fromCam = rig.cameraTarget.clone();
+    const fromZoom = rig.camera.zoom;
+    const angle = rig.orbitAngle;
+    const right = rig.getCamRight();
+    const raft = carrier.name === 'raft';
+    const orbit = carrier.name === 'orbit';
+    const sea = prev.group.children.find(o => o.userData.isSea);
+    const waterOrigin = sea?.position.clone();
+    const nextSea = next.group.children.find(o => o.userData.isSea);
+    const blend = sea && nextSea ? ['uDeep', 'uShallow'].map(key => {
+      const color = sea.userData.waterMat.uniforms[key].value;
+      return { color, from: color.clone(), to: nextSea.userData.waterMat.uniforms[key].value };
+    }) : [];
+    if (nextSea) nextSea.visible = false;
+    prev.group.userData.noFrame = true;
+    next.group.visible = true;
+    next.group.userData.noFrame = false;
+    next.group.updateMatrixWorld(true);
+    for (const t of next.terrains) t.syncNodes();
+    const end = builder.graph.pos(entryNodeId).clone();
+    const frame = rig.computeStableFrame(builder, toAct, frameOpts, 0);
+    const toZoom = FRUSTUM / frame.zoom;
+    rig.shiftAtmosphere(atmosphere, this.flow.currentLevel);
+    const pose = t => {
+      const flight = THREE.MathUtils.smoothstep(t, .12, .88);
+      const lift = Math.sin(Math.PI * t) ** 2;
+      const depart = THREE.MathUtils.smoothstep(t, .03, .52);
+      const arrive = 1 - THREE.MathUtils.smoothstep(t, .48, .97);
+      prev.group.position.copy(right).multiplyScalar(-(raft ? 24 : 9)*depart);
+      next.group.position.copy(right).multiplyScalar((raft ? 24 : 9)*arrive);
+      prev.group.position.y = -(raft ? 5 : 16)*depart;
+      next.group.position.y = -(raft ? 5 : 16)*arrive;
+      if (sea) {
+        for (const { color, from, to } of blend) color.copy(from).lerp(to, flight);
+        sea.position.copy(waterOrigin).sub(prev.group.position);
+        if (nextSea) sea.position.y += (nextSea.position.y-waterOrigin.y)*flight;
+      }
+      carrier.position.lerpVectors(start, end, flight);
+      carrier.position.y += .022 + lift * (raft ? .35 : orbit ? 2 : 3);
+      if (orbit) {
+        carrier.position.addScaledVector(right, 1.6*Math.sin(2*Math.PI*flight));
+        carrier.rotation.y = 2*Math.PI*flight;
+      }
+      this.ida.group.position.copy(carrier.position);
+      rig.orbitAngle = angle * (1-flight);
+      rig.cameraTarget.lerpVectors(fromCam, frame.target, flight).lerp(carrier.position, lift*.88);
+      rig.camera.zoom = THREE.MathUtils.lerp(fromZoom, toZoom, flight)*(1+.42*lift);
+      rig.camera.updateProjectionMatrix();
+      rig._syncCameraPose();
+    };
+    pose(0);
+    new TWEEN.Tween({ t:0 }).to({ t:1 }, orbit ? 2000 : 1700)
+      .onUpdate(({t}) => { if (gen === this.flow._levelGen) pose(t); })
+      .onComplete(() => {
+        if (gen !== this.flow._levelGen) return;
+        if (sea) sea.position.copy(waterOrigin);
+        for (const { color, from } of blend) color.copy(from);
+        next.group.add(carrier);
+        rig.resetOrbit();
+        this.setActImmediate(toAct);
+        rig.cameraZoom = frame.zoom;
+        this.ida.currentTileId = entryNodeId;
+        this.ida.group.position.copy(end);
+        this.callbacks.setInputLocked(false);
+        this.input.syncMechanismHandles(false);
+        this.sound?.playRotateSnap();
+        onComplete?.();
+      }).start();
+  }
+
   transitionAct({
     fromAct, toAct, entryNodeId,
     skyTop, skyBottom, haze, hazeAmount, ambientFreq, ambientMode,
-    frameOpts = {}, onComplete = null
+    frameOpts = {}, onComplete = null, carrier = null
   }) {
     const builder = this.flow.builder;
     if (!builder || !builder.acts) return;
@@ -61,6 +138,12 @@ export class ActDirector {
     if (this.effects.clearHighlight) this.effects.clearHighlight();
     this.ida.stopImmediate();
     if (this.sound) this.sound.playActTransition();
+
+    if (carrier && prev) {
+      this.rideToAct({ builder, prev, next, toAct, entryNodeId, carrier, frameOpts, gen, onComplete,
+        atmosphere: { skyTop, skyBottom, haze, hazeAmount, ambientFreq, ambientMode } });
+      return;
+    }
 
     const exitDoor = builder.portalDoors.find(
       d => d.tileId === this.ida.currentTileId && (!fromAct || !d.act || d.act === fromAct)

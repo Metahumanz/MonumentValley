@@ -6,13 +6,13 @@
 //     Temple Crow herding onto a Hold-Plate to unfold the Hinged Sanctum Bridge
 //     and disengage the counterweight clutch.
 //   • Act III (穹顶星轨 · Golden Dawn): Z-Axis Gimbal Monolith, L-Track
-//     Totem companion depressing the underwater Weight Plate to raise a Penrose
-//     Optical Bridge (-1·(1,1,1)), Crown Rotator, and Final Royal Lift!
+//     Totem and balcony winch driving a two-axis carriage, a rideable elbow
+//     bridge and the final lift.
 
 import {
   dome, minaret, pillar, lantern, banner, sliderHandle,
   pressurePlate, holdPlate, prismRelay, portalDoor, goalAltar, water, contactShadow, gearRing, couplingCollar,
-  lotusBeacon, counterweightChain, waterChannelTrack, armillaryRing, floatingObelisk, compassRing,
+  lotusBeacon, counterweightChain, waterChannelTrack, armillaryRing, floatingObelisk,
   opticalMarker
 } from '../core/props.js';
 import {
@@ -111,10 +111,6 @@ export const level10 = {
     voidSea1.position.set(0, -1.5, 0);
     voidSea1.userData.noFrame = true;
     act1.group.add(voidSea1);
-    const compass1 = compassRing({ layout: 'arcs', radius: 8.0, color: 0xf0c14b, accent: 0xc9a6ff });
-    compass1.position.set(0, -1.46, 0);
-    compass1.userData.noFrame = true;
-    act1.group.add(compass1);
 
     const arm = new Rotator({
       builder: b, id: 'pivot', position: new THREE.Vector3(2, 1, 1),
@@ -469,10 +465,6 @@ export const level10 = {
     voidSea2.position.set(0, -1.6, 0);
     voidSea2.userData.noFrame = true;
     act2.group.add(voidSea2);
-    const compass2 = compassRing({ layout: 'arcs', radius: 7.6, color: 0xf0c14b, accent: 0xc9a6ff });
-    compass2.position.set(0, -1.56, -1);
-    compass2.userData.noFrame = true;
-    act2.group.add(compass2);
     [[-1, 0, 0], [-2, 2, -3], [0, 4, -6]].forEach(([mx, my, mz], i) => {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l10Opt2_${i}`, soft: true, act: 2 });
     });
@@ -497,14 +489,14 @@ export const level10 = {
     const a3Launch = crown.cell(-4, 1, -2, { id: 'a3_launch' });
     crown.cell(-5, 1, -1, { walkable: false, palette: 'violet' });
 
-    // Rising Penrose Optical Bridge: 2-tile overhang (-5, 0, -4) -> (-5, 0, -5) -> Crown Rotator
+    // A suspended carriage starts in full view, two bays west and one storey high.
     const a3Risers = new THREE.Group();
-    a3Risers.position.y = -8;
+    a3Risers.position.set(-2, 1.35, 0);
     act3.group.add(a3Risers);
     const a3OptTerrain = b.terrain({ name: 'a3Opt', support: 'z', palette: 'gold', grounded: false, parent: a3Risers, act: 3 });
     const a3Opt0 = a3OptTerrain.cell(-5, 0, -4, { id: 'a3_opt_0' });
     const a3Opt = a3OptTerrain.cell(-5, 0, -5, { id: 'a3_opt' });
-    const a3TopTerrain = b.terrain({ name: 'a3Top', palette: 'marble', baseY: -14, parent: a3Risers, act: 3 });
+    const a3TopTerrain = b.terrain({ name: 'a3Top', palette: 'marble', grounded:false, support:'z', parent: a3Risers, act: 3 });
     const a3C0 = a3TopTerrain.cell(-5, 0, -6, { id: 'a3_c0' });
 
     crown.cell(-5, -1, -8, { walkable: false, palette: 'violet' }); // crown rotator pier
@@ -521,8 +513,7 @@ export const level10 = {
     const a3Gimbal = new Rotator({
       builder: b, id: 'a3_gimbal', position: new THREE.Vector3(3, 0.5, 2),
       axis: 'z', steps: 2, initialStep: 0,
-      dial: true, dialPos: new THREE.Vector3(0, 0, 0.55),
-      dialRadius: 0.4, dialColor: 0x513d87, trimColor: 0xf0c14b,
+      dial: false,
       act: 3
     }).attach(act3.group);
     const gBeam = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.42, 0.36), violet.material);
@@ -542,7 +533,7 @@ export const level10 = {
     });
     a3Gimbal.updateNodes();
 
-    // Mechanism 2: 4-Station L-Track Totem Companion (S2 disembarks to West, S3 triggers underwater plate in open water)
+    // Mechanism 2: 4-Station L-Track Totem Companion (S2 disembarks to West, S3 drives the carriage)
     const a3Totem = new Totem('a3_totem', { rideable: true });
     const a3Barge = new Ferry({
       builder: b, id: 'a3_barge',
@@ -567,13 +558,12 @@ export const level10 = {
       axis: 'y', steps: 4, initialStep: 0,
       dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
       dialColor: 0x513d87, trimColor: 0xf0c14b,
-      noRiderMove: true,
+      noRiderMove: false,
       act: 3
     }).attach(act3.group);
-    a3Arm.addTile(-1, 0, 0, 'a3_aw', gold);
+    a3Arm.addTile(0, 0, 1, 'a3_aw', gold);
     a3Arm.addTile(0, 0, 0, 'a3_ac', gold);
     a3Arm.addTile(1, 0, 0, 'a3_ae', gold);
-    a3Arm.locked = true;
     a3Arm.updateNodes();
 
     // Mechanism 4: Final Royal Lift (-5, y, -11)
@@ -584,9 +574,7 @@ export const level10 = {
       act: 3
     }).attach(act3.group);
     a3Lift.addTile(0, 0, 0, 'a3_lift_top', gold, { thickness: 0.72 });
-    a3Lift.locked = true;
 
-    let a3OptTriggered = false;
     let a3OptUp = false;
 
     g.chain([a3Mid, a3Dock]);
@@ -604,11 +592,12 @@ export const level10 = {
 
     // Optical seam (View 0): a3_launch (-4, 1, -2) + (0,0,-1) - 1*(1,1,1) = (-5, 0, -4) = a3_opt_0!
     g.rule([a3Launch, a3Opt0], () => a3OptUp && ctx.getViewIndex() === 0);
-    g.rule([a3C0, 'a3_aw'], () => a3Arm.stepIndex === 1 && a3OptUp);
-    g.rule(['a3_ae', a3C1], () => a3Arm.stepIndex === 1);
+    // The two arms meet at right angles. Board from the south and ride
+    // the elbow to the northern landing. No orientation spans both banks.
+    g.rule([a3C0, 'a3_aw'], () => a3Arm.stepIndex === 0 && a3OptUp);
     g.rule([a3C0, 'a3_ae'], () => a3Arm.stepIndex === 3 && a3OptUp);
-    g.rule(['a3_aw', a3C1], () => a3Arm.stepIndex === 3);
-
+    g.rule(['a3_ae', a3C1], () => a3Arm.stepIndex === 1);
+    g.rule(['a3_aw', a3C1], () => a3Arm.stepIndex === 2);
     g.rule([a3C1, 'a3_lift_top'], () => a3OptUp && a3Lift.index === 0);
     // View 2 (sx = -1, sz = -1): a3_lift_top (-5,1,-11) + (0,0,-1) + 2*(-1,+1,-1) = (-7,3,-14) = crown_opt
     g.chain([crownOpt, goalCell]);
@@ -618,8 +607,9 @@ export const level10 = {
     b.decor(portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' }),
       { x: 5, y: 0, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a3EntryDoor', soft: true, act: 3 });
 
+    const trackY = -2;
     const a3HoldProp = holdPlate({ color: 0xf0c14b, pal: gold });
-    b.decor(a3HoldProp, { x: -3, y: -2.0, z: -3, w: 0.88, h: 0.2, d: 0.88, name: 'a3HoldProp', soft: true, noFrame: true, act: 3 });
+    b.decor(a3HoldProp, { x: -3, y: trackY + .04, z: -3, w: 0.88, h: 0.2, d: 0.88, name: 'a3HoldProp', soft: true, noFrame: true, act: 3 });
 
     b.decor(dome({ radius: 0.48, height: 1.35, bodyPal: violet, gold: 0xffe08a }),
       { x: -7, y: 3, z: -16, w: 0.96, h: 1.85, d: 0.96, name: 'greatDome', act: 3 });
@@ -636,14 +626,9 @@ export const level10 = {
       { x: -5, y: 1, z: -1, w: 0.4, h: 0.95, d: 0.4, name: 'a3Lamp1', act: 3 });
 
     const voidSea3 = water({ size: 44, deep: 0x2a1f52, shallow: 0xb8846c, opacity: 0.94 });
-    voidSea3.position.set(0, -.46, 0);
+    voidSea3.position.set(0, trackY - .24, 0);
     voidSea3.userData.noFrame = true;
     act3.group.add(voidSea3);
-    const compass3 = compassRing({ layout: 'arcs', radius: 8.2, color: 0xffd76b, accent: 0xc9a6ff });
-    compass3.position.set(-2, -.42, -5);
-    compass3.userData.compassRing.lowY = -2.41;
-    compass3.userData.noFrame = true;
-    act3.group.add(compass3);
 
     b.decor(waterChannelTrack({
       points: [
@@ -654,7 +639,7 @@ export const level10 = {
       ],
       color: 0xf0c14b,
       railColor: 0x513d87
-    }), { x: 0, y: -1.99, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'a3BargeTrack', soft: true, noFrame: true, act: 3 });
+    }), { x: 0, y: trackY + .015, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'a3BargeTrack', soft: true, noFrame: true, act: 3 });
 
     b.decor(armillaryRing({ radius: 2.1, color: 0xffd76b, accent: 0xc9a6ff }),
       { x: -7, y: 4.4, z: -19, w: 4.4, h: 4.4, d: 4.4, name: 'crownArmillary', soft: true, noFrame: true, act: 3 });
@@ -787,55 +772,48 @@ export const level10 = {
       }
     };
 
-    let drained = false;
     let onWestBank = false;
-    // Mount the runner on the exposed face of the lamp pier. Its low
-    // stop would otherwise disappear behind the west dock at view zero.
+    // The last length of the totem rail drives the transverse carriage.
+    // Its second axis is a hand winch mounted by the west balcony.
+    for (const z of [-4,-6]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(3.1,.07,.09),gold.material);
+      rail.position.set(-6,-.32,z);
+      act3.group.add(rail);
+    }
     const bracket = new THREE.Mesh(new THREE.BoxGeometry(.12,.10,.34), gold.material);
     bracket.position.set(-5,.95,-.39);
     act3.group.add(bracket);
-    const sluice = pull(b, 3, 'sluice', [-5,1.6,-.18], {
+    const hoist = pull(b, 3, 'crown_hoist', [-5,1.6,-.18], {
       travel: 1.35,
       pose: t => {
-        voidSea3.position.y = -.46 - 1.99*t;
-        compass3.position.y = voidSea3.position.y + .04;
+        a3Risers.position.y = 1.35*(1-t);
+        syncCarriage();
       },
-      arrive: () => {
-        drained = true;
-        sound.playTide();
-        checkA3Plate();
-      }
+      arrive: () => checkDock()
     });
-    const checkA3Plate = () => {
-      if (!drained || !onWestBank || a3OptTriggered || a3Barge.inTransit || a3Barge.index !== 3) return;
-      a3Barge.locked = true;
-      a3OptTriggered = true;
-      a3HoldProp.userData.setPressed(true);
-      a3Totem.settleBounce();
-      sound.playSwitch();
-      if (ctx) {
-        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(-3, -1.92, -3), 0xf0c14b);
-        ctx.shiftAtmosphere({ skyTop: '#563c82', skyBottom: '#f7c886', haze: '#deb0a2', hazeAmount: 0.16 });
-        ctx.reframe({ floorY: -0.7, landed: [a3Risers] }, 950);
-      }
-      new TWEEN.Tween(a3Risers.position)
-        .to({ y: 0 }, 920)
-        .easing(TWEEN.Easing.Cubic.Out)
-        .onComplete(() => {
-          a3OptUp = true;
-          a3Arm.locked = false;
-          a3Lift.locked = false;
-          sound.playRotateSnap();
-          a3OptTerrain.syncNodes();
-          a3TopTerrain.syncNodes();
-          g.refresh();
-        })
-        .start();
+    const syncCarriage = () => {
+      a3OptTerrain.syncNodes();
+      a3TopTerrain.syncNodes();
     };
-
-    sluice.supportsTile = id => id === 'a3_barge_tile' || a3Barge.inTransit;
-    a3Barge.supportsTile = () => sluice.inTransit;
-    a3Barge.onChange = () => checkA3Plate();
+    const checkDock = () => {
+      if (a3OptUp || !onWestBank || a3Barge.inTransit || hoist.inTransit ||
+          a3Barge.index !== 3 || hoist.index !== 1) return;
+      a3OptUp = true;
+      a3Barge.locked = true;
+      sound.playRotateSnap();
+      ctx?.spawnPulse?.(g.pos(a3Opt0), 0xf0c14b);
+      ctx?.shiftAtmosphere({ skyTop: '#563c82', skyBottom: '#f7c886', haze: '#deb0a2', hazeAmount: 0.16 });
+      g.refresh();
+    };
+    hoist.locked = false;
+    hoist.supportsTile = id => id === 'a3_barge_tile' || a3Barge.inTransit;
+    a3Barge.supportsTile = () => hoist.inTransit;
+    a3Barge.onChange = () => {
+      a3Risers.position.x = -THREE.MathUtils.clamp(a3Barge.group.position.z + 3, 0, 2);
+      syncCarriage();
+      a3HoldProp.userData.setPressed(!a3Barge.inTransit && a3Barge.index === 3);
+      checkDock();
+    };
 
     return {
       rotatable: true,
@@ -860,11 +838,9 @@ export const level10 = {
           enterAct3();
         } else if (id === a3West || id === a3Launch) {
           onWestBank = true;
-          if (!drained) sluice.locked = false;
-          checkA3Plate();
+          checkDock();
         } else if (id === 'a3_barge_tile') {
           onWestBank = false;
-          sluice.locked = true;
         }
       },
       destroy() {

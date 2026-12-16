@@ -12,7 +12,7 @@
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal,
   portalDoor, goalAltar, cypress, banner, water, gearRing, lotusBeacon,
-  waterfallRibbon, windmillSail, compassRing, opticalMarker
+  waterfallRibbon, windmillSail, opticalMarker
 } from '../core/props.js';
 import { Rotator, coupleRotators } from '../mechanisms.js';
 import { risingWalk } from './crossings.js';
@@ -100,6 +100,9 @@ export const level5 = {
     arm.addTile(1, 0, 0, 'arm_e', moss);
     arm.updateNodes();
 
+    // The keystone starts submerged and cannot receive input until it docks.
+    keyGroup.userData.pickDisabled = true;
+    g.block(keystone);
     let keystoneTriggered = false;
     let keystoneUp = false;
     g.chain([start, c]);
@@ -161,10 +164,6 @@ export const level5 = {
     water1.position.y = -3.6;
     water1.userData.noFrame = true;
     act1.group.add(water1);
-    const compass1 = compassRing({ layout: 'wind', radius: 7.6, color: 0xffd54f, accent: 0x9fe8c2 });
-    compass1.position.set(3, -3.56, -2);
-    compass1.userData.noFrame = true;
-    act1.group.add(compass1);
 
     [[-3, 4, 0x9fe8c2], [7, 3, 0xffd54f], [8, -2, 0x9fe8c2]].forEach(([lx, lz, col], i) => {
       b.decor(lotusBeacon({ color: col, petalColor: 0xeefaf3, scale: 0.92 }),
@@ -308,10 +307,6 @@ export const level5 = {
     water2.position.y = -3.4;
     water2.userData.noFrame = true;
     act2.group.add(water2);
-    const compass2 = compassRing({ layout: 'wind', radius: 7.4, color: 0xffd54f, accent: 0x9fe8c2 });
-    compass2.position.set(3, -3.36, -1);
-    compass2.userData.noFrame = true;
-    act2.group.add(compass2);
 
     [[-2, 5, 0xffd54f], [8, 4, 0x9fe8c2], [-3, -3, 0x9fe8c2]].forEach(([lx, lz, col], i) => {
       b.decor(lotusBeacon({ color: col, petalColor: 0xeefaf3, scale: 0.92 }),
@@ -334,7 +329,8 @@ export const level5 = {
           keystoneUp = true;
           sound.playRotateSnap();
           keyTerrain.syncNodes();
-          b.graph.refresh();
+          keyGroup.userData.pickDisabled = false;
+          g.unblock(keystone);
           if (ctx && ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(2, 4.06, -1), 0xffd54f);
         })
         .start();

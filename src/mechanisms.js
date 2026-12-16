@@ -385,7 +385,11 @@ class MechanismBase {
     });
     this.b.graph.addNode(nodeId, new THREE.Vector3(x, y, z).add(this.group.position), { act: this.act }).owner = this;
     // 'both' = tap to walk onto it, drag to work the mechanism
-    this.b.pickers.push({ object, kind: 'both', ref: object, mechanism: this, act: this.act });
+    if (opts.gimbal) {
+      this.b.pickers.push({ object, kind: 'tile', ref: object, act: this.act });
+    } else {
+      this.b.pickers.push({ object, kind: 'both', ref: object, mechanism: this, act: this.act });
+    }
     return object;
   }
 

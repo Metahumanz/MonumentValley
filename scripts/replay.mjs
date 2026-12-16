@@ -220,6 +220,23 @@ for (const pointerType of ['mouse', 'touch', 'pen']) {
   assert.equal(game.cameraRig.viewIndex, 1);
 }
 
+// No pointermove is sent after the mechanism stops.
+{
+  game.loadLevel(3, {showCurtain:false});
+  settle();
+  game._onFrame(0,0);
+  const arm = game.builder.mechanisms.find(m => m.id === 'palace_arm');
+  const {x,y} = game.worldToScreen(arm.handle.getWorldPosition(new THREE.Vector3()));
+  arm.step(1);
+  game.input.onPointerMove({pointerType:'mouse', clientX:x, clientY:y});
+  game._onFrame(1,.016);
+  assert.equal(game.input.domElement.dataset.cursor, 'not-allowed');
+  settle();
+  game._onFrame(2,.016);
+  assert.equal(game.input.domElement.dataset.cursor, 'grab');
+  game.input.resetPointerState();
+}
+
 // A planted shoe stays anchored while the torso loads it. The skirt returns to rest.
 const actor = game.ida;
 actor.pivot(0, Math.PI / 2, 0.25, 0);
@@ -246,7 +263,9 @@ for (const [width, height] of orbitSizes) {
       for (let v = 0; v < 4; v++) {
         game._onFrame(0, 0);
         const ring = game.builder.compassRings[act ? act-1 : 0];
-        const grips = ring.userData.compassRing.detents;
+        const grips = ring?.userData.compassRing.detents || [];
+        if (id !== 4) assert.equal(grips.length, 0);
+        else assert.ok(grips.length);
         const reachable = [];
         for (const det of grips) {
           const p = game.worldToScreen(det.cap.getWorldPosition(new THREE.Vector3()));
@@ -257,7 +276,7 @@ for (const [width, height] of orbitSizes) {
           if (game.input.gesture?.picker?.detent === det) reachable.push(event);
           game.input.onPointerCancel(event);
         }
-        if (grips[0].mount) assert.equal(reachable.length, grips.length);
+        if (!ring) reachable.push({pointerType:'touch',pointerId:4,clientX:12,clientY:height*.18,preventDefault(){}});
         assert.ok(reachable.length, `No grip at ${width}px ch${id} act${act} view${v}`);
         const event = reachable[0];
         const rig = game.cameraRig;
@@ -268,18 +287,7 @@ for (const [width, height] of orbitSizes) {
             assert.ok(Math.min(p.x,width-p.x,p.y,height-p.y) >= radius * px,
               `${name} clipped at ${width}px ch${id} act${act} angle ${rig.orbitAngle}`);
           };
-          for (const det of grips) {
-            check(det.group, 1.1, 'compass');
-            if (!det.mount) continue;
-            const p = game.worldToScreen(det.cap.getWorldPosition(new THREE.Vector3()));
-            const graph = game.builder.graph;
-            for (const node of graph.nodes.values()) {
-              if (!graph.isNodeActive(node)) continue;
-              const q = game.worldToScreen(graph.pos(node.id));
-              assert.ok(Math.hypot(p.x-q.x, p.y-q.y) >= 1.32*px,
-                `compass over ${node.id} at ${width}px ch${id} act${act}`);
-            }
-          }
+          for (const det of grips) check(det.group, 1.1, 'compass');
           const view = { camDir: rig.getCamDir(), orbitAngle: rig.orbitAngle };
           for (const m of game.builder.mechanisms) {
             if (!m.handle || m._handleHidden || (m.act && m.act !== act)) continue;
@@ -290,21 +298,19 @@ for (const [width, height] of orbitSizes) {
         const drag = (quarters, cancel = false) => {
           game.input.onPointerDown(event);
           const { centerScreen: c, orbitAspect } = game.input.gesture;
-          const sky = game.input.gesture.skyDial;
-          const x = sky ? 0 : event.clientX - c.x, y = sky ? 0 : (event.clientY - c.y) * orbitAspect;
-          if (quarters === null) quarters = 16 / (sky ? 88 : Math.hypot(y, x / orbitAspect) * Math.PI / 2);
+          const stride = Math.PI / .018;
+          const x = !ring ? 0 : event.clientX - c.x, y = !ring ? 0 : (event.clientY - c.y) * orbitAspect;
+          if (quarters === null) quarters = 16 / (!ring ? stride : Math.hypot(y, x / orbitAspect) * Math.PI / 2);
           const samples = Math.ceil(Math.abs(quarters) * 12);
           let move;
           for (let i = 1; i <= samples; i++) {
             const angle = quarters * Math.PI / 2 * i / samples;
             const sin = Math.sin(angle), cos = Math.cos(angle);
-            const travel = quarters * 88 * i / samples;
-            move = sky ? { ...event, clientX: event.clientX + (sky.horizontal ? travel : 0),
-              clientY: event.clientY - (sky.horizontal ? 0 : sky.side * travel) }
+            const travel = quarters * stride * i / samples;
+            move = !ring ? { ...event, clientX:event.clientX+travel }
               : { ...event, clientX: c.x + x*cos + y*sin,
               clientY: c.y + (y*cos - x*sin) / orbitAspect };
             game.input.onPointerMove(move);
-            if (sky) ring.userData.compassRing.place(rig.camera,rig.orbitAngle);
             checkFrame();
           }
           assert.ok(rig.isOrbiting);
@@ -313,7 +319,6 @@ for (const [width, height] of orbitSizes) {
           const snap = rig._orbitTween;
           for (let k = 1; k < 8; k++) {
             snap.update(snap._startTime + snap._duration * k / 8);
-            if (sky) ring.userData.compassRing.place(rig.camera,rig.orbitAngle);
             checkFrame();
           }
           settle();
@@ -327,7 +332,7 @@ for (const [width, height] of orbitSizes) {
         // A negative drag past a full circle stops at -270, equivalent to +90.
         drag(v % 2 ? -4.25 : .95);
         assert.equal(rig.viewIndex, (v + 1) % 4);
-        assert.equal(ring.userData.compassRing.lockTime, 0);
+        if (ring) assert.equal(ring.userData.compassRing.lockTime, 0);
         game._onFrame(0, 0.1);
         assert.ok(grips.every(d => d.grip.position.y < 0));
         game._onFrame(0.1, 0.1);
@@ -577,16 +582,19 @@ plans.push(forks.find(([id]) => id === 10));
 for (const [id, route] of plans) {
   const plan = route.split(' ');
   const controls = manualIds(plan);
-  if (id === 10) assert.equal(controls.size, 14);
-  // The first gimbal turns automatically when stepped on.
-  if (id === 9) controls.add('monolith');
+  if (id === 9) for (const name of ['monolith', 'x_gimbal', 'crown_gimbal']) controls.add(name);
+  if (id === 10) {
+    controls.add('a3_gimbal');
+    assert.equal(controls.size, 14);
+  }
   for (const missing of controls) {
     game.loadLevel(id, { showCurtain: false });
     settle();
     const mechanisms = game.builder.mechanisms;
-    const manual = mechanisms.filter(m => m.handle || m.stations).map(m => m.id);
+    const manual = mechanisms.filter(m => m.handle || m.stations || m.tiles.some(t => t.gimbal)).map(m => m.id);
     assert.deepEqual(new Set(manual), controls, 'unaccounted control in chapter ' + id);
-    if (missing === 'monolith') mechanisms.find(m => m.id === missing).locked = true;
+    const omitted = mechanisms.find(m => m.id === missing);
+    if (omitted.tiles.some(t => t.gimbal)) omitted.step = () => {};
     for (const token of plan) {
       if (/^[#-]/.test(token)) {
         if (token.slice(1) === missing) continue;
@@ -615,14 +623,15 @@ if (audit) audit.trackStone((await import('../src/core/builder.js')).Terrain);
 // Repeat the same touch, camera and motion checks with different dependencies.
 const alternatives = [
   ...forks,
-  [4, '@1 lift_a_top #lift_a #lift_a clutch_tile #top_arm lift_a_top -lift_a @0 #lift_b east_seal lift_b_top #lift_b t1 @3 goal'],
+  [4, '@1 lift_a_top #lift_a #lift_a clutch_tile #top_arm lift_a_top -lift_a @0 #lift_b east_seal lift_b_top #lift_b top_w @3 goal'],
   [5, routes[4].replace("#gear_a #gear_a", "-gear_a -gear_a")],
   [6, 'plate #crow_lift #crow_bell #crow_lift #roost_arm #crow_bell #roost_arm west5 goal'],
   [6, '#crow_lift plate #roost_arm #crow_bell #roost_arm #crow_lift goal'],
   [8, routes[7].replace('#tower_latch ', '').replace('#sluice ', '#sluice #tower_latch ')],
-  [9, routes[8].replace("a2_top @3", "@3 a2_top")],
+  [9, routes[8].replace('a2_top #orr_a #orr_b @3', '@3 a2_top #orr_b #orr_a')],
   [10, routes[9]
     .replace('bal_a_top #bal_a a2_unlock #crow_arm #crow_bell #tower_latch', '#tower_latch #crow_arm bal_a_top #bal_a a2_unlock #crow_bell')
+    .replace('#crown_hoist #a3_barge', '#a3_barge #crown_hoist')
     .replace('#a3_lift @2', '@2 #a3_lift')]
 ];
 // Try wrong stops, abandon a partial crossing or send the ferry away.
@@ -637,7 +646,7 @@ const recovery = [
   [7, routes[6].replace('west_seal', 'stone3 west_seal -totem_ferry #totem_ferry')],
   [8, forks.find(([id]) => id === 8)[1].replace('core_seal', 'core_seal #float_barge -float_barge')],
   [9, routes[8].replace('a2_prism', 'a2_prism a2_mid2 a2_prism a2_mid2 a2_prism')],
-  [10, routes[9].replace('a3_launch', 'a3_launch -a3_barge #a3_barge')]
+  [10, routes[9].replace('a3_ge', '#a3_arm #a3_lift #crown_hoist -a3_lift -a3_arm a3_ge').replace('a3_launch #crown_hoist', 'a3_launch -a3_barge #a3_barge')]
 ];
 const standard = order.map(i => [i+1, routes[i]]);
 for (const run of [...standard, ...alternatives, ...recovery]) {
@@ -654,6 +663,12 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
       tick();
       game.syncRider();
       game.syncMechanismHandles(false);
+      const deck = game.builder.group.children.find(o => ['lift','raft','orbit'].includes(o.name));
+      if (deck) {
+        assert.ok(game.inputLocked);
+        assert.ok(deck.visible && game.ida.group.visible);
+        assert.ok(deck.position.distanceTo(game.ida.group.position) < 1e-5);
+      }
       scan.sample();
     }
     scan.checkDock();
@@ -768,7 +783,8 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         if (token === '#prism_slide') assert.equal(lvlGraph.getPortalTarget('portal_b'), 'portal_c');
         if (token === 'portal_c') assert.deepEqual(lvlGraph.findPath(here(), 'cC'), ['portal_c', 'cA', 'cC']);
         if (token === '#crow_bell') assert.equal(lvlGraph.isNodeActive(lvlGraph.nodes.get('a2_db')), false);
-        if (token === '#sluice') assert.equal(lvlGraph.findPath(here(), 'a3_opt_0'), null);
+        if (token === '#crown_hoist') assert.equal(lvlGraph.findPath(here(), 'a3_opt_0'), null);
+        if (token === 'a3_ac') assert.equal(lvlGraph.findPath(here(), 'a3_lift_top'), null);
         if (token === '#a3_lift') assert.equal(lvlGraph.findPath(here(), 'goal'), null);
         if (token === '@2') assert.deepEqual(lvlGraph.findPath(here(), 'goal'), ['a3_lift_top', 'crown_opt', 'goal']);
       }

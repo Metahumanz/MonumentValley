@@ -1,14 +1,14 @@
 // Level 8 · 魔盒水榭 — The Sacred Box Waterway
 // Two-act Monument Valley Sacred Box chapter:
 //   Act I (外盒水关): Raise three sequential sluices via the Box Roof Portal
-//     and courtyard plate to reach the Sacred Box Key Portal at the Pavilion.
+//     and courtyard plate to reach the raft at the Pavilion.
 //   Act II (魔盒内庭): The Box unfolds into an inner Tidal Court!
 //     1. Ride the buoyant barge at High Tide (y = 1) across to the West Portal,
 //        emerging beside the Tide Crystal.
 //     2. Drain the Tide (y = 0) to expose the submerged Sluice Causeway and
 //        restore the mural arch to lower the tower, then reach the North Lock Seal.
 //     3. Re-flood the Tide to raise the Buoyant Gate, return through the Portal,
-//        align the Inner Aqueduct, and ascend to the Inner Water Altar!
+//        cross the aqueduct, then moor the barge at the middle lock to power the lift.
 
 import { tideRuin } from './tideRuin.js';
 import { brokenBelfry } from '../core/ruins.js';
@@ -19,6 +19,7 @@ import {
 } from '../core/props.js';
 import { Elevator, Rotator, Ferry } from '../mechanisms.js';
 import { pull } from './crossings.js';
+import { passageDeck } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level8 = {
@@ -175,8 +176,6 @@ export const level8 = {
       { x: 0, y: 1, z: 1, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorA', soft: true, act: 1 });
     b.decor(portalDoor({ color: 0xa8f0dc, pal: teak, back: 'z-' }),
       { x: 2, y: 3, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB', soft: true, act: 1 });
-    b.decor(portalDoor({ color: 0xffd54f, pal: teak, back: 'z-' }),
-      { x: -6, y: 2, z: 1, w: 0.8, h: 0.95, d: 0.8, name: 'boxPortal', soft: true, act: 1 });
 
     const highSealProp = pressurePlate({ color: 0x2f8f7a, pal: gold });
     b.decor(highSealProp, { x: -2, y: 3, z: -2, w: 0.88, h: 0.2, d: 0.88, name: 'highSealProp', soft: true, act: 1 });
@@ -328,16 +327,17 @@ export const level8 = {
     g.rule([dryPier,'return_2'], () => !tideHigh);
     g.rule([a2E0, 'fb_tile'], () => tideHigh && floatBarge.index === 0);
     g.rule(['fb_tile', a2PortalA], () => tideHigh && floatBarge.index === 2);
-    g.rule([a2PortalA, buoyGate], () => tideHigh);
-    g.rule([buoyGate, 'ca_w'], () => tideHigh && coreArm.stepIndex === 1);
-    g.rule([buoyGate, 'ca_e'], () => tideHigh && coreArm.stepIndex === 3);
+    // At high tide the empty barge drives the gangway at the west dock.
+    // Move it back to the mooring only after crossing onto the arm.
+    const gangwayReady = () => tideHigh && !floatBarge.inTransit && floatBarge.index === 2;
+    g.rule([a2PortalA, buoyGate], gangwayReady);
+    g.rule([buoyGate, 'ca_w'], () => gangwayReady() && coreArm.stepIndex === 1);
+    g.rule([buoyGate, 'ca_e'], () => gangwayReady() && coreArm.stepIndex === 3);
     g.rule(['ca_e', 'core_lift_top'], () => coreUnlocked && coreArm.stepIndex === 1 && coreLift.index === 0);
     g.rule(['ca_w', 'core_lift_top'], () => coreUnlocked && coreArm.stepIndex === 3 && coreLift.index === 0);
     g.rule(['core_lift_top', goalCell], () => coreUnlocked && bargeMoored && coreLift.index === 1);
 
     // Act II decor
-    b.decor(portalDoor({ color: 0xffd54f, pal: teak, back: 'z-' }),
-      { x: 4, y: 1, z: 0, w: 0.8, h: 0.95, d: 0.8, name: 'a2EntryDoor', soft: true, act: 2 });
     b.decor(portalDoor({ color: 0xffd54f, pal: teak, back: 'x-' }),
       { x: -3, y: 1, z: 0, w: 0.8, h: 0.95, d: 0.8, name: 'a2DoorA', soft: true, act: 2 });
     b.decor(portalDoor({ color: 0xffd54f, pal: teak, back: 'x-' }),
@@ -401,6 +401,7 @@ export const level8 = {
     let midUnlocked = false;
     let locked = false;
     let opening = false;
+    const carrier = passageDeck(act1.group, 'raft', teak, -6,2,1);
     let transitioned = false;
 
     const unlockMidGate = () => {
@@ -437,6 +438,7 @@ export const level8 = {
           fromAct: 1,
           toAct: 2,
           entryNodeId: 'a2_entry',
+          carrier,
           title: '匣中庭院',
           subtitle: 'The Courtyard',
           skyTop: '#c8ebe3',
@@ -463,6 +465,12 @@ export const level8 = {
       glints.add(arc);
     }
     glints.position.y = .185;
+    const syncGangway = low => {
+      const west = THREE.MathUtils.clamp(-floatBarge.group.position.x / 2, 0, 1);
+      buoyGroup.position.y = -.85 * (1 - west * (1-low));
+      buoyTerrain.syncNodes();
+    };
+    syncGangway(0);
     const tidePull = pull(b, 2, 'sluice', [6.94,1.64,1.08], {
       repeat: true, travel: 1.22,
       pose: low => {
@@ -471,10 +479,9 @@ export const level8 = {
         glint.opacity = 1-THREE.MathUtils.smoothstep(low,0,.13);
         bargeTrack.position.y = water2.position.y + .015;
         moorSocket.position.y = water2.position.y + .045;
-        buoyGroup.position.y = -.85*low;
+        syncGangway(low);
         floatBarge.group.position.y = 1-low;
         floatBarge.updateNodes();
-        buoyTerrain.syncNodes();
       },
       arrive: low => {
         tideHigh = !low;
@@ -485,7 +492,8 @@ export const level8 = {
       }
     });
     tidePull.supportsTile = id => (id && id !== tideToggle) || floatBarge.inTransit || ruin.busy();
-    floatBarge.supportsTile = () => tidePull.inTransit;
+    floatBarge.supportsTile = id => tidePull.inTransit || id === buoyGate || coreLift.inTransit ||
+      (id === 'core_lift_top' && coreLift.index === 1);
 
     const activateCoreSeal = () => {
       if (coreUnlocked) return;
@@ -500,10 +508,14 @@ export const level8 = {
     };
 
     floatBarge.onChange = () => {
-      if (!bargeLanded || bargeAboard || bargeMoored || floatBarge.inTransit || floatBarge.index !== 1) return;
-      bargeMoored = true;
-      moorSocket.userData.setPressed(true);
-      coreLift.locked = false;
+      syncGangway(tideHigh ? 0 : 1);
+      const docked = bargeLanded && !bargeAboard && !floatBarge.inTransit && floatBarge.index === 1;
+      if (docked === bargeMoored) return;
+      bargeMoored = docked;
+      moorSocket.userData.setPressed(docked);
+      coreLift.locked = !docked;
+      g.refresh();
+      if (!docked) return;
       sound.playSwitch();
       if (ctx && ctx.spawnPulse) {
         ctx.spawnPulse(new THREE.Vector3(0, 1.06, 0), 0xffd54f);

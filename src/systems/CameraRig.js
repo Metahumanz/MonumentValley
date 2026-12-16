@@ -199,6 +199,16 @@ export class CameraRig {
       const f = this.computeFrame(builder, activeAct, stableOpts, v * (Math.PI / 2));
       if (Math.abs(orbitAngle - v * Math.PI / 2) < 1e-7) current = f;
       if (f.zoom > unifiedZoom) unifiedZoom = f.zoom;
+      // Free orbit has no fixed water-ring centre. Keep the projected sweep
+      // of each handle inside the side edges between quarter-turn views.
+      if (!builder.compassRings.length) {
+        for (const m of builder.mechanisms) {
+          if (!m.handle || (m.act && m.act !== activeAct)) continue;
+          const pos = m.group.position;
+          const radius = Math.hypot(pos.x-f.target.x, pos.z-f.target.z) + 1.25;
+          unifiedZoom = Math.max(unifiedZoom, 2*radius / this.aspect);
+        }
+      }
     }
     const cur = current || this.computeFrame(builder, activeAct, stableOpts, orbitAngle);
     return { target: cur.target, zoom: unifiedZoom || cur.zoom };
