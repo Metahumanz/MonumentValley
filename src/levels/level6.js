@@ -1,26 +1,51 @@
 // Level 6 · 鸦巢 — The Rookery
-// Architectural two-act spatial puzzle:
-//   • Act I (月下外垛 · Outer Ramparts): Horizontal 2-tile bridge shuttle,
-//     2-story vertical sliding arch-tower, vertical-plane 3-tile obelisk drawbridge,
-//     and two spatial Crow sentries -> Ascend via tower lift into the Upper Belfry.
-//   • Act II (钟楼高阁 · Upper Belfry): Counterweight-coupled sliding arch-towers,
-//     clutch disengage crystal, belfry sentry Crow, and midnight sanctuary flip-bridge.
+// Architectural two-act spatial Crow-herding puzzle (live patrolling & trapping):
+//   • Act I (月下外垛 · Outer Ramparts): Both sentinel Crows continuously patrol
+//     any connected tiles (and walk back off hold-plates if bridges stay connected).
+//     Step on the upper gallery seal to unlock the canal shuttle, slide it East
+//     to let Crow #1 pace onto the amber hold-plate, then pull the shuttle back
+//     West while ferrying Ida across to physically trap Crow #1 on the plate.
+//     Lift the arch-tower so Crow #2 paces onto high_hold, then drop the tower
+//     to cut off its retreat—unlocking roost_flip—or take the west back-stair fork.
+//   • Act II (钟楼高阁 · Upper Belfry): Patrolling Belfry Crow A paces the west
+//     hub while Belfry Crow B rides the coupled slave counterweight tower.
+//     Ride Lift A up to drop the slave cage and let Crow B step onto Seal #2,
+//     walk off to a2_m3, and drop Lift A back down to trap Crow B on Seal #2.
+//     Turn the central diverter E-W -> N-S -> E-W to herd Crow A onto Seal #1
+//     and cut off its return, lighting both unobstructed goal beacons to unlock
+//     the vertical belfry drawbridge to the Altar.
 
 import {
-  dome, minaret, lantern, pressurePlate, holdPlate, toggleCrystal, goalAltar,
+  dome, minaret, lantern, pressurePlate, holdPlate, goalAltar,
   banner, water, couplingCollar, lotusBeacon, armillaryRing, floatingObelisk, slidingArchTower
 } from '../core/props.js';
 import { Rotator, Elevator, coupleElevators } from '../mechanisms.js';
-import { brokenBelfry } from '../core/ruins.js';
 import { Crow } from '../entities.js';
-import { bell, passageDeck } from './crossings.js';
+import { passageDeck } from './crossings.js';
 import { sound } from '../audio.js';
+
+function sealSignalPillar(pal, glowHex = 0xffd54f) {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.42), pal.material);
+  base.position.y = 0.36;
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.08, 0.48), new THREE.MeshBasicMaterial({ color: 0x3b2c4e }));
+  collar.position.y = 0.74;
+  const gemMat = new THREE.MeshBasicMaterial({ color: 0x5d5072 });
+  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), gemMat);
+  gem.position.y = 0.98;
+  g.add(base, collar, gem);
+  g.userData.setLit = lit => {
+    gemMat.color.setHex(lit ? glowHex : 0x5d5072);
+    gem.scale.setScalar(lit ? 1.25 : 1.0);
+  };
+  return g;
+}
 
 export const level6 = {
   id: 6,
   title: '第六章 · 鸦巢',
   subtitle: 'The Rookery',
-  description: '铃声越过深谷，双鸦各守高台与断门。',
+  description: '搭桥引鸦，断路困守，双印齐明方启断桥。',
   theme: {
     masonry: 'star', shadow: 0x211b4d, breeze: 0.52,
     skyTop: '#241d3c', skyBottom: '#6b4870', accent: '#ffb454',
@@ -62,8 +87,7 @@ export const level6 = {
     ledge(5, -1, 4);
     ledge(5, -1, 5);
 
-    // Crow #1 North-South alley on x = 1: starts at (1,0,7), crosses (1,0,6) & shuttle (1,0,5) -> hold_plate (1,0,4)
-    ledge(1, 0, 7);
+    // Crow #1 patrols (1,0,6); crosses shuttle at (1,0,5) -> hold_plate (1,0,4)
     ledge(1, 0, 6);
     const holdNode = rock.cell(1, 0, 4, { id: 'hold_plate' });
 
@@ -84,6 +108,10 @@ export const level6 = {
     const perchWest = rock.cell(-4, 2, 4, { id: 'perch_west', palette: 'plum' });
     const stairs = rock.stairs(-4, 2, 3, 'z-', 2, { id: 'perch_stairs', palette: 'plum' });
     const foot = rock.cell(-3, 0, 1, { id: 'perch_foot' });
+    // Parapet wall separating high_hold (-3,2,3) from perch_landing (-3,2,4)
+    const highParapet = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.34, 0.14), night.material);
+    highParapet.position.set(-3, 2.17, 3.45);
+    act1.group.add(highParapet);
 
     // Sunken Amber Gate at (-2, 0, 1) — rises while hold_plate is pressed
     const gateGroup = new THREE.Group();
@@ -103,7 +131,7 @@ export const level6 = {
     ledge(-1, 1, -5);
     ledge(-1, 1, -1);
 
-    // Side gallery — climbs out of east3 to Release Seal (1, 2, 1) for crow_bell
+    // Side gallery — climbs out of east3 to Seal Plate (1, 2, 1) unlocking east_shuttle
     rock.stairs(2, 1, 3, 'x+', 1, { id: 'gal_step' });
     rock.cell(1, 1, 3, { id: 'gal_a' });
     rock.stairs(1, 2, 2, 'z+', 1, { id: 'gal_step2' });
@@ -112,18 +140,19 @@ export const level6 = {
     ledge(0, 2, 1);
     ledge(1, 2, 0);
 
-    // Mechanism 1: Horizontal 2-Tile Bridge Shuttle (z = 5, positions x = 0 or 2)
+    // Mechanism 1: Horizontal 2-Tile Bridge Shuttle (starts locked West at x = 0; slide East to bridge Crow #1)
     const eastShuttle = new Elevator({
-      builder: b, id: 'east_shuttle', position: new THREE.Vector3(2, 0, 5),
-      axis: 'x', positions: [0, 2], initialIndex: 1,
+      builder: b, id: 'east_shuttle', position: new THREE.Vector3(0, 0, 5),
+      axis: 'x', positions: [0, 2], initialIndex: 0,
       gripStyle: 'dots', gripAxis: 'x', gripDots: 3,
-      handlePalette: 'amber', handleOffset: { x: 0, y: -0.22, z: 0.48, fixed: true },
+      handlePalette: 'amber', handleOffset: { x: 0.12, y: -0.10, z: 0.49, fixed: true },
       handleColor: 0xffd54f,
       noRiderMove: false,
       act: 1
     }).attach(act1.group);
     eastShuttle.addTile(-1, 0, 0, 'sh_w', gold, { thickness: 0.56 });
     eastShuttle.addTile(0, 0, 0, 'sh_e', amber, { thickness: 0.56 });
+    eastShuttle.locked = true;
 
     // Mechanism 2: Grounded 2-Story Sliding Arch-Tower (-2, y, 3..4, positions y = 0 or 2)
     const rookPillar = new Elevator({
@@ -180,11 +209,9 @@ export const level6 = {
     roostFlip.locked = true;
 
     let gateUp = false;
-    let crowOnPlate = false;
-    let crow2OnPlate = false;
-    let idaOnPlate = false;
-    let crowMarching = false;
-    let crow2Marching = false;
+    let plateTripped = false;
+    let idaOnHoldPlate = false;
+    let idaOnGateStone = false;
 
     g.chain(['plaza_c', 'start', 'plaza_a', 'plaza_b', 'east0']);
     g.link('plaza_c', 'plaza_b');
@@ -200,22 +227,23 @@ export const level6 = {
 
     g.rule(['east5', 'sh_e'], () => eastShuttle.index === 1);
     g.rule(['sh_w', 'west5'], () => eastShuttle.index === 0);
-    g.rule([holdNode, 'sh_w'], () => eastShuttle.index === 1 && !crowOnPlate && !crowMarching);
+    g.rule([holdNode, 'sh_w'], () => eastShuttle.index === 1);
 
     g.rule(['west5', 'pil_low_s'], () => rookPillar.index === 0);
-    g.rule(['pil_low_n', 'west2'], () => crow2OnPlate && rookPillar.index === 0);
+    g.rule(['pil_low_n', 'west2'], () => rookPillar.index === 0);
     g.rule(['pil_low_s', landing], () => rookPillar.index === 1);
 
     g.rule(['west2', gateStone, 'roost_step'], () => gateUp);
     g.rule([foot, gateStone], () => gateUp);
-    g.rule(['roost_a', 'rf_s'], () => crow2OnPlate && roostFlip.stepIndex === 0);
-    g.rule(['rf_n', actPortal], () => crow2OnPlate && roostFlip.stepIndex === 0);
-    g.rule(['roost_a', 'rf_n'], () => crow2OnPlate && roostFlip.stepIndex === 2);
-    g.rule(['rf_s', actPortal], () => crow2OnPlate && roostFlip.stepIndex === 2);
+    // Physical alignment governs roost_flip walkability; handle lock gates turning without Crow #2
+    g.rule(['roost_a', 'rf_s'], () => roostFlip.stepIndex === 0);
+    g.rule(['rf_n', actPortal], () => roostFlip.stepIndex === 0);
+    g.rule(['roost_a', 'rf_n'], () => roostFlip.stepIndex === 2);
+    g.rule(['rf_s', actPortal], () => roostFlip.stepIndex === 2);
 
     // Act I decor & water
-    b.decor(brokenBelfry(plum),
-      { x: 1, y: 2, z: 0, w: 0.96, h: 1.32, d: 0.96, name: 'fallenBelfry', act: 1 });
+    b.decor(dome({ radius: 0.36, height: 0.58, bodyPal: plum, gold: 0xffd489 }),
+      { x: 1, y: 2, z: 0, w: 0.72, h: 0.88, d: 0.72, name: 'galleryDome', act: 1 });
     const cradlePost1 = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.25, 10), gold.material);
     cradlePost1.position.set(-2, 0.08, -3);
     act1.group.add(cradlePost1);
@@ -223,10 +251,8 @@ export const level6 = {
     b.decor(dome({ radius: 0.48, height: 1.3, bodyPal: plum, gold: 0xffd489 }),
       { x: 5, y: 0, z: -1, w: 0.96, h: 1.8, d: 0.96, name: 'startDome', act: 1 });
     b.decor(lantern({ color: 0xffb454, post: 0.55 }),
-      { x: 5, y: -1, z: 5, w: 0.4, h: 0.95, d: 0.4, name: 'lamp2', act: 1 });
+      { x: 4, y: 0, z: -1, w: 0.4, h: 1.0, d: 0.4, name: 'lampStart', act: 1 });
     b.decor(lantern({ color: 0xffb454, post: 0.55 }),
-      { x: -4, y: -1, z: 2, w: 0.4, h: 0.95, d: 0.4, name: 'lamp4', act: 1 });
-    b.decor(lantern({ color: 0xffd68a, post: 0.55 }),
       { x: 0, y: 2, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lamp5', act: 1 });
     b.decor(dome({ radius: 0.44, height: 1.15, bodyPal: plum, gold: 0xffd489 }),
       { x: 0, y: 1, z: 0, w: 0.9, h: 1.65, d: 0.9, name: 'courtDome', act: 1 });
@@ -245,12 +271,11 @@ export const level6 = {
     const highHoldProp = holdPlate({ color: 0xffd54f, pal: gold });
     b.decor(highHoldProp, { x: -3, y: 2, z: 3, w: 0.88, h: 0.2, d: 0.88, name: 'highHoldProp', soft: true, act: 1 });
 
-    const guideCrow = new Crow([new THREE.Vector3(1, 0, 7)]);
-    guideCrow.group.rotation.y = Math.PI;
+    // Continuously patrolling Act I Crows (patrol full connected terrain & reverse on blocked tiles)
+    const guideCrow = new Crow([new THREE.Vector3(1, 0, 6)]);
     act1.group.add(guideCrow.group);
 
     const sentryCrow = new Crow([new THREE.Vector3(-2, 0.02, 3)]);
-    sentryCrow.group.rotation.y = -Math.PI / 2;
     act1.group.add(sentryCrow.group);
 
     const ambientCrows = [
@@ -279,55 +304,66 @@ export const level6 = {
     const belfry = b.terrain({ name: 'belfry', palette: 'night', baseY: -7, act: 2 });
     const bLedge = (x, y, z, pal = 'shadow') => belfry.cell(x, y, z, { walkable: false, palette: pal });
 
-    // East Landing (y = 0)
-    const a2Entry = belfry.cell(3, 0, 2, { id: 'a2_entry' });
-    const a2E1 = belfry.cell(2, 0, 2, { id: 'a2_e1' });
-    const a2E2 = belfry.cell(1, 0, 2, { id: 'a2_e2' });
-    bLedge(4, 0, 2);
-    bLedge(0, -2, 2);  // socket under a2_lift_a
-    bLedge(-2, -2, 0); // socket under a2_lift_b
+    // East Entry (y = 0)
+    const a2Entry = belfry.cell(4, 0, 2, { id: 'a2_entry' });
+    const a2E1 = belfry.cell(3, 0, 2, { id: 'a2_e1' });
+    bLedge(5, 0, 2);
+    bLedge(2, -2, 2); // socket under a2_lift_a
 
-    // Mid Mezzanine & Counterweight Clutch Crystal (y = 2)
-    const a2M1 = belfry.cell(0, 2, 1, { id: 'a2_m1' });
-    const a2M2 = belfry.cell(0, 2, 0, { id: 'a2_m2' });
-    const a2Clutch = belfry.cell(-1, 2, 0, { id: 'a2_clutch', palette: 'gold' });
-    bLedge(1, 2, 0);
+    // Upper East Gallery (y = 2) leading to Central Turnstile Diverter (0, 2, -1)
+    const a2M1 = belfry.cell(2, 2, 1, { id: 'a2_m1' });
+    const a2M2 = belfry.cell(2, 2, 0, { id: 'a2_m2' });
+    const a2M3 = belfry.cell(2, 2, -1, { id: 'a2_m3' });
+    bLedge(0, 1, -1); // central diverter pier
+    bLedge(3, 2, -1); // decorative lantern balcony east of gallery
 
-    // Lower West Weight Plate (y = 0) for Belfry Crow #3
-    const a2Hold = belfry.cell(-2, 0, 1, { id: 'a2_hold', palette: 'gold' });
-    bLedge(-3, 0, 1);
+    // North Belfry Plinth (y = 2) — non-walkable structural finial north of diverter
+    bLedge(0, 2, -3);
 
-    // North Belfry Altar beyond Vertical Flip-Bridge (y = 2)
-    bLedge(-2, 0, -2); // submerged axle pier below a2_belfry_flip
-    const goalCell = belfry.cell(-2, 2, -4, { id: 'goal', palette: 'gold' });
-    bLedge(-2, 2, -5);
-    bLedge(-3, 2, -4);
-    bLedge(-1, 2, -4);
+    // South Seal #1 Plate (y = 2) for patrolling Belfry Crow A (also pressable by Ida)
+    const a2SouthHold = belfry.cell(0, 2, 1, { id: 'a2_south_hold', palette: 'gold' });
+    bLedge(0, 2, 2);
 
-    // Act II Mechanisms: Coupled Sliding Arch-Towers (a2_lift_a & a2_lift_b)
+    // Upper West Hub & Crow A Patrol Ledge (y = 2)
+    const a2WestHub = belfry.cell(-2, 2, -1, { id: 'a2_west_hub' });
+    bLedge(-3, 2, -1); // patrol perch west of hub
+
+    // West Lift Socket (-2, y, 1) & Lower Seal #2 Hold-Plate (-2, 0, 2) for Belfry Crow B
+    bLedge(-2, -2, 1);
+    const a2WestHold = belfry.cell(-2, 0, 2, { id: 'a2_west_hold', palette: 'gold' });
+    bLedge(-3, 0, 2);
+
+    // North Belfry Altar beyond Vertical Drawbridge (-2, 1.72, -3)
+    bLedge(-2, -1, -3); // submerged axle cradle pier below a2_belfry_flip
+    const goalCell = belfry.cell(-2, 2, -5, { id: 'goal', palette: 'gold' });
+    bLedge(-2, 2, -6);
+    bLedge(-3, 2, -5);
+    bLedge(-1, 2, -5);
+    bLedge(-3, 2, -6);
+    bLedge(-1, 2, -6);
+
+    // Coupled Twin Sliding Arch-Towers (a2_lift_a active at (2,y,2), handleless counterweight slave a2_lift_b at (-2,y,1))
     const a2LiftA = new Elevator({
-      builder: b, id: 'a2_lift_a', position: new THREE.Vector3(0, 0, 2),
+      builder: b, id: 'a2_lift_a', position: new THREE.Vector3(2, 0, 2),
       axis: 'y', positions: [0, 2], initialIndex: 0,
       gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
-      handlePalette: 'amber', handleOffset: { x: 0, y: 0.85, z: 0.48, fixed: true },
+      handlePalette: 'amber', handleOffset: { x: 0, y: 1.45, z: 0.48, fixed: true },
       handleColor: 0xffd54f,
       noRiderMove: false,
       act: 2
     }).attach(act2.group);
     a2LiftA.addTile(0, 0, 0, 'a2_la_tile', gold, { thickness: 0.34 });
     a2LiftA.group.add(slidingArchTower({
-      lengthZ: 1, shaftDepth: 5.5, roofHeight: 1.8, pal: plum, roofPal: night, trimPal: gold, pilaster: 'z+'
+      lengthZ: 1, shaftDepth: 5.5, roofHeight: 1.8, pal: plum, roofPal: night, trimPal: gold, pilaster: 'none'
     }));
     const collarA = couplingCollar({ radius: 0.54, color: 0xffd54f });
     collarA.position.y = -0.34;
     a2LiftA.group.add(collarA);
 
     const a2LiftB = new Elevator({
-      builder: b, id: 'a2_lift_b', position: new THREE.Vector3(-2, 2, 0),
+      builder: b, id: 'a2_lift_b', position: new THREE.Vector3(-2, 2, 1),
       axis: 'y', positions: [0, 2], initialIndex: 1,
-      gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
-      handlePalette: 'amber', handleOffset: { x: 0, y: 1.45, z: 0.48, fixed: true },
-      handleColor: 0xffd54f,
+      handle: false,
       noRiderMove: false,
       act: 2
     }).attach(act2.group);
@@ -340,12 +376,25 @@ export const level6 = {
     a2LiftB.group.add(collarB);
     g.block('a2_lb_tile');
 
-    let a2Coupled = true;
-    coupleElevators(a2LiftA, a2LiftB, { inverse: true, isEnabled: () => a2Coupled });
+    coupleElevators(a2LiftA, a2LiftB, { inverse: true });
 
-    // Final Vertical-Plane 3-Tile Drawbridge (-2, 1.72, -2, axis: 'x')
+    // Central 3-Tile Crow-Divert Turnstile at (0, 2, -1) — starts N-S (step 1)
+    const a2Diverter = new Rotator({
+      builder: b, id: 'a2_diverter', position: new THREE.Vector3(0, 2, -1),
+      axis: 'y', steps: 4, initialStep: 1,
+      dial: true, dialPos: new THREE.Vector3(0.72, -0.45, 0.72),
+      dialColor: 0x553a56, trimColor: 0xffd54f,
+      noRiderMove: false,
+      act: 2
+    }).attach(act2.group);
+    a2Diverter.addTile(-1, 0, 0, 'dv_w', night, { w: 0.84, d: 0.84 });
+    a2Diverter.addTile(0, 0, 0, 'dv_c', gold, { w: 0.86, d: 0.86 });
+    a2Diverter.addTile(1, 0, 0, 'dv_e', night, { w: 0.84, d: 0.84 });
+    a2Diverter.updateNodes();
+
+    // Final Vertical-Plane 3-Tile Drawbridge (-2, 1.72, -3, axis: 'x')
     const a2Flip = new Rotator({
-      builder: b, id: 'a2_belfry_flip', position: new THREE.Vector3(-2, 1.72, -2),
+      builder: b, id: 'a2_belfry_flip', position: new THREE.Vector3(-2, 1.72, -3),
       axis: 'x', steps: 4, initialStep: 1,
       dial: true, dialPos: new THREE.Vector3(0.54, 0, 0),
       dialColor: 0x553a56, trimColor: 0xffd54f,
@@ -380,50 +429,70 @@ export const level6 = {
     syncA2Flip();
     a2Flip.locked = true;
 
-    let a2CrowOnPlate = false;
-    let a2CrowMarching = false;
-    let a2ClutchUsed = false;
+    let idaOnA2SouthHold = false;
 
-    g.chain([a2Entry, a2E1, a2E2]);
-    g.chain([a2M1, a2M2, a2Clutch]);
+    g.chain([a2Entry, a2E1]);
+    g.chain([a2M1, a2M2, a2M3]);
+    g.chain(['dv_w', 'dv_c', 'dv_e']);
     g.chain(['a2_bf_s', 'a2_bf_c', 'a2_bf_n']);
-    g.block(a2Hold);
+    g.block(a2WestHub);
+    g.block(a2WestHold);
 
-    g.rule([a2E2, 'a2_la_tile'], () => a2LiftA.index === 0);
+    g.rule([a2E1, 'a2_la_tile'], () => a2LiftA.index === 0);
     g.rule(['a2_la_tile', a2M1], () => a2LiftA.index === 1);
-    g.rule([a2Clutch, 'a2_lb_tile'], () => a2CrowOnPlate && a2LiftB.index === 1);
 
-    g.rule(['a2_lb_tile', 'a2_bf_s'], () => a2CrowOnPlate && a2LiftB.index === 1 && a2Flip.stepIndex === 0);
-    g.rule(['a2_bf_n', goalCell], () => a2CrowOnPlate && a2Flip.stepIndex === 0);
-    g.rule(['a2_lb_tile', 'a2_bf_n'], () => a2CrowOnPlate && a2LiftB.index === 1 && a2Flip.stepIndex === 2);
-    g.rule(['a2_bf_s', goalCell], () => a2CrowOnPlate && a2Flip.stepIndex === 2);
+    // Diverter E-W alignment (steps 0 or 2)
+    g.rule([a2M3, 'dv_e'], () => a2Diverter.stepIndex === 0);
+    g.rule(['dv_w', a2WestHub], () => a2Diverter.stepIndex === 0);
+    g.rule([a2M3, 'dv_w'], () => a2Diverter.stepIndex === 2);
+    g.rule(['dv_e', a2WestHub], () => a2Diverter.stepIndex === 2);
 
-    // Act II Decor, Crow & Water
+    // Diverter N-S alignment (steps 1 or 3: step 1 puts dv_w South (0,2,0) -> a2_south_hold)
+    g.rule(['dv_w', a2SouthHold], () => a2Diverter.stepIndex === 1);
+    g.rule(['dv_e', a2SouthHold], () => a2Diverter.stepIndex === 3);
+
+    // Belfry flip-bridge walkability follows physical bridge alignment; handle locks until both seals lit
+    g.rule([a2WestHub, 'a2_bf_s'], () => a2Flip.stepIndex === 0);
+    g.rule(['a2_bf_n', goalCell], () => a2Flip.stepIndex === 0);
+    g.rule([a2WestHub, 'a2_bf_n'], () => a2Flip.stepIndex === 2);
+    g.rule(['a2_bf_s', goalCell], () => a2Flip.stepIndex === 2);
+
+    // Act II Decor, Unobstructed Flanking Seal Beacons & Two Patrolling Crows
     const cradlePost2 = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.25, 10), gold.material);
-    cradlePost2.position.set(-2, 1.08, -2);
+    cradlePost2.position.set(-2, 1.08, -3);
     act2.group.add(cradlePost2);
 
     b.decor(dome({ radius: 0.44, height: 1.15, bodyPal: plum, gold: 0xffd489 }),
-      { x: 4, y: 0, z: 2, w: 0.9, h: 1.65, d: 0.9, name: 'a2StartDome', act: 2 });
-    b.decor(brokenBelfry(plum),
-      { x: 1, y: 2, z: 0, w: 0.96, h: 1.32, d: 0.96, name: 'a2Belfry', act: 2 });
-    const a2ClutchProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0x52e0d4, pal: plum });
-    b.decor(a2ClutchProp, { x: -1, y: 2, z: 0, w: 0.88, h: 0.65, d: 0.88, name: 'a2ClutchProp', soft: true, act: 2 });
-    const a2HoldProp = holdPlate({ color: 0xffd54f, pal: gold });
-    b.decor(a2HoldProp, { x: -2, y: 0, z: 1, w: 0.88, h: 0.2, d: 0.88, name: 'a2HoldProp', soft: true, act: 2 });
+      { x: 5, y: 0, z: 2, w: 0.9, h: 1.65, d: 0.9, name: 'a2StartDome', act: 2 });
+    b.decor(lantern({ color: 0xffb454, post: 0.65 }),
+      { x: 3, y: 2, z: -1, w: 0.44, h: 1.1, d: 0.44, name: 'a2EastLantern', act: 2 });
+    b.decor(dome({ radius: 0.38, height: 0.78, bodyPal: plum, gold: 0xffd489 }),
+      { x: 0, y: 2, z: -3, w: 0.78, h: 1.12, d: 0.78, name: 'a2NorthPlinth', act: 2 });
+    const a2SouthHoldProp = holdPlate({ color: 0xffd54f, pal: gold });
+    b.decor(a2SouthHoldProp, { x: 0, y: 2, z: 1, w: 0.88, h: 0.2, d: 0.88, name: 'a2SouthHoldProp', soft: true, act: 2 });
+    const a2WestHoldProp = holdPlate({ color: 0xffd54f, pal: gold });
+    b.decor(a2WestHoldProp, { x: -2, y: 0, z: 2, w: 0.88, h: 0.2, d: 0.88, name: 'a2WestHoldProp', soft: true, act: 2 });
+
+    // Flanking beacons at (-1,2,-5) and (-3,2,-5) keep goal (-2,2,-5) 100% unobstructed
+    const sealLampA = sealSignalPillar(plum, 0xffd54f);
+    b.decor(sealLampA, { x: -1, y: 2, z: -5, w: 0.46, h: 1.15, d: 0.46, name: 'a2SealBeaconA', act: 2 });
+    const sealLampB = sealSignalPillar(plum, 0x52e0d4);
+    b.decor(sealLampB, { x: -3, y: 2, z: -5, w: 0.46, h: 1.15, d: 0.46, name: 'a2SealBeaconB', act: 2 });
 
     b.decor(goalAltar({ gem: 0xffc266, pal: amber, halo: 0xfff0d0 }),
-      { x: -2, y: 2, z: -4, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 2 });
+      { x: -2, y: 2, z: -5, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 2 });
     b.decor(dome({ radius: 0.46, height: 1.25, bodyPal: plum, gold: 0xffe0a0 }),
-      { x: -2, y: 2, z: -5, w: 0.92, h: 1.75, d: 0.92, name: 'a2GoalDome', act: 2 });
+      { x: -2, y: 2, z: -6, w: 0.92, h: 1.75, d: 0.92, name: 'a2GoalDome', act: 2 });
     b.decor(minaret({ height: 1.35, radius: 0.21, pal: plum, gold: 0xffd98a }),
-      { x: -1, y: 2, z: -4, w: 0.56, h: 1.9, d: 0.56, name: 'a2GoalSpire', act: 2 });
+      { x: -1, y: 2, z: -6, w: 0.56, h: 1.9, d: 0.56, name: 'a2GoalSpire', act: 2 });
     b.decor(banner({ height: 1.5, color: 0xffb454, pal: plum }),
-      { x: -3, y: 2, z: -4, w: 0.4, h: 1.5, d: 0.4, name: 'a2GoalBanner', act: 2 });
+      { x: -3, y: 2, z: -6, w: 0.4, h: 1.5, d: 0.4, name: 'a2GoalBanner', act: 2 });
 
-    const belfryCrow = new Crow([new THREE.Vector3(-2, 2.02, 0)]);
-    belfryCrow.group.rotation.y = 0; // facing +Z toward a2_hold (-2, 0, 1)
-    act2.group.add(belfryCrow.group);
+    const belfryCrowA = new Crow([new THREE.Vector3(-2, 2.02, -1)]);
+    act2.group.add(belfryCrowA.group);
+
+    const belfryCrowB = new Crow([new THREE.Vector3(-2, 2.02, 1)]);
+    act2.group.add(belfryCrowB.group);
 
     const water2 = water({ size: 42, deep: 0x130e29, shallow: 0x3b2a58, opacity: 0.95 });
     water2.position.y = -2.7;
@@ -434,11 +503,84 @@ export const level6 = {
     const carrier = passageDeck(act1.group, 'lift', plum, -2, 1, -5);
     let transitioned = false;
 
+    const isIdaAt = ids => ids.includes(ctx?.ida?.currentTileId) || ids.includes(ctx?.ida?.nextTileId);
+    const setBlocked = (id, blocked) => (blocked ? g.block(id) : g.unblock(id));
+
+    const createPatrolCrow = ({ crow, startCell, getPos, getPause, pickNext, onSync }) => {
+      const ctrl = {
+        crow,
+        cell: startCell,
+        prevCell: startCell,
+        target: null,
+        moving: false,
+        waitTimer: 0,
+        lookTimer: 0,
+        lookDir: 1,
+        stepTo(nextCell) {
+          if (ctrl.moving || !nextCell) return;
+          if (crow._tween) {
+            try { crow._tween.stop(); } catch (_) {}
+            crow._tween = null;
+          }
+          if (ctrl._lookTween) {
+            try { ctrl._lookTween.stop(); } catch (_) {}
+            ctrl._lookTween = null;
+          }
+          crow.head.rotation.y = 0;
+          crow.isMoving = false;
+          ctrl.target = nextCell;
+          ctrl.moving = true;
+          ctrl.waitTimer = 0;
+          ctrl.lookTimer = 0;
+          onSync?.(ctrl);
+          crow.marchTo(getPos(nextCell), () => {
+            ctrl.prevCell = ctrl.cell;
+            ctrl.cell = nextCell;
+            ctrl.target = null;
+            ctrl.moving = false;
+            ctrl.waitTimer = 0;
+            onSync?.(ctrl);
+            g.refresh();
+          });
+        },
+        triggerNow() {
+          if (ctrl.moving) return;
+          const next = pickNext(ctrl, true);
+          if (next) ctrl.stepTo(next);
+          else ctrl.waitTimer = 0;
+        },
+        tick(dt) {
+          if (ctrl.moving) return;
+          const next = pickNext(ctrl, false);
+          if (!next) {
+            ctrl.waitTimer = 0;
+            ctrl.lookTimer += dt;
+            if (ctrl.lookTimer >= 2.2) {
+              ctrl.lookTimer = 0;
+              ctrl.lookDir *= -1;
+              ctrl._lookTween = new TWEEN.Tween(crow.head.rotation)
+                .to({ y: ctrl.lookDir * 0.42 }, 320)
+                .easing(TWEEN.Easing.Quadratic.InOut)
+                .yoyo(true)
+                .repeat(1)
+                .start();
+            }
+            return;
+          }
+          ctrl.lookTimer = 0;
+          ctrl.waitTimer += dt;
+          if (ctrl.waitTimer >= getPause(ctrl)) ctrl.stepTo(next);
+        }
+      };
+      return ctrl;
+    };
+
     const updateGateState = () => {
-      const shouldBeUp = crowOnPlate || idaOnPlate;
+      const crow1OnHold = crow1.cell === 'hold_plate' && !crow1.moving;
+      const shouldBeUp = crow1OnHold || idaOnHoldPlate || idaOnGateStone;
+      holdProp.userData.setPressed(crow1OnHold || idaOnHoldPlate);
       if (shouldBeUp === gateUp) return;
       gateUp = shouldBeUp;
-      holdProp.userData.setPressed(shouldBeUp);
       sound.playSwitch();
       gateTerrain.motion?.stop();
       g.block(gateStone);
@@ -454,124 +596,215 @@ export const level6 = {
         .start();
     };
 
-    const checkCrowMarch = () => {
-      if (crowOnPlate || crowMarching || eastShuttle.inTransit || eastShuttle.index !== 1) {
-        if (!crowOnPlate && !crowMarching) guideCrow.squawk();
-        return;
-      }
-      crowMarching = true;
-      eastShuttle.setLocked(true, { animate: false, silent: true });
-      guideCrow.squawk();
-      guideCrow.marchTo(new THREE.Vector3(1, 0.072, 4), () => {
-        crowOnPlate = true;
-        call.locked = crow2OnPlate;
-        updateGateState();
-        crowMarching = false;
-        eastShuttle.setLocked(false, { animate: false, silent: true });
-        guideCrow.squawk();
-        g.refresh();
-      });
-    };
+    let crow2UnlockedOnce = false;
+    const syncAct1 = () => {
+      const crow1BusyHold = crow1.cell === 'hold_plate' || crow1.target === 'hold_plate';
+      setBlocked('hold_plate', crow1BusyHold);
+      updateGateState();
 
-    const checkCrow2March = () => {
-      if (crow2OnPlate || crow2Marching || rookPillar.inTransit || rookPillar.index !== 1) {
-        if (!crow2OnPlate && !crow2Marching) sentryCrow.squawk();
-        return;
-      }
-      crow2Marching = true;
-      rookPillar.setLocked(true, { animate: false, silent: true });
-      sentryCrow.squawk();
-      sentryCrow.marchTo(new THREE.Vector3(-3, 2.072, 3), () => {
-        crow2OnPlate = true;
-        call.locked = crowOnPlate;
-        crow2Marching = false;
-        rookPillar.setLocked(false, { animate: false, silent: true });
-        highHoldProp.userData.setPressed(true);
-        g.unblock('pil_low_n');
+      const crow2OnHigh = crow2.cell === 'high_hold' && !crow2.moving;
+      const crow2BusyPil = crow2.cell === 'pil_low_n' || crow2.target === 'pil_low_n';
+      setBlocked('pil_low_n', crow2BusyPil);
+      highHoldProp.userData.setPressed(crow2OnHigh);
+      roostFlip.setLocked(!crow2OnHigh);
+      if (crow2OnHigh && !crow2UnlockedOnce) {
+        crow2UnlockedOnce = true;
         sentryCrow.squawk();
-        roostFlip.setLocked(false);
         ctx?.spawnPulse?.(new THREE.Vector3(-3, 2.06, 3), 0xffc078);
         ctx?.spawnPulse?.(new THREE.Vector3(-2, 1.06, -3), 0xffc078);
         ctx?.shiftAtmosphere({ skyTop: '#1d1638', skyBottom: '#7d5382', haze: '#4b3363', hazeAmount: 0.22 });
-        g.refresh();
-      });
+      }
+      g.refresh();
     };
 
-    const call = bell(b, 1, [1.72, 2.75, 0.15], () => {
-      checkCrowMarch();
-      checkCrow2March();
+    const crow1 = createPatrolCrow({
+      crow: guideCrow,
+      startCell: 'crow1_home',
+      getPos: cell => cell === 'hold_plate' ? new THREE.Vector3(1, 0.072, 4) : new THREE.Vector3(1, 0, 6),
+      getPause: ctrl => (ctrl.cell === 'hold_plate' ? 2.4 : 0.9),
+      pickNext: (ctrl, immediate) => {
+        if (eastShuttle.inTransit || eastShuttle.index !== 1) return null;
+        if (ctrl.cell === 'crow1_home') {
+          return isIdaAt(['sh_w', 'hold_plate']) ? null : 'hold_plate';
+        }
+        if (immediate) return null;
+        return isIdaAt(['sh_w']) ? null : 'crow1_home';
+      },
+      onSync: ctrl => {
+        if (!ctrl.moving) guideCrow.squawk();
+        syncAct1();
+      }
     });
-    eastShuttle.supportsTile = id => id === 'sh_w' || call.inTransit;
-    rookPillar.supportsTile = () => call.inTransit;
-    call.supportsTile = () => eastShuttle.inTransit || rookPillar.inTransit || crowMarching || crow2Marching;
+
+    const crow2 = createPatrolCrow({
+      crow: sentryCrow,
+      startCell: 'pil_low_n',
+      getPos: cell => cell === 'high_hold'
+        ? new THREE.Vector3(-3, 2.072, 3)
+        : new THREE.Vector3(-2, rookPillar.group.position.y + 0.02, 3),
+      getPause: ctrl => (ctrl.cell === 'high_hold' ? 2.4 : 0.9),
+      pickNext: (ctrl, immediate) => {
+        if (rookPillar.inTransit || rookPillar.index !== 1) return null;
+        if (ctrl.cell === 'pil_low_n') return 'high_hold';
+        if (immediate) return null;
+        return isIdaAt(['pil_low_n']) ? null : 'pil_low_n';
+      },
+      onSync: ctrl => {
+        if (!ctrl.moving) sentryCrow.squawk();
+        syncAct1();
+      }
+    });
+
+    syncAct1();
+    eastShuttle.supportsTile = () => crow1.moving;
+    rookPillar.supportsTile = () => crow2.moving;
+
+    eastShuttle.onChange = () => {
+      if (!eastShuttle.inTransit) crow1.triggerNow();
+    };
 
     rookPillar.onChange = () => {
-      if (!crow2OnPlate && !crow2Marching) {
+      if (crow2.cell === 'pil_low_n' && !crow2.moving) {
         sentryCrow.group.position.set(-2, rookPillar.group.position.y + 0.02, 3);
       }
+      if (!rookPillar.inTransit) crow2.triggerNow();
     };
 
-    const syncBelfryCrow = () => {
-      if (!a2CrowOnPlate && !a2CrowMarching) {
-        belfryCrow.group.position.set(-2, a2LiftB.group.position.y + 0.02, 0);
+    const syncA2State = () => {
+      if (crowA.cell === 'dv_c' && !crowA.moving) {
+        belfryCrowA.group.rotation.y = a2Diverter.group.rotation.y + Math.PI / 2;
       }
+      if (crowB.cell === 'a2_lb_tile' && !crowB.moving) {
+        belfryCrowB.group.position.set(-2, a2LiftB.group.position.y + 0.02, 1);
+      }
+
+      setBlocked('a2_west_hub', crowA.cell === 'a2_west_hub' || crowA.target === 'a2_west_hub');
+      setBlocked('dv_c', crowA.cell === 'dv_c' || crowA.target === 'dv_c');
+      setBlocked('a2_south_hold', crowA.cell === 'a2_south_hold' || crowA.target === 'a2_south_hold');
+      setBlocked('a2_lb_tile', crowB.cell === 'a2_lb_tile' || crowB.target === 'a2_lb_tile');
+
+      const crowAOnSouth = crowA.cell === 'a2_south_hold' && !crowA.moving;
+      const crowBOnHold = crowB.cell === 'a2_west_hold' && !crowB.moving;
+      const sig1 = crowAOnSouth || idaOnA2SouthHold;
+      const sig2 = crowBOnHold;
+
+      a2SouthHoldProp.userData.setPressed(sig1);
+      a2WestHoldProp.userData.setPressed(sig2);
+      sealLampA.userData.setLit(sig1);
+      sealLampB.userData.setLit(sig2);
+
+      const ready = sig1 && sig2;
+      const wasLocked = a2Flip.locked;
+      if (a2Flip.locked !== !ready) {
+        a2Flip.setLocked(!ready);
+        if (ready && wasLocked) ctx?.spawnPulse?.(new THREE.Vector3(-2, 2.06, -3), 0xffd54f);
+      }
+      g.refresh();
     };
+
+    const isDivEW = () => !a2Diverter.inTransit && (a2Diverter.stepIndex === 0 || a2Diverter.stepIndex === 2);
+    const isDivNS = () => !a2Diverter.inTransit && (a2Diverter.stepIndex === 1 || a2Diverter.stepIndex === 3);
+
+    const crowA = createPatrolCrow({
+      crow: belfryCrowA,
+      startCell: 'a2_west_hub',
+      getPos: cell => {
+        if (cell === 'west_perch') return new THREE.Vector3(-3, 2.02, -1);
+        if (cell === 'a2_west_hub') return new THREE.Vector3(-2, 2.02, -1);
+        if (cell === 'dv_c') return new THREE.Vector3(0, 2.02, -1);
+        return new THREE.Vector3(0, 2.072, 1);
+      },
+      getPause: ctrl => {
+        if (ctrl.cell === 'dv_c' || ctrl.cell === 'a2_south_hold') return 2.4;
+        if (ctrl.cell === 'a2_west_hub' && isDivEW() && ctrl.prevCell === 'west_perch') return 0.15;
+        return 0.85;
+      },
+      pickNext: (ctrl, immediate) => {
+        if (a2Diverter.inTransit) return null;
+        if (ctrl.cell === 'west_perch') {
+          if (immediate && !isDivEW()) return null;
+          return isIdaAt(['a2_west_hub']) ? null : 'a2_west_hub';
+        }
+        if (ctrl.cell === 'a2_west_hub') {
+          if (isDivEW() && (immediate || ctrl.prevCell === 'west_perch')) {
+            return isIdaAt(['dv_w', 'dv_c', 'dv_e']) ? (immediate ? null : 'west_perch') : 'dv_c';
+          }
+          if (immediate) return null;
+          return 'west_perch';
+        }
+        if (ctrl.cell === 'dv_c') {
+          if (isDivNS()) return isIdaAt(['dv_w', 'dv_e', 'a2_south_hold']) ? null : 'a2_south_hold';
+          if (isDivEW() && !immediate) return isIdaAt(['dv_w', 'dv_e', 'a2_west_hub']) ? null : 'a2_west_hub';
+          return null;
+        }
+        if (ctrl.cell === 'a2_south_hold') {
+          if (immediate) return null;
+          if (isDivNS() && !isIdaAt(['dv_w', 'dv_c', 'dv_e'])) return 'dv_c';
+          return null;
+        }
+        return null;
+      },
+      onSync: ctrl => {
+        if (!ctrl.moving && (ctrl.cell === 'dv_c' || ctrl.cell === 'a2_south_hold')) {
+          belfryCrowA.squawk();
+          if (ctrl.cell === 'a2_south_hold') ctx?.spawnPulse?.(new THREE.Vector3(0, 2.06, 1), 0xffd54f);
+        }
+        syncA2State();
+      }
+    });
+    crowA.prevCell = 'west_perch';
+
+    const crowB = createPatrolCrow({
+      crow: belfryCrowB,
+      startCell: 'a2_lb_tile',
+      getPos: cell => cell === 'a2_west_hold'
+        ? new THREE.Vector3(-2, 0.072, 2)
+        : new THREE.Vector3(-2, a2LiftB.group.position.y + 0.02, 1),
+      getPause: ctrl => (ctrl.cell === 'a2_west_hold' ? 2.4 : 0.9),
+      pickNext: (ctrl, immediate) => {
+        if (a2LiftA.inTransit || a2LiftB.inTransit || a2LiftB.index !== 0) return null;
+        if (ctrl.cell === 'a2_lb_tile') return 'a2_west_hold';
+        if (immediate) return null;
+        return 'a2_lb_tile';
+      },
+      onSync: ctrl => {
+        if (!ctrl.moving && ctrl.cell === 'a2_west_hold') {
+          belfryCrowB.squawk();
+          ctx?.spawnPulse?.(new THREE.Vector3(-2, 0.06, 2), 0x52e0d4);
+        }
+        syncA2State();
+      }
+    });
+
+    syncA2State();
+
     const prevA2A = a2LiftA.onChange;
     a2LiftA.onChange = self => {
       prevA2A?.(self);
-      syncBelfryCrow();
+      syncA2State();
+      if (!a2LiftA.inTransit && !a2LiftB.inTransit) crowB.triggerNow();
     };
     const prevA2B = a2LiftB.onChange;
     a2LiftB.onChange = self => {
       prevA2B?.(self);
-      syncBelfryCrow();
+      syncA2State();
+      if (!a2LiftA.inTransit && !a2LiftB.inTransit) crowB.triggerNow();
+    };
+    a2Diverter.onChange = () => {
+      syncA2State();
+      if (!a2Diverter.inTransit) crowA.triggerNow();
     };
 
-    const checkA2CrowMarch = () => {
-      if (a2CrowOnPlate || a2CrowMarching || a2LiftB.inTransit || a2LiftB.index !== 0) {
-        if (!a2CrowOnPlate && !a2CrowMarching) belfryCrow.squawk();
-        return;
-      }
-      a2CrowMarching = true;
-      a2LiftB.setLocked(true, { animate: false, silent: true });
-      belfryCrow.squawk();
-      belfryCrow.marchTo(new THREE.Vector3(-2, 0.072, 1), () => {
-        a2CrowOnPlate = true;
-        a2Bell.locked = true;
-        a2CrowMarching = false;
-        a2LiftB.setLocked(false, { animate: false, silent: true });
-        a2HoldProp.userData.setPressed(true);
-        g.unblock('a2_lb_tile');
-        belfryCrow.squawk();
-        a2Flip.setLocked(false);
-        ctx?.spawnPulse?.(new THREE.Vector3(-2, 0.06, 1), 0xffd54f);
-        ctx?.spawnPulse?.(new THREE.Vector3(-2, 2.06, -2), 0xffd54f);
-        g.refresh();
-      });
-    };
-
-    const a2Bell = bell(b, 2, [0.15, 3.35, -0.35], checkA2CrowMarch, 'a2_bell');
-    a2LiftB.supportsTile = () => a2Bell.inTransit;
-    a2Bell.supportsTile = () => a2LiftB.inTransit || a2CrowMarching;
+    a2LiftA.supportsTile = () => crowB.moving;
+    a2Diverter.supportsTile = id => (crowA.moving && (crowA.cell === 'dv_c' || crowA.target === 'dv_c')) || (crowA.cell === 'dv_c' && id === 'dv_c');
 
     const tripPlate = () => {
-      if (call.locked === false) return;
-      call.locked = false;
+      if (plateTripped) return;
+      plateTripped = true;
+      eastShuttle.setLocked(false);
       sound.playSwitch();
       new TWEEN.Tween(plateProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-    };
-
-    const toggleA2Clutch = () => {
-      a2Coupled = !a2Coupled;
-      sound.playToggle(a2Coupled);
-      a2ClutchProp.userData.setState(!a2Coupled);
-      collarA.userData.setCoupled(a2Coupled);
-      collarB.userData.setCoupled(a2Coupled);
-      if (!a2ClutchUsed) {
-        a2ClutchUsed = true;
-        a2Bell.locked = false;
-      }
-      ctx?.spawnPulse?.(new THREE.Vector3(-1, 2.06, 0), a2Coupled ? 0xffd54f : 0x52e0d4);
+      ctx?.spawnPulse?.(new THREE.Vector3(0, 0.06, 5), 0xffd54f);
     };
 
     const enterUpperBelfry = () => {
@@ -594,7 +827,7 @@ export const level6 = {
       });
     };
 
-    let crowClock = 0;
+    let ambientClock = 0;
 
     return {
       initialAct: 1,
@@ -605,26 +838,52 @@ export const level6 = {
       onEnterNode(id) {
         if (id === 'plate') tripPlate();
         else if (id === 'hold_plate') {
-          idaOnPlate = true;
+          idaOnHoldPlate = true;
+          updateGateState();
+        } else if (id === 'gate_stone') {
+          idaOnGateStone = true;
           updateGateState();
         } else if (id === 'act_portal') {
           enterUpperBelfry();
-        } else if (id === 'a2_clutch') {
-          toggleA2Clutch();
+        } else if (id === 'a2_south_hold') {
+          idaOnA2SouthHold = true;
+          syncA2State();
         }
       },
 
       onLeaveNode(id) {
         if (id === 'hold_plate') {
-          idaOnPlate = false;
+          idaOnHoldPlate = false;
           updateGateState();
+          crow1.triggerNow();
+        } else if (id === 'gate_stone') {
+          idaOnGateStone = false;
+          updateGateState();
+        } else if (id === 'sh_w') {
+          crow1.triggerNow();
+        } else if (id === 'pil_low_n') {
+          crow2.triggerNow();
+        } else if (id === 'a2_south_hold') {
+          idaOnA2SouthHold = false;
+          syncA2State();
+          crowA.triggerNow();
+        } else if (id === 'dv_c' || id === 'dv_w' || id === 'dv_e' || id === 'a2_west_hub') {
+          crowA.triggerNow();
         }
       },
 
       update(time, dt) {
-        crowClock += dt;
-        if (crowClock > 1.05) {
-          crowClock = 0;
+        if (act1.group.visible) {
+          crow1.tick(dt);
+          crow2.tick(dt);
+        }
+        if (act2.group.visible) {
+          crowA.tick(dt);
+          crowB.tick(dt);
+        }
+        ambientClock += dt;
+        if (ambientClock > 0.95) {
+          ambientClock = 0;
           for (const c of ambientCrows) c.stepPatrol();
         }
       },
@@ -632,7 +891,8 @@ export const level6 = {
       destroy() {
         guideCrow.destroy();
         sentryCrow.destroy();
-        belfryCrow.destroy();
+        belfryCrowA.destroy();
+        belfryCrowB.destroy();
         for (const c of ambientCrows) c.destroy();
       }
     };

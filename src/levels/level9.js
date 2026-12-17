@@ -40,7 +40,7 @@ export const level9 = {
     const g = b.graph;
 
     /* ============================================================== ACT I */
-    const act1 = b.createAct(1, { visible: true, hiddenY: -12 });
+    const act1 = b.createAct(1, { visible: true, hiddenY: -12, frame: { floorY: -0.4, padding: 1.12 } });
     const rock = b.terrain({ name: 'rock', palette: 'violet', baseY: -9, act: 1 });
 
     // ---- 1. Floating Start Balcony (y = 5) -> View 3 (270°) optical bridge to East Observatory (5, 3, 0)
@@ -90,6 +90,7 @@ export const level9 = {
 
 
     const sky1 = b.terrain({ name: 'sky1', palette: 'deep', baseY: -13, act: 1 });
+    sky1.group.userData.noFrame = true;
     sky1.cell(2, 4, -4, { walkable: false });
     sky1.cell(-5, 5, -4, { walkable: false });
 
@@ -198,9 +199,9 @@ export const level9 = {
 
     // Act I decor
     b.decor(dome({ radius: 0.48, height: 1.25, bodyPal: ink, gold: 0xffe0a0 }),
-      { x: 2, y: 4, z: -4, w: 0.96, h: 1.75, d: 0.96, name: 'skyDome', act: 1 });
+      { x: 2, y: 4, z: -4, w: 0.96, h: 1.75, d: 0.96, name: 'skyDome', noFrame: true, act: 1 });
     b.decor(minaret({ height: 1.7, radius: 0.24, pal: violet, gold: 0xffd98a }),
-      { x: -5, y: 5, z: -4, w: 0.65, h: 2.3, d: 0.65, name: 'skySpire', act: 1 });
+      { x: -5, y: 5, z: -4, w: 0.65, h: 2.3, d: 0.65, name: 'skySpire', noFrame: true, act: 1 });
     [[8, 5, -2], [5, 3, 0]].forEach(([mx, my, mz], i) => {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l9Opt1_${i}`, soft: true, act: 1 });
     });
@@ -228,7 +229,7 @@ export const level9 = {
     water1.userData.noFrame = true;
     act1.group.add(water1);
 
-    const compass1 = orbitControl({ style: 'meridian_cradle', radius: 5.8, color: 0xffd54f, accent: 0x8a6fc4, stoneColor: 0x3b2c68 });
+    const compass1 = orbitControl({ style: 'meridian_cradle', radius: 5.3, color: 0xffd54f, accent: 0x8a6fc4, stoneColor: 0x3b2c68 });
     compass1.position.set(1.8, -2.55, 0.4);
     act1.group.add(compass1);
 
@@ -238,7 +239,7 @@ export const level9 = {
       { x: 5.2, y: 4.5, z: -4.5, w: 0.8, h: 1.8, d: 0.8, name: 'a1Obelisk', soft: true, noFrame: true, act: 1 });
 
     /* ============================================================== ACT II */
-    const act2 = b.createAct(2, { visible: false, hiddenY: -12, frame: { floorY: 0.2 } });
+    const act2 = b.createAct(2, { visible: false, hiddenY: -12, frame: { floorY: 0.2, padding: 1.06 } });
     const orrery = b.terrain({ name: 'orrery', palette: 'violet', baseY: -9, act: 2 });
 
     // Entry & Central Prism Isle (y = 1)
@@ -442,7 +443,7 @@ export const level9 = {
     water2.userData.noFrame = true;
     act2.group.add(water2);
 
-    const compass2 = orbitControl({ style: 'meridian_cradle', radius: 5.6, color: 0xffd54f, accent: 0x9c89d0, stoneColor: 0x3b2c68 });
+    const compass2 = orbitControl({ style: 'meridian_cradle', radius: 5.2, color: 0xffd54f, accent: 0x9c89d0, stoneColor: 0x3b2c68 });
     compass2.position.set(-0.8, -2.55, -1.0);
     act2.group.add(compass2);
 

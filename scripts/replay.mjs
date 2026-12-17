@@ -570,7 +570,7 @@ const dragControl = (m, scan, direction = 1) => {
       assert.ok(!m.locked && !m.inTransit && (m.stepIndex ?? m.index) === before);
     }
   }
-  return () => assert.equal(m.stepIndex ?? m.index, (m.id === 'crow_bell' || m.id === 'a2_bell') ? 0 : after, m.id+' detent');
+  return () => assert.equal(m.stepIndex ?? m.index, m.id === 'crow_bell' ? 0 : after, m.id+' detent');
 };
 
 // Suppress one control per run. The full pointer replays below must clear the same routes.
@@ -625,7 +625,7 @@ const alternatives = [
   [4, '@1 lift_a_top #lift_a #lift_a clutch_tile #top_arm lift_a_top -lift_a @0 #lift_b east_seal lift_b_top #lift_b top_w @3 goal'],
   [5, routes[4].replace("#gear_a #gear_a", "-gear_a -gear_a")],
   [6, routes[5].replace('#roost_flip', '-roost_flip').replace('#a2_belfry_flip', '-a2_belfry_flip')],
-  [6, 'plate sh_e -east_shuttle pil_low_s #rook_pillar #east_shuttle #crow_bell perch_stairs_0 -roost_flip act_portal a2_la_tile #a2_lift_a a2_clutch #a2_bell #a2_lift_b -a2_belfry_flip goal'],
+  [6, 'plate #east_shuttle sh_e -east_shuttle pil_low_s #rook_pillar perch_landing -rook_pillar perch_stairs_0 -roost_flip act_portal -a2_diverter -a2_diverter -a2_diverter a2_la_tile #a2_lift_a a2_m3 -a2_lift_a -a2_belfry_flip goal'],
   [8, routes[7].replace('#tower_latch ', '').replace('#sluice ', '#sluice #tower_latch ')],
   [9, routes[8].replace('a2_top #orr_a #orr_b @3', '@3 a2_top #orr_b #orr_a')],
   [10, routes[9]
@@ -641,7 +641,7 @@ const recovery = [
   [3, routes[2].replace('bell_seal', 'bell_seal #palace_arm -palace_arm')],
   [4, routes[3].replace('clutch_tile', 'clutch_tile #lift_b -lift_b')],
   [5, routes[4].replace('gb_c', 'gb_c #gear_b -gear_b')],
-  [6, routes[5].replace('west5', 'west5 #rook_pillar -rook_pillar').replace('a2_clutch #a2_bell', 'a2_clutch #a2_lift_b -a2_lift_b #a2_bell')],
+  [6, routes[5].replace('west5', 'west5 #rook_pillar -rook_pillar').replace('a2_m3 -a2_lift_a', 'a2_m3 -a2_lift_a #a2_lift_a -a2_lift_a')],
   [7, routes[6].replace('west_seal', 'stone3 west_seal -totem_ferry #totem_ferry')],
   [8, forks.find(([id]) => id === 8)[1].replace('core_seal', 'core_seal #float_barge -float_barge')],
   [9, routes[8].replace('a2_prism', 'a2_prism a2_mid2 a2_prism a2_mid2 a2_prism')],
@@ -793,10 +793,9 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
       }
       // Ring before lining up the perch or raising the lift. The bird must
       // stay put, the rope must reset and the same drag must still work later.
-      if ((id === 6 && token === 'west5') ||
-          (id === 10 && token === 'a2_unlock')) {
+      if (id === 10 && token === 'a2_unlock') {
         const rope = mechanisms.find(m => m.id === 'crow_bell');
-        const blocked = id === 10 ? 'a2_db' : 'pil_low_n';
+        const blocked = 'a2_db';
         const checkReturn = dragControl(rope, scan);
         settleRoute();
         checkReturn();
@@ -813,8 +812,16 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         if (token === 'a3_north_pier' && !alternate) assert.equal(lvlGraph.findPath(here(), 'a3_crown_ledge'), null);
         if (token === '@3' && game.activeAct === 3) assert.deepEqual(lvlGraph.findPath(here(), 'goal'), ['a3_crown_ledge', 'crown_opt', 'goal']);
       }
+      if (id === 6 && token === 'west5' && !recovering) {
+        assert.ok(lvlGraph.blocked.has('pil_low_n'));
+        assert.equal(mechanisms.find(m => m.id === 'roost_flip').locked, true);
+      }
       if (id === 6 && token === 'perch_stairs_0') {
         assert.equal(mechanisms.find(m => m.id === 'roost_flip').locked, false);
+        assert.ok(!lvlGraph.blocked.has('pil_low_n'));
+      }
+      if (id === 6 && token === 'a2_m3') {
+        assert.equal(mechanisms.find(m => m.id === 'a2_belfry_flip').locked, true);
       }
       if (id === 3 && here() === 'bell_seal') {
         assert.equal(lvlGraph.findPath('east_b', 'lift_seal'), null, 'prism must redirect the portal');
@@ -929,6 +936,56 @@ game.reframe(game.levelRuntime.frame || {}, 0);
       `Ch5 Act2 View3 a2_mid occluded by ${s.name}`);
   }
 }
+// Verify Chapter 6 live patrolling escape vs cut-off trapping in both Acts
+{
+  game.loadLevel(6, { showCurtain: false });
+  settle();
+  const advance = (secs, step = 0.2) => {
+    const steps = Math.round(secs / step);
+    for (let i = 0; i < steps; i++) {
+      game.levelRuntime.update(i * step, step);
+      TWEEN.update(TWEEN.now() + 220);
+    }
+    settle();
+  };
+  const g6 = game.builder.graph;
+  const shuttle = game.builder.mechanisms.find(m => m.id === 'east_shuttle');
+  game.tapTile('plate'); settle();
+  shuttle.step(1); settle();
+  assert.ok(!g6.blocked.has('gate_stone'), 'Crow #1 should press hold_plate when shuttle connects');
+  // Leave shuttle connected past pause window: Crow #1 walks back off and gate_stone drops
+  advance(2.8);
+  assert.ok(g6.blocked.has('gate_stone'), 'Crow #1 must walk back off hold_plate if shuttle stays connected');
+  // Wait for Crow #1 to patrol back onto hold_plate, then cut off shuttle -> stays trapped!
+  advance(1.2);
+  assert.ok(!g6.blocked.has('gate_stone'), 'Crow #1 should patrol back onto hold_plate');
+  shuttle.step(-1); settle();
+  advance(4.2);
+  assert.ok(!g6.blocked.has('gate_stone'), 'Crow #1 must remain trapped on hold_plate when shuttle is pulled away');
+
+  // Act II: Crow B and Crow A escape if connected, stay trapped if cut off
+  game.setActImmediate(2);
+  const liftA = game.builder.mechanisms.find(m => m.id === 'a2_lift_a');
+  const div = game.builder.mechanisms.find(m => m.id === 'a2_diverter');
+  const flip2 = game.builder.mechanisms.find(m => m.id === 'a2_belfry_flip');
+  liftA.step(1); settle();
+  // Leave Lift A up past pause -> Crow B walks back onto a2_lb_tile, then cycles back to a2_west_hold
+  advance(2.8);
+  assert.ok(g6.blocked.has('a2_lb_tile'), 'Crow B must walk back onto a2_lb_tile if lift stays down');
+  advance(1.2);
+  liftA.step(-1); settle(); // Trap Crow B on a2_west_hold!
+  div.step(1); settle(); // E-W: Crow A boards dv_c
+  div.step(1); settle(); // N-S: Crow A steps onto a2_south_hold -> Seal #1 + Seal #2 lit -> flip2 unlocks
+  assert.equal(flip2.locked, false, 'Both seals lit must unlock a2_belfry_flip');
+  advance(2.8); // Leave diverter N-S past pause -> Crow A walks back off Seal #1 -> flip2 re-locks!
+  assert.equal(flip2.locked, true, 'Crow A walking off a2_south_hold must re-lock a2_belfry_flip');
+  advance(3.0); // Wait for Crow A to patrol back onto a2_south_hold via update loop
+  assert.equal(flip2.locked, false, 'Crow A cycles back onto a2_south_hold');
+  div.step(1); settle(); // Turn E-W to cut off Crow A's retreat -> trapped permanently!
+  advance(4.2);
+  assert.equal(flip2.locked, false, 'Trapped Crow A + trapped Crow B must keep a2_belfry_flip unlocked');
+}
+
 game.teardownLevel();
 assert.equal(routes.length, levels.length);
 assert.equal(levels.length, 10);
