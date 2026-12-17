@@ -228,8 +228,8 @@ export const level9 = {
     water1.userData.noFrame = true;
     act1.group.add(water1);
 
-    const compass1 = orbitControl({ style: 'meridian_arch', radius: 6.4, color: 0xffd54f, accent: 0x8a6fc4, stoneColor: 0x4c3878 });
-    compass1.position.set(1.8, -2.6, 0.4);
+    const compass1 = orbitControl({ style: 'meridian_cradle', radius: 5.8, color: 0xffd54f, accent: 0x8a6fc4, stoneColor: 0x3b2c68 });
+    compass1.position.set(1.8, -2.55, 0.4);
     act1.group.add(compass1);
 
     b.decor(armillaryRing({ radius: 1.75, color: 0xffd54f, accent: 0xc0a6ff }),
@@ -442,8 +442,8 @@ export const level9 = {
     water2.userData.noFrame = true;
     act2.group.add(water2);
 
-    const compass2 = orbitControl({ style: 'meridian_arch', radius: 6.2, color: 0xffd54f, accent: 0x9c89d0, stoneColor: 0x4c3878 });
-    compass2.position.set(-1.0, -2.6, -1.2);
+    const compass2 = orbitControl({ style: 'meridian_cradle', radius: 5.6, color: 0xffd54f, accent: 0x9c89d0, stoneColor: 0x3b2c68 });
+    compass2.position.set(-0.8, -2.55, -1.0);
     act2.group.add(compass2);
 
     b.decor(armillaryRing({ radius: 1.85, color: 0xffd54f, accent: 0xc0a6ff }),
