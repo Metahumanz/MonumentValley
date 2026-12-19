@@ -417,9 +417,12 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     const sign = action[0] === '-' ? -1 : 1;
     let dx = sign * (g.cameraRig.getCamDir()[m.axis] < 0 ? -1 : 1) * 68*m.snapAngle*.9;
     let dy = 0;
-    if (!rotate) {
+    let end;
+    if (rotate) {
+      end = (m.stepIndex+sign+m.steps)%m.steps;
+    } else {
       const stops = m.stations || m.positions;
-      const end = station !== undefined ? Number(station) : stops.length === 2 ? 1-m.index : m.index+sign;
+      end = station !== undefined ? Number(station) : stops.length === 2 ? 1-m.index : m.index+sign;
       const delta = m.stations ? stops[end].clone().sub(stops[m.index]) :
         m.worldAxis.multiplyScalar(stops[end]-stops[m.index]);
       const dest = g.worldToScreen(from.add(delta));
@@ -451,7 +454,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
           start,center:dragState.centerScreen,angle:dragState.accumAngle,dist:dragState.grabDist,
           hitFace:dragState.picker===face}));
       }
-      return;
+      return end;
     }
     const threshold = 14 / Math.hypot(dx,dy);
     for (let j=0;j<=8;j++) {
@@ -462,6 +465,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       if (movie) { time+=.04; record(action); }
     }
     finger('up',start.x+dx*(threshold+1),start.y+dy*(threshold+1));
+    return end;
   }
   const render = g.renderer.render;
   let last, current, phase, step = 0;
@@ -481,6 +485,29 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
   for (const action of ['', ...route.split(' ')]) {
     step++;
     current = action;
+    // Check before trying any other actions or rotating to inspect. A
+    // subsequent tap can recover from a missed landing and hide the miss.
+    const crossing = /^act[12]?_portal$/.test(action);
+    const act = g.activeAct + (crossing ? 1 : 0);
+    const landing = crossing ? g.levelRuntime.actEntries?.[act]?.entryNodeId ?? 'a'+act+'_entry' :
+      /^[a-z]/.test(action) ? g.builder.graph.getPortalTarget(action) || action : null;
+    let control, stop;
+    function checkArrival() {
+      if (!pointer && !live) return;
+      const tile = g.ida.currentTileId;
+      if (g.activeAct!==act || (landing && tile!==landing)) {
+        const pose = mechanisms.filter(m => m.act===g.activeAct).map(m => m.id+'='+(m.stepIndex ?? m.index));
+        throw Error('Tap on '+action+' expected '+[act,landing]+' got '+[g.activeAct,tile]+
+          ' (chapter '+id+', step '+step+', view '+g.cameraRig.viewIndex+', '+pose.join(', ')+')');
+      }
+      if (control && (control.stepIndex ?? control.index)!==stop) {
+        throw Error('Drag '+action+' expected '+stop+' got '+(control.stepIndex ?? control.index)+
+          ' (chapter '+id+', step '+step+' at '+tile+')');
+      }
+      if (action.startsWith('@') && g.cameraRig.viewIndex!==Number(action.slice(1))) {
+        throw Error('Orbit did not settle at '+action+' in chapter '+id);
+      }
+    }
     const aroundCorner = id===4 && action==='lift_b_top' && g.ida.currentTileId==='belf_1';
     const walked = aroundCorner ? ['belf_1'] : null;
     phase = action.startsWith('@') ? 'orbit' : /^[#-]/.test(action) ? 'mechanism' : 'walk';
@@ -515,8 +542,10 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         }
       }
       if (!g.input.canOperateMechanism(m)) throw Error('Blocked control ' + action + ' at ' + g.ida.currentTileId);
-      if (pointer) await drag(m, action, station);
-      else if (station !== undefined) m.goTo(Number(station));
+      if (pointer) {
+        control = m;
+        stop = await drag(m, action, station);
+      } else if (station !== undefined) m.goTo(Number(station));
       else m.step(action[0] === '-' ? -1 : 1);
     }
     else if (action.startsWith('@')) {
@@ -547,8 +576,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         if (id===6 && elapsed>1200 && !g.inputLocked && !g.ida.isMoving &&
             !mechanisms.some(m=>m.inTransit || m.isBusy)) break;
       } while (TWEEN.getAll().length || g.inputLocked || g.ida.isMoving || g.cameraRig.isOrbiting);
-      if (action.startsWith('@') && +action.slice(1)!==g.cameraRig.viewIndex)
-        throw Error('Missed view '+action);
+      checkArrival();
       if (action==='goal') {
         if (!g.levelFlow.victoryFired) throw Error('Missed goal at '+g.ida.currentTileId);
         await new Promise(resolve=>setTimeout(resolve,700));
@@ -633,6 +661,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         frames.push({ name: names.join('+'), png: g.renderer.domElement.toDataURL().split(',')[1] });
       }
     }
+    checkArrival();
     if (walked) {
       report.cornerWalk = walked;
       if (walked.join('/')!=='belf_1/lift_a_top/m3/lift_b_top') throw Error('Wrong corner crossing '+walked);
@@ -676,14 +705,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       report.rimBlocked=action;
     }
     if (probe && action !== 'goal' && !(id===6 && action==='sh_e' && !seen.has('guard-wait'))) inspect(action);
-    if (pointer && (id <= 4 || (id === 10 && ['wind_seat','high_seal','far_top','clock_seat','sky_roof','east_pier','north_seal','reed_key_0','summit_top'].includes(action))) && /^[a-z]/.test(action) && action !== 'act_portal' && g.ida.currentTileId !== action) {
-      const pose = mechanisms.filter(m => m.act===g.activeAct).map(m => m.id+'='+(m.stepIndex ?? m.index));
-      throw Error('Tap on ' + action + ' ended at ' + g.ida.currentTileId +
-        ' (step '+step+', view '+g.cameraRig.viewIndex+', '+pose.join(', ')+')');
-    }
-    if (pointer && action.startsWith('@') && g.cameraRig.viewIndex !== Number(action.slice(1))) {
-      throw Error('Orbit did not settle at ' + action + ' in chapter ' + id);
-    }
+    if (probe) checkArrival();
     if (pointer && ['db_tile','sanc_1','sum_db','a2_db','a3_court_e','a3_court_w'].includes(action)) {
       if (g.ida.currentTileId !== action) throw Error('Missed return to '+action);
       g._onFrame(time,.02);
