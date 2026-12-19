@@ -66,6 +66,32 @@ function semiToHz(rootHz, semitones) {
   return rootHz * Math.pow(2, semitones / 12);
 }
 
+// Yield between blocks so title-screen idle time can cover the expensive
+// decay curve. A first gesture can finish the same generator synchronously.
+function* makeImpulse(rate, makeBuffer) {
+  const irSec = 3.2;
+  const irLen = Math.floor(rate * irSec);
+  const irBuf = makeBuffer(2, irLen, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = irBuf.getChannelData(ch);
+    let lp = 0;
+    for (let i = 0; i < irLen; i++) {
+      const t = i / rate;
+      const env = Math.pow(Math.max(0, 1 - t / irSec), 2.8) * Math.min(1, t / 0.025);
+      const raw = (Math.random() * 2 - 1) * env;
+      lp += 0.24 * (raw - lp); // silky dark stone damping
+      data[i] = lp * 0.42;
+      if ((i & 8191) === 8191) yield;
+    }
+    // Subtle early reflection taps
+    [0.022, 0.041, 0.068, 0.095].forEach((tapSec, ti) => {
+      const idx = Math.floor((tapSec + ch * 0.009) * rate);
+      if (idx < irLen) data[idx] += (0.12 - ti * 0.02) * (ch === 0 ? 1 : -1);
+    });
+  }
+  return irBuf;
+}
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -81,7 +107,7 @@ class SoundEngine {
     this.ambientStarted = false;
     this.ambientBus = null;
     this.ambientNodes = [];
-    this.ambientTimers = [];
+    this.ambientTimers = new Set();
     this._ambientGen = 0;
     this.chordTimer = null;
     this.chimeTimer = null;
@@ -98,8 +124,10 @@ class SoundEngine {
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) {
-          this.ctx = new AudioCtx();
-          this.setupAudioGraph();
+          this.ctx = this.preparedContext ?? new AudioCtx();
+          this.preparedContext = null;
+          if (this.readyContext !== this.ctx) this.setupAudioGraph();
+          this.readyContext = null;
         }
       }
       if (this.ctx && this.ctx.state === 'suspended') {
@@ -113,8 +141,7 @@ class SoundEngine {
     }
   }
 
-  setupAudioGraph() {
-    const ctx = this.ctx;
+  setupAudioGraph(ctx = this.ctx) {
 
     // Dynamics compressor to keep chords + chimes silky and prevent clipping
     this.compressor = ctx.createDynamicsCompressor();
@@ -134,25 +161,14 @@ class SoundEngine {
     this.reverbInput.gain.setValueAtTime(0.52, ctx.currentTime);
 
     if (ctx.createConvolver && ctx.createBuffer) {
-      const irSec = 3.2;
-      const irLen = Math.floor(ctx.sampleRate * irSec);
-      const irBuf = ctx.createBuffer(2, irLen, ctx.sampleRate);
-      for (let ch = 0; ch < 2; ch++) {
-        const data = irBuf.getChannelData(ch);
-        let lp = 0;
-        for (let i = 0; i < irLen; i++) {
-          const t = i / ctx.sampleRate;
-          const env = Math.pow(Math.max(0, 1 - t / irSec), 2.8) * Math.min(1, t / 0.025);
-          const raw = (Math.random() * 2 - 1) * env;
-          lp += 0.24 * (raw - lp); // silky dark stone damping
-          data[i] = lp * 0.42;
-        }
-        // Subtle early reflection taps
-        [0.022, 0.041, 0.068, 0.095].forEach((tapSec, ti) => {
-          const idx = Math.floor((tapSec + ch * 0.009) * ctx.sampleRate);
-          if (idx < irLen) data[idx] += (0.12 - ti * 0.02) * (ch === 0 ? 1 : -1);
-        });
+      let irBuf = this.impulse;
+      if (!irBuf || irBuf.sampleRate !== ctx.sampleRate) {
+        const blocks = this.impulseBlocks ?? makeImpulse(ctx.sampleRate, ctx.createBuffer.bind(ctx));
+        let result;
+        do { result = blocks.next(); } while (!result.done);
+        irBuf = result.value;
       }
+      this.impulseBlocks = this.impulse = null;
       this.convolver = ctx.createConvolver();
       this.convolver.buffer = irBuf;
       const revOut = ctx.createGain();
@@ -211,6 +227,36 @@ class SoundEngine {
   }
 
   setupUnlockListeners() {
+    // Audio device setup can block for several frames on a cold start.
+    // Build the silent graph during idle time. Only a user gesture can
+    // resume the context and start sources, with synchronous fallback.
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (window.requestIdleCallback && AudioCtx) {
+      const warm = deadline => {
+        if (this.ctx) return;
+        try {
+          if (!this.preparedContext) {
+            const ctx = this.preparedContext = new AudioCtx();
+            this.impulseBlocks = makeImpulse(ctx.sampleRate, ctx.createBuffer.bind(ctx));
+          }
+          while (deadline.timeRemaining() > 2) {
+            const result = this.impulseBlocks.next();
+            if (result.done) {
+              this.impulse = result.value;
+              this.impulseBlocks = null;
+              this.setupAudioGraph(this.preparedContext);
+              this.readyContext = this.preparedContext;
+              this._airBed(this.preparedContext);
+              return;
+            }
+          }
+          window.requestIdleCallback(warm);
+        } catch {
+          this.impulseBlocks = null;
+        }
+      };
+      window.requestIdleCallback(warm);
+    }
     const unlock = () => {
       this.init();
       if (this.ctx && this.ctx.state === 'running') {
@@ -750,6 +796,24 @@ class SoundEngine {
     this._launchAmbient(baseFreq, this.modeName);
   }
 
+  _airBed(ctx) {
+    // Reuse the four-second noise bed across scene and chapter changes.
+    if (this.airBuffer?.sampleRate !== ctx.sampleRate) {
+      const noiseLen = ctx.sampleRate * 4;
+      const noiseBuf = this.airBuffer = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+      const ch = noiseBuf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < noiseLen; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.99765 * b0 + w * 0.099;
+        b1 = 0.96300 * b1 + w * 0.296;
+        b2 = 0.57000 * b2 + w * 1.052;
+        ch[i] = (b0 + b1 + b2) * 0.06;
+      }
+    }
+    return this.airBuffer;
+  }
+
   _launchAmbient(baseFreq, modeName) {
     this.stopAmbient();
     if (!this.ctx) return;
@@ -769,19 +833,8 @@ class SoundEngine {
 
     // Subtle hall air texture (filtered noise floor for acoustic stillness)
     if (ctx.createBuffer) {
-      const noiseLen = ctx.sampleRate * 4;
-      const noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
-      const ch = noiseBuf.getChannelData(0);
-      let b0 = 0, b1 = 0, b2 = 0;
-      for (let i = 0; i < noiseLen; i++) {
-        const w = Math.random() * 2 - 1;
-        b0 = 0.99765 * b0 + w * 0.099;
-        b1 = 0.96300 * b1 + w * 0.296;
-        b2 = 0.57000 * b2 + w * 1.052;
-        ch[i] = (b0 + b1 + b2) * 0.06;
-      }
       const airSrc = ctx.createBufferSource();
-      airSrc.buffer = noiseBuf;
+      airSrc.buffer = this._airBed(ctx);
       airSrc.loop = true;
       const airFilter = ctx.createBiquadFilter();
       airFilter.type = 'bandpass';
@@ -799,7 +852,7 @@ class SoundEngine {
       airSrc.connect(airFilter);
       airFilter.connect(airGain);
       airGain.connect(bus);
-      airSrc.start(now);
+      airSrc.start(now, Math.random() * this.airBuffer.duration);
       this.ambientNodes.push(airSrc, airLfo);
     }
 
@@ -890,8 +943,7 @@ class SoundEngine {
         });
       }
       const nextMs = 7800 + Math.round(Math.random() * 1600);
-      const t = setTimeout(scheduleNextChord, nextMs);
-      this.ambientTimers.push(t);
+      this._scheduleAmbient(scheduleNextChord, nextMs);
     };
 
     // 3. Lyrical felt-piano / plucked-harp phrases tuned to the active chord
@@ -957,12 +1009,19 @@ class SoundEngine {
         });
       }
       const nextPhraseMs = 5400 + Math.round(Math.random() * 3000);
-      const t = setTimeout(schedulePhrase, nextPhraseMs);
-      this.ambientTimers.push(t);
+      this._scheduleAmbient(schedulePhrase, nextPhraseMs);
     };
 
     scheduleNextChord();
-    this.ambientTimers.push(setTimeout(schedulePhrase, 1800));
+    this._scheduleAmbient(schedulePhrase, 1800);
+  }
+
+  _scheduleAmbient(callback, delay) {
+    const timer = setTimeout(() => {
+      this.ambientTimers.delete(timer);
+      callback();
+    }, delay);
+    this.ambientTimers.add(timer);
   }
 
   stopAmbient() {
@@ -975,10 +1034,8 @@ class SoundEngine {
       clearInterval(this.chimeTimer);
       this.chimeTimer = null;
     }
-    if (this.ambientTimers && this.ambientTimers.length) {
-      this.ambientTimers.forEach(t => clearTimeout(t));
-      this.ambientTimers = [];
-    }
+    this.ambientTimers.forEach(t => clearTimeout(t));
+    this.ambientTimers.clear();
     const oldBus = this.ambientBus;
     const oldNodes = this.ambientNodes.slice();
     this.ambientBus = null;

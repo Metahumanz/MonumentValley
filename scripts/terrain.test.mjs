@@ -555,3 +555,139 @@ test('level geometry pool compares transformed buffers and does not retain previ
   }
   assert.notEqual(load(),load());
 });
+
+test('orbit framing visits the mesh once and agrees with separate projections', async () => {
+  const { CameraRig } = await import('../src/systems/CameraRig.js');
+  const rig = new CameraRig({scene:new THREE.Scene(), aspect:1.7});
+  rig.rotatable = true;
+  const b = new Builder();
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(12,6,5));
+  mesh.position.set(8,4,-2);
+  mesh.rotation.y = .53;
+  b.group.add(mesh);
+  const views = Array.from({length:8}, (_,i) => rig.computeFrame(b,0,{},i*Math.PI/4));
+  let calls = 0;
+  const update = mesh.updateWorldMatrix;
+  mesh.updateWorldMatrix = function(...args) { calls++; return update.apply(this,args); };
+  const frame = rig.computeStableFrame(b,0,{},-Math.PI/2);
+  assert.equal(calls,1);
+  assert.equal(frame.zoom, Math.max(...views.map(v=>v.zoom)));
+  assert.ok(frame.target.distanceTo(views[6].target)<1e-9);
+  for (let i=0;i<8;i++) assert.ok(rig._sweep[i].distanceTo(views[i].target)<1e-9);
+});
+
+test('dormant acts skip render traversal but activate with current transforms', () => {
+  const b = new Builder();
+  const {group} = b.createAct(2,{visible:false});
+  const child = new THREE.Group();
+  group.add(child);
+  b.group.updateMatrixWorld(true);
+  child.position.x = 7;
+  b.group.updateMatrixWorld();
+  assert.equal(child.matrixWorld.elements[12],0);
+  group.visible = true;
+  group.position.x = 2;
+  b.group.updateMatrixWorld();
+  assert.equal(child.matrixWorld.elements[12],9);
+  group.visible = false;
+  child.position.x = 3;
+  b.group.updateMatrixWorld(true);
+  assert.equal(child.matrixWorld.elements[12],5);
+});
+
+test('chapter changes reuse the ambient bed and retire scheduled callbacks', async () => {
+  const { sound } = await import('../src/audio.js');
+  const audio = new sound.constructor();
+  const sources = [];
+  const node = () => {
+    const parameter = new Proxy({}, {get:()=>()=>{}});
+    return {
+      connect(){}, disconnect(){}, start(){}, stop(){},
+      frequency:parameter, gain:parameter, Q:parameter, detune:parameter
+    };
+  };
+  let allocations = 0;
+  audio.ctx = {
+    sampleRate:44100, currentTime:0, createGain:node, createOscillator:node,
+    createBiquadFilter:node, createStereoPanner:()=>({...node(),pan:node().gain}),
+    createBufferSource() { const n=node(); sources.push(n); return n; },
+    createBuffer(channels,length,rate) {
+      allocations++;
+      return {sampleRate:rate,duration:length/rate,getChannelData:()=>new Float32Array(length)};
+    }
+  };
+  try {
+    for (let i=0;i<3;i++) audio.startAmbient(146+i, 'lydian');
+    assert.equal(allocations,1);
+    assert.equal(sources.length,3);
+    assert.equal(sources[0].buffer,sources[2].buffer);
+    assert.equal(audio.ambientTimers.size,2);
+  } finally {
+    audio.stopAmbient();
+  }
+  assert.equal(audio.ambientTimers.size,0);
+  await new Promise(resolve=>audio._scheduleAmbient(resolve,0));
+  assert.equal(audio.ambientTimers.size,0);
+});
+
+test('idle audio preparation waits for a gesture and uses a single graph', async () => {
+  const { sound } = await import('../src/audio.js');
+  const original = globalThis.window;
+  try {
+    for (const early of [false, true]) {
+      const audio = new sound.constructor();
+      let idle, unlock, graphs = 0, starts = 0, resumes = 0;
+      globalThis.window = {
+        requestIdleCallback(fn) { idle = fn; },
+        addEventListener(name, fn) { if (name === 'pointerdown') unlock = fn; },
+        removeEventListener() {},
+        AudioContext: class {
+          state = 'suspended';
+          sampleRate = 8000;
+          createBuffer(channels,length,rate) {
+            return {sampleRate:rate,getChannelData:()=>new Float32Array(length)};
+          }
+          async resume() { resumes++; this.state = 'running'; }
+        }
+      };
+      audio.setupAudioGraph = () => { graphs++; };
+      audio._launchAmbient = () => { starts++; audio.ambientStarted = true; };
+      audio.setupUnlockListeners();
+      let ticks = 1;
+      idle({timeRemaining:()=>early ? ticks-- * 3 : 20});
+      const context = audio.preparedContext;
+      assert.ok(context);
+      assert.equal(graphs, early ? 0 : 1);
+      assert.equal(starts,0);
+      assert.equal(resumes,0);
+      unlock();
+      if (early) idle({timeRemaining:()=>20});
+      assert.equal(audio.ctx,context);
+      assert.equal(graphs,1);
+      assert.equal(starts,1);
+      assert.equal(resumes,1);
+    }
+  } finally {
+    if (original === undefined) delete globalThis.window;
+    else globalThis.window = original;
+  }
+});
+
+test('gravity corner inlays share the rail shader and retain both faces', () => {
+  const b = new Builder();
+  const pal = {material:new THREE.ShaderMaterial()};
+  const up = new THREE.Vector3(0,1,0);
+  const front = new THREE.Vector3(0,0,1);
+  for (const kind of ['concave','convex']) {
+    const group = b.gravityCornerTrim(new THREE.Vector3(),up,front,pal,null,0,{kind});
+    const joints = group.children.find(child => child.geometry.type === 'BufferGeometry');
+    assert.equal(joints.material,pal.material);
+    assert.equal(pal.material.side,THREE.FrontSide);
+    const indices = joints.geometry.index.array;
+    assert.equal(indices.length,2*joints.geometry.attributes.position.count);
+    for (let i=0; i<indices.length; i+=6) {
+      const [x,y,z] = indices.slice(i,i+3);
+      assert.deepEqual([...indices.slice(i+3,i+6)], [x,z,y]);
+    }
+  }
+});

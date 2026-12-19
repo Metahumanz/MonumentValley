@@ -11,16 +11,26 @@ const EPS = 0.035;
 const PICK_MATERIAL = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
 PICK_MATERIAL.userData.shared = true;
 
+// Three's renderer updates world matrices even below invisible groups.
+// Forced setup passes and both visible sides of a transition still update.
+class ActGroup extends THREE.Group {
+  updateMatrixWorld(force) {
+    if (this.visible || force) super.updateMatrixWorld(force);
+  }
+}
+
 export class Builder {
   constructor(theme = {}) {
     this.theme = theme;
     this.group = new THREE.Group();
     this.group.name = 'LevelRoot';
+    this.group.matrixAutoUpdate = false;
     this.graph = new WalkGraph();
     this.palettes = {};
     this.terrains = [];
     this.solids = [];      // { name, min, max, soft, isFlatDecal, isTrigger }
     this.mechanisms = [];
+    this.pickBoxes = new Map();
     this.tiles = [];       // objects that answer to a tap (walk targets)
     this.pickers = [];     // { object, kind, ref, mechanism }
     this.animators = [];   // (t) => void
@@ -32,7 +42,7 @@ export class Builder {
   }
 
   createAct(actId, { visible = true, hiddenY = -12, frame = null } = {}) {
-    const group = new THREE.Group();
+    const group = new ActGroup();
     group.name = `Act_${actId}`;
     group.userData.act = actId;
     group.visible = visible;
@@ -460,9 +470,13 @@ export class Builder {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(points,3));
       geo.computeVertexNormals();
-      const mat = railMat.clone();
-      mat.side = THREE.DoubleSide;
-      group.add(new THREE.Mesh(geo,mat));
+      // Both sides use the same world normals. Reverse only the winding
+      // so these small inlays can share the rail shader without compiling
+      // a DoubleSide variant when the next act enters the frustum.
+      const indices = [];
+      for (let i=0; i<points.length/3; i+=3) indices.push(i,i+1,i+2, i,i+2,i+1);
+      geo.setIndex(indices);
+      group.add(new THREE.Mesh(geo,railMat));
     }
     const kind = opts.kind || 'convex';
     if (kind === 'concave') {
@@ -858,10 +872,10 @@ export class Terrain {
         if (!cell.walkable) continue;
         const pickH = cell.full ? 0.22 : 0.56;
         const pickY = cell.full ? (y - pickH / 2) : (y - 0.5);
-        const hit = new THREE.Mesh(
-          new THREE.BoxGeometry(0.96, pickH, 0.96),
-          PICK_MATERIAL
-        );
+        if (!this.b.pickBoxes.has(pickH)) {
+          this.b.pickBoxes.set(pickH, new THREE.BoxGeometry(.96, pickH, .96));
+        }
+        const hit = new THREE.Mesh(this.b.pickBoxes.get(pickH), PICK_MATERIAL);
         hit.position.set(x, pickY, z);
         hit.visible = false;
         hit.userData = {
@@ -876,6 +890,13 @@ export class Terrain {
 
     // Batch static stonework inside one terrain while keeping pick volumes, doors, and mechanisms separate.
     batchStonework(this.group);
+    // Treads and picking boxes move with the terrain, never within it.
+    for (const child of this.group.children) {
+      if (child.isMesh && (child.userData.stonework || child.material === PICK_MATERIAL)) {
+        child.updateMatrix();
+        child.matrixAutoUpdate = false;
+      }
+    }
   }
 }
 
@@ -941,7 +962,7 @@ export function prepareRigidParts(root) {
   const pool = new Map();
   root.traverse(mesh => {
     const geo = mesh.geometry;
-    if (!mesh.isMesh || !geo || geo.isInstancedBufferGeometry || geo.groups.length && Array.isArray(mesh.material) ||
+    if (mesh.material === PICK_MATERIAL || !mesh.isMesh || !geo || geo.isInstancedBufferGeometry || geo.groups.length && Array.isArray(mesh.material) ||
         Object.keys(geo.morphAttributes).length || geo.drawRange.count !== Infinity) return;
     const names = Object.keys(geo.attributes);
     const attrs = names.map(name => geo.attributes[name]);

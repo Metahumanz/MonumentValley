@@ -160,6 +160,8 @@ export class GameApp {
 
   _initStage() {
     this.scene = new THREE.Scene();
+    // Identity roots must not force a full hidden-act update every frame.
+    this.scene.matrixAutoUpdate = false;
 
     const width = (this._viewport && this._viewport.innerWidth) || 1280;
     const height = (this._viewport && this._viewport.innerHeight) || 800;

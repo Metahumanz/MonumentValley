@@ -54,7 +54,7 @@ export async function captureViews(cdp, dir) {
         routes[7] = routes[7].replace('#roof_arm','-roof_arm').replace('#core_arm','-core_arm');
       }
       const probe = !!process.env.MV_EXPLORE;
-      const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(routes[id - 1])},${pointer},${probe},${movie})`);
+      const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(routes[id - 1])},${pointer},${probe},${movie},false,${!!process.env.MV_MOUSE})`);
       if (movie) {
         writeFileSync(join(dir,id+'.json'),JSON.stringify(await cdp.evalJs('window.movieLog')));
         const pcm = await cdp.evalJs(`(${renderCues})()`);
@@ -169,19 +169,23 @@ async function renderCues() {
   return btoa(binary);
 }
 
-async function motionFrames(id, route, pointer, probe, movie) {
+export async function motionFrames(id, route, pointer, probe, movie, live=false, mouse=false) {
   const g = window.gameInstance;
-  const { virtualClock } = await import('/scripts/motion.mjs');
-  window.motionTick ||= virtualClock();
+  if (!live) {
+    const { virtualClock } = await import('/scripts/motion.mjs');
+    window.motionTick ||= virtualClock();
+  }
   g.loadLevel(id, {showCurtain: false});
-  g.levelFlow._fx.clearTimers();
+  if (!live) g.levelFlow._fx.clearTimers();
+  const next = () => new Promise(requestAnimationFrame);
+  if (live) await new Promise(resolve => setTimeout(resolve, 1200));
   const frames = [], seen = new Set(), age = new Map();
   const { mechanisms } = g.builder;
   let time = 0;
   // Send the same canvas events as a finger, including pickup and release.
   const canvas = g.renderer.domElement;
   const finger = (type, x, y) => canvas.dispatchEvent(new PointerEvent('pointer'+type, {
-    pointerId:1, pointerType:'touch', clientX:x, clientY:y, button:0,
+    pointerId:1, pointerType:mouse ? 'mouse' : 'touch', clientX:x, clientY:y, button:0,
     buttons:type==='up' ? 0 : 1, bubbles:true, cancelable:true
   }));
   const log = window.movieLog = [];
@@ -348,7 +352,7 @@ async function motionFrames(id, route, pointer, probe, movie) {
     g._onFrame(time,0);
   }
   function walk(tile) {
-    g._onFrame(time,0);
+    if (!live) g._onFrame(time,0);
     const graph = g.builder.graph;
     const center = graph.pos(tile);
     const {x,y} = g.worldToScreen(center);
@@ -359,7 +363,7 @@ async function motionFrames(id, route, pointer, probe, movie) {
         const u = x+radius*Math.cos(a), v = y+radius*Math.sin(a);
         picker.updatePointer(u,v);
         const hit = picker.pick({builder:g.builder,activeAct:g.activeAct,idaTileId:g.ida.currentTileId,
-          clientX:u,clientY:v,isTouch:true});
+          clientX:u,clientY:v,isTouch:!mouse});
         if ((hit?.tap || hit?.picker.ref)?.userData.tileId !== tile) continue;
         finger('down',u,v);
         finger('up',u,v);
@@ -368,8 +372,8 @@ async function motionFrames(id, route, pointer, probe, movie) {
     }
     throw Error('No tappable point on '+tile+' from '+g.ida.currentTileId);
   }
-  function drag(m, action, station) {
-    g._onFrame(time,0);
+  async function drag(m, action, station) {
+    if (!live) g._onFrame(time,0);
     const rotate = m.dragMode === 'rotate';
     const upper = station === 'upper';
     if (upper) station = undefined;
@@ -411,15 +415,33 @@ async function motionFrames(id, route, pointer, probe, movie) {
     for (let j=0;j<=8;j++) {
       finger('move',start.x+dx*(threshold+j/8),start.y+dy*(threshold+j/8));
       g.syncRider();
+      if (live) await new Promise(resolve=>setTimeout(resolve,20));
       if (movie) { time+=.04; record(action); }
     }
     finger('up',start.x+dx*(threshold+1),start.y+dy*(threshold+1));
   }
+  const render = g.renderer.render;
+  let last, current, phase, step = 0;
+  if (live) {
+    g.renderer.render = function(...args) {
+      const begin = performance.now();
+      render.apply(this,args);
+      const end = performance.now();
+      // Input locks during the transition entry frame, before its render.
+      if (g.inputLocked && !g.levelFlow.victoryFired) phase = 'transition';
+      if (last && current) frames.push([step,current,phase,end-last,this.info.render.calls,end-begin]);
+      last = end;
+    };
+    await next();
+  }
   for (const action of ['', ...route.split(' ')]) {
+    step++;
+    current = action;
+    phase = action.startsWith('@') ? 'orbit' : /^[#-]/.test(action) ? 'mechanism' : 'walk';
     if (/^[#-]/.test(action)) {
       const [name, station] = action.slice(1).split(':');
       const m = mechanisms.find(m => m.id === name);
-      if (movie && id===6) {
+      if ((movie || live) && id===6) {
         // Close the crossing only after the sentry has reached the pressure plate.
         const ready = () => g.input.canOperateMechanism(m) &&
           (action !== '-east_shuttle' || g.builder.graph.blocked.has('hold_plate')) &&
@@ -427,12 +449,13 @@ async function motionFrames(id, route, pointer, probe, movie) {
           (name !== 'a2_diverter' || m.stepIndex === 1 ||
             g.builder.graph.blocked.has(m.stepIndex === 2 ? 'dv_c' : 'a2_south_hold'));
         for (let i=0;i<200 && !ready();i++) {
+          if (live) { await new Promise(resolve=>setTimeout(resolve,40)); continue; }
           window.motionTick(); window.motionTick(); time+=.04;
           g.syncRider(); g.syncMechanismHandles(false); record('wait-'+name);
         }
       }
       if (!g.input.canOperateMechanism(m)) throw Error('Blocked control ' + action + ' at ' + g.ida.currentTileId);
-      if (pointer) drag(m, action, station);
+      if (pointer) await drag(m, action, station);
       else if (station !== undefined) m.goTo(Number(station));
       else m.step(action[0] === '-' ? -1 : 1);
     }
@@ -444,6 +467,7 @@ async function motionFrames(id, route, pointer, probe, movie) {
         finger('down',x,y);
         for (let i=1;i<=12;i++) {
           finger('move',x+dx*i/12,y);
+          if (live) await new Promise(resolve=>setTimeout(resolve,20));
           if (movie) { time+=.04; record(action); }
         }
         finger('up',x+dx,y);
@@ -451,6 +475,26 @@ async function motionFrames(id, route, pointer, probe, movie) {
     } else if (action) {
       if (pointer) walk(action);
       else g.tapTile(action);
+    }
+    if (live) {
+      const start = performance.now();
+      do {
+        await next();
+        const elapsed = performance.now()-start;
+        if (g.levelFlow.victoryFired) { phase='victory'; break; }
+        if (elapsed > 24000) throw Error('Timeout at '+id+' '+action);
+        if (id===6 && elapsed>1200 && !g.inputLocked && !g.ida.isMoving &&
+            !mechanisms.some(m=>m.inTransit || m.isBusy)) break;
+      } while (TWEEN.getAll().length || g.inputLocked || g.ida.isMoving || g.cameraRig.isOrbiting);
+      if (action.startsWith('@') && +action.slice(1)!==g.cameraRig.viewIndex)
+        throw Error('Missed view '+action);
+      if (action==='goal') {
+        if (!g.levelFlow.victoryFired) throw Error('Missed goal at '+g.ida.currentTileId);
+        await new Promise(resolve=>setTimeout(resolve,700));
+        g.renderer.render = render;
+        return frames;
+      }
+      continue;
     }
     for (let n = 0; TWEEN.getAll().length; n++) {
       // Ambient patrols can overlap indefinitely. Once the traveller,

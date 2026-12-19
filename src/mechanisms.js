@@ -419,15 +419,23 @@ class MechanismBase {
         t.object.rotation[this.axis] = -this.group.rotation[this.axis];
       }
     }
-    this.group.updateMatrixWorld(true);
-    const parentQuat = new THREE.Quaternion();
-    const up = new THREE.Vector3(0, 1, 0);
+    // Graph positions depend only on the pivot and (for a wing) its leaf.
+    // Updating every decorative descendant here duplicates the render pass.
+    const pose = this._nodePose ??= {
+      q: new THREE.Quaternion(), point: new THREE.Vector3(), normal: new THREE.Vector3()
+    };
+    let previous = null;
     for (const t of this.tiles) {
       const parent = t.object.parent || this.group;
-      const world = t.local.clone().applyMatrix4(parent.matrixWorld);
-      parentQuat.setFromRotationMatrix(parent.matrixWorld);
-      const worldNormal = t.gimbal ? up : t.localNormal.clone().applyQuaternion(parentQuat).normalize();
-      this.b.graph.moveNode(t.id, world, false, worldNormal);
+      if (previous !== parent) {
+        parent.updateWorldMatrix(true, false);
+        pose.q.setFromRotationMatrix(parent.matrixWorld);
+        previous = parent;
+      }
+      pose.point.copy(t.local).applyMatrix4(parent.matrixWorld);
+      if (t.gimbal) pose.normal.set(0,1,0);
+      else pose.normal.copy(t.localNormal).applyQuaternion(pose.q);
+      this.b.graph.moveNode(t.id, pose.point, false, pose.normal);
     }
   }
 

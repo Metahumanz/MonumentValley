@@ -291,6 +291,13 @@ async function run() {
     assert(curtainDismissed.inputLocked === false, 'Expected inputLocked === false after dismiss');
     assert(curtainDismissed.hudHidden === false, 'Expected HUD visible after dismiss');
 
+    if (process.env.MV_PLAYBENCH) {
+      const { playBenchmark } = await import('./benchmark.mjs');
+      await playBenchmark(cdp, process.env.MV_PLAYBENCH);
+      assert(!pageExceptions.length && !consoleErrors.length,
+        'Gameplay errors: ' + JSON.stringify({pageExceptions, consoleErrors}));
+      return;
+    }
     if (process.env.MV_BENCH) {
       const { benchmark } = await import('./benchmark.mjs');
       await benchmark(cdp, process.env.MV_BENCH);

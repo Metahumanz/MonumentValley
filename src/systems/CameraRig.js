@@ -44,9 +44,19 @@ export function getCamRight(orbitAngle = 0) {
 export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle = 0, opts = {} } = {}) {
   if (!rootGroup) return { target: new THREE.Vector3(0, 0, 0), zoom: FRUSTUM };
 
-  const dir = getCamDir(orbitAngle);
-  const right = getCamRight(orbitAngle);
-  const up = new THREE.Vector3().crossVectors(dir, right).normalize();
+  return measureViews(rootGroup, activeAct, aspect, opts, [orbitAngle])[0];
+}
+
+// Traverse once per framing request. All eight orbit samples see the same
+// world transforms, including any temporarily landed groups.
+function measureViews(rootGroup, activeAct, aspect, opts, angles) {
+  const views = angles.map(angle => {
+    const dir = getCamDir(angle);
+    const right = getCamRight(angle);
+    const up = new THREE.Vector3().crossVectors(dir, right).normalize();
+    return { dir, right, up, minR:Infinity, maxR:-Infinity, minU:Infinity,
+      maxU:-Infinity, minD:Infinity, maxD:-Infinity };
+  });
 
   const landed = Array.isArray(opts.landed) ? opts.landed.filter(Boolean) : [];
   const savedY = landed.map(g => g.position.y);
@@ -55,7 +65,6 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle 
     g.updateMatrixWorld(true);
   }
 
-  let minR = Infinity, maxR = -Infinity, minU = Infinity, maxU = -Infinity, minD = Infinity, maxD = -Infinity;
   const v = new THREE.Vector3();
   const floorY = opts.floorY !== undefined ? opts.floorY : -Infinity;
 
@@ -69,21 +78,26 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle 
         if (compass.isEmbedded || o.userData.isOrbitControl) {
           for (const det of compass.detents) {
             det.group.getWorldPosition(v);
-            const r = v.dot(right), u = v.dot(up);
-            minR = Math.min(minR, r - 1.15);
-            maxR = Math.max(maxR, r + 1.15);
-            minU = Math.min(minU, u - 1.15);
-            maxU = Math.max(maxU, u + 1.15);
+            for (const view of views) {
+              const r = v.dot(view.right), u = v.dot(view.up);
+              view.minR = Math.min(view.minR, r - 1.15);
+              view.maxR = Math.max(view.maxR, r + 1.15);
+              view.minU = Math.min(view.minU, u - 1.15);
+              view.maxU = Math.max(view.maxU, u + 1.15);
+            }
           }
           return;
         }
         o.getWorldPosition(v);
-        const r = v.dot(right), u = v.dot(up), radius = compass.baseRadius;
+        const radius = compass.baseRadius;
         const drop = compass.lowY == null ? 0 : Math.max(0, o.position.y - compass.lowY);
-        minR = Math.min(minR, r - radius - .38);
-        maxR = Math.max(maxR, r + radius + .38);
-        minU = Math.min(minU, u - drop * up.y - radius * dir.y - 1.1);
-        maxU = Math.max(maxU, u + radius * dir.y + .85);
+        for (const view of views) {
+          const r = v.dot(view.right), u = v.dot(view.up);
+          view.minR = Math.min(view.minR, r - radius - .38);
+          view.maxR = Math.max(view.maxR, r + radius + .38);
+          view.minU = Math.min(view.minU, u - drop * view.up.y - radius * view.dir.y - 1.1);
+          view.maxU = Math.max(view.maxU, u + radius * view.dir.y + .85);
+        }
         return;
       }
       if (o.userData.noFrame) return;
@@ -97,13 +111,16 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle 
             v.fromBufferAttribute(pos, i);
             v.applyMatrix4(o.matrixWorld);
             if (v.y < floorY) continue;
-            const r = v.dot(right), u = v.dot(up), d = v.dot(dir);
-            if (r < minR) minR = r;
-            if (r > maxR) maxR = r;
-            if (u < minU) minU = u;
-            if (u > maxU) maxU = u;
-            if (d < minD) minD = d;
-            if (d > maxD) maxD = d;
+            for (let k=0; k<views.length; k++) {
+              const view = views[k];
+              const r = v.dot(view.right), u = v.dot(view.up), d = v.dot(view.dir);
+              if (r < view.minR) view.minR = r;
+              if (r > view.maxR) view.maxR = r;
+              if (u < view.minU) view.minU = u;
+              if (u > view.maxU) view.maxU = u;
+              if (d < view.minD) view.minD = d;
+              if (d > view.maxD) view.maxD = d;
+            }
           }
         }
         return;
@@ -118,6 +135,10 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle 
     }
   }
 
+  return views.map(view => finishFrame(view, aspect, opts));
+}
+
+function finishFrame({dir, right, up, minR, maxR, minU, maxU, minD, maxD}, aspect, opts) {
   if (!isFinite(minR) || maxR - minR < 0.5) {
     return { target: new THREE.Vector3(0, 0, 0), zoom: FRUSTUM };
   }
@@ -205,19 +226,16 @@ export class CameraRig {
     }
     const rotPad = opts.padding ? Math.min(opts.padding, 1.18) : 1.16;
     const stableOpts = { ...opts, padding: rotPad };
-    const cur = this.computeFrame(builder, activeAct, stableOpts, orbitAngle);
-    const samples = [];
-    for (let k = 0; k < 8; k++) {
-      const ang = k * (Math.PI / 4);
-      samples.push({ ang, f: this.computeFrame(builder, activeAct, stableOpts, ang) });
-    }
-    let unifiedZoom = 0;
-    for (const { f } of samples) {
-      if (f.zoom > unifiedZoom) unifiedZoom = f.zoom;
-    }
+    const angles = Array.from({length:8}, (_,i) => i * Math.PI / 4);
+    const index = Math.round(orbitAngle * 4 / Math.PI);
+    const aligned = Math.abs(orbitAngle - index * Math.PI / 4) < 1e-8;
+    if (!aligned) angles.push(orbitAngle);
+    const samples = measureViews(builder.group, activeAct, this.aspect, stableOpts, angles);
+    const cur = aligned ? samples[THREE.MathUtils.euclideanModulo(index,8)] : samples.pop();
+    const unifiedZoom = Math.max(...samples.map(f => f.zoom));
     // Frame the actual sweep once. Opposite views never need to fit
     // simultaneously: move the target with the turn, keep scale fixed.
-    this._sweep = samples.map(sample => sample.f.target);
+    this._sweep = samples.map(f => f.target);
     return { target: cur.target, zoom: unifiedZoom };
   }
 
