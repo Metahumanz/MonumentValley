@@ -115,7 +115,13 @@ async function captureStride(cdp, dir) {
     g.renderer.setPixelRatio(1);
     g.renderer.setSize(600, 360, false);
   })()`);
-  for (let i = 0; i < 40; i++) {
+  const back = !!process.env.MV_WALK_BACK;
+  for (let i = 0; i < (back ? 80 : 40); i++) {
+    if (i === 40) await cdp.evalJs(`(() => {
+      const g = window.gameInstance;
+      if (g.ida.currentTileId !== 'west_app') throw Error('Missed stair landing');
+      g.tapTile('start');
+    })()`);
     const data = await cdp.evalJs(`(() => {
       const g = window.gameInstance;
       const tween = g.ida._activeTweens[0];
@@ -135,6 +141,9 @@ async function captureStride(cdp, dir) {
       return canvas.toDataURL().split(',')[1];
     })()`);
     writeFileSync(join(dir,'walk',String(i).padStart(2,'0')+'.png'), Buffer.from(data,'base64'));
+  }
+  if (back && !(await cdp.evalJs("window.gameInstance.ida.currentTileId === 'start'"))) {
+    throw Error('Missed stair return');
   }
 }
 

@@ -259,6 +259,71 @@ test('stair contacts land on visible treads ascending and descending', () => {
   }
 });
 
+test('shoes, legs and cloth clear stair edges through stops, reversals and turns', () => {
+  const vertex = new THREE.Vector3();
+  for (const [dir, [dx, dz]] of Object.entries(DIRS)) {
+    const { b, t } = fixture();
+    const ids = [t.cell(-dx, 2, -dz), ...t.stairs(0, 2, 0, dir, 2), t.cell(2*dx, 0, 2*dz)];
+    b.graph.chain(ids);
+    b.graph.refresh();
+    t.build();
+    // Probe the actual stone, including the landings. A shoe can clear its
+    // support point while its toe or the trailing hem cuts into a higher step.
+    const heights = Array.from({length: 10}, (_, k) => {
+      const along = (k - 0.5) / 4 - 0.5;
+      return surface(t, dx * along, dz * along).point.y;
+    });
+    const height = point => {
+      const along = dx * point.x + dz * point.z;
+      return heights[THREE.MathUtils.clamp(1 + Math.floor(4 * (along + 0.5)), 0, 9)];
+    };
+    for (const order of [ids, [...ids].reverse()]) {
+      const actor = new Ida();
+      const yaw = Math.atan2(dx, dz) + (order === ids ? 0 : Math.PI);
+      const meshes = [actor.gown, actor.gown.children[0], ...actor.cape.children,
+        ...actor.legs.flatMap(leg => [leg.foot.children[0], leg.thigh, leg.shin])];
+      const check = () => {
+        actor.group.updateMatrixWorld(true);
+        for (const mesh of meshes) {
+          const points = mesh.geometry.attributes.position;
+          for (let j = 0; j < points.count; j++) {
+            vertex.fromBufferAttribute(points, j).applyMatrix4(mesh.matrixWorld);
+            if (vertex.y < height(vertex) - 1e-5) {
+              assert.fail('Stair intersection '+dir+' '+vertex.toArray()+' below '+height(vertex));
+            }
+          }
+        }
+        for (const leg of actor.legs) {
+          assert.ok(leg.thigh.scale.y + leg.shin.scale.y < 0.55, 'stretched leg at landing');
+        }
+      };
+      const walk = route => {
+        actor.walkPath(route.map(id => b.graph.nodes.get(id)), null, null, b.graph);
+        for (let i = 1; i < route.length; i++) {
+          const tween = actor._activeTweens[0];
+          for (let k = 0; k < 160; k++) {
+            tween.update(tween._startTime + tween._duration * k / 160);
+            check();
+          }
+          tween.update(tween._startTime + tween._duration + 1);
+        }
+        check();
+        actor.stopImmediate();
+        TWEEN.removeAll();
+      };
+      actor.group.rotation.y = yaw;
+      walk(order);
+      actor.group.rotation.y = yaw;
+      walk(order.slice(0, 2));
+      actor.group.rotation.y = yaw + Math.PI;
+      walk(order.slice(1, 3));
+      actor.group.rotation.y = yaw;
+      walk(order.slice(2));
+      assert.deepEqual(actor.cape.scale.toArray(), [1, 1, 1]);
+    }
+  }
+});
+
 test('a half-turn takes four alternating pivot steps with a fixed stance foot', () => {
   const actor = new Ida();
   actor.walkPath([0, -1].map(z => ({ id: String(z), position: new THREE.Vector3(0, 0, z) })));

@@ -92,6 +92,7 @@ export class Ida {
     this._activeTweens = [];
     this._pendingRequest = null;
     this._idlePhase = 0;
+    this._stairWeight = 0;
     this._lookTimer = 1.4;
     this._lookTargetY = 0;
     this._lookTargetZ = 0;
@@ -354,7 +355,7 @@ export class Ida {
 
   // Two linked segments meet at a forward-facing knee. The ankle is driven
   // by the planted shoe, so torso sway never drags the support foot along.
-  poseLeg(leg, z, lift, swing, footYaw = 0) {
+  poseLeg(leg, z, lift, swing, footYaw = 0, width = 0.079) {
     const { foot, thigh, shin, side, arm } = leg;
     // Both legs are solved sequentially. Only the transforms copied onto
     // the meshes outlive this call, so reuse the solver's working vectors.
@@ -363,7 +364,8 @@ export class Ida {
       knee: new THREE.Vector3(), direction: new THREE.Vector3()
     };
     hip.set(side * 0.064 + this.body.position.x, 0.35 + this.body.position.y, 0);
-    foot.position.set(side * 0.079 * Math.cos(footYaw), lift, z - side * 0.079 * Math.sin(footYaw));
+    const stance = side * width;
+    foot.position.set(stance * Math.cos(footYaw), lift, z - stance * Math.sin(footYaw));
     foot.rotation.set(swing * (0.19 - 1.05 * z), footYaw, 0, 'YXZ');
     arm.rotation.x = z * 2.9;
     arm.rotation.z = side * 0.21;
@@ -386,14 +388,22 @@ export class Ida {
   }
 
   drape(sway, lift, trail) {
+    // Gather the uphill edge of the coat against the risers. Keep the
+    // direction fixed in the world even while turning on a landing.
+    const stairs = this._stairWeight;
+    const angle = stairs ? this._uphillYaw - this.group.rotation.y : 0;
+    const across = stairs * Math.sin(angle), along = stairs * Math.cos(angle);
+    const tuck = Math.max(0, -along);
+    this.cape.scale.set(1, 1 - 0.49 * tuck, 1 - 0.15 * tuck);
     for (const { position, rest, offset } of this.fabric) {
       for (let i = 0; i < rest.length; i += 3) {
         const x = rest[i], y = rest[i + 1], z = rest[i + 2];
         const free = smooth(THREE.MathUtils.clamp((0.135 - y - offset) / 0.26, 0, 1));
         const front = Math.max(0, z * 5);
+        const fold = Math.max(0, across * x + along * z);
         // Bias the raised front fold toward the passing knee. Keep the waist fixed.
         position.setXYZ(i / 3, x - free * sway * 0.023,
-          y + free * (0.027 * lift + front * lift * (0.026 - x * sway * 0.08) + x * sway * 0.042),
+          y + free * (0.027 * lift + front * lift * (0.026 - x * sway * 0.08) + x * sway * 0.042 + fold * 0.87),
           z + free * (front * lift * 0.025 - trail * 0.023));
       }
       position.needsUpdate = true;
@@ -418,7 +428,8 @@ export class Ida {
     this.body.rotation.y = first * 0.16 * Math.sin(progress * Math.PI);
     this.gown.rotation.y = -this.body.rotation.y * 0.65;
     this.cape.rotation.set(0.12 * arc, -first * arc * (0.32 + 0.11 * progress), 0.06 * transfer);
-    this.body.position.set(0.039 * transfer, 0.018 * swing - 0.022 * arc, 0.016 * arc);
+    const rise = this._stairWeight ? 0.066 : -0.022;
+    this.body.position.set(0.039 * transfer, 0.018 * swing + rise * arc, 0.016 * arc);
     this.body.rotation.x = 0.042 * arc;
     this.body.rotation.z = -0.047 * transfer;
     this.headGroup.rotation.z = 0.032 * transfer;
@@ -427,7 +438,10 @@ export class Ida {
       const moving = (beat % 2 === 0) === (leg.side === first);
       const plantedTurns = Math.floor(beat / 2) + (beat % 2 && !moving ? 1 : 0);
       const footAngle = angle * (plantedTurns + (moving ? smooth(f) : 0)) / pairs;
-      this.poseLeg(leg, 0, moving ? swing * 0.052 : 0, moving ? swing : 0, footAngle - facing);
+      // Draw the free toe in when turning on a narrow tread. The planted
+      // shoe and the stance at either end of the turn stay fixed.
+      const width = 0.079 - (moving ? this._stairWeight * 0.03 * swing : 0);
+      this.poseLeg(leg, 0, moving ? swing * 0.052 : 0, moving ? swing : 0, footAngle - facing, width);
     }
   }
 
@@ -455,6 +469,7 @@ export class Ida {
     this._isCrossingIllusion = false;
     this._greeting = false;
     this._celebrating = false;
+    this._stairWeight = 0;
     this.group.scale.setScalar(IDA_SCALE);
     if (!keepFacing) {
       this.group.quaternion.identity();
@@ -894,6 +909,12 @@ export class Ida {
       const yaw = this.group.rotation.y;
       const turn = distance > 1e-4 ? Math.atan2(dx, dz) - yaw : 0;
       const angle = shortestTurn(turn);
+      const slope = fromStair || toStair;
+      if (slope) {
+        const downhill = slope[1] === '+' ? 1 : -1;
+        this._uphillYaw = slope[0] === 'x' ? -downhill * Math.PI / 2 : downhill > 0 ? Math.PI : 0;
+      }
+      this._stairWeight = fromStair ? 1 : 0;
       if (continuing && Math.abs(angle) > 0.01) {
         continuing = false;
         this.resetStride();
@@ -960,30 +981,58 @@ export class Ida {
           const prev = contacts[beat], support = contacts[beat + 1], target = contacts[beat + 2];
           const amplitude = Math.min(1, (target.p - prev.p) * distance / (onStairs ? 0.5 : 0.8));
           const swing = Math.sin(Math.PI * f) * amplitude;
-          const ground = visDy * p;
+          // Transfer the body between the actual tread heights. A straight
+          // slope through the two graph nodes sinks into the top landing
+          // and stretches the legs at the bottom. The two halves of the
+          // planted stance share their boundary with the adjacent stance.
+          const ground = onStairs
+            ? (support.y + THREE.MathUtils.lerp(prev.y, target.y, f)) * 0.5
+            : visDy * p;
           this.group.rotation.y = yaw + angle * (turnMs ? 1 : smooth(Math.min(1, elapsed / Math.min(105, walkMs / 3))));
           this.headGroup.rotation.y = (turnMs ? 0 : initialLook * (1 - smooth(Math.min(1, phase))))
             + lookAhead * smooth(Math.max(0, phase - beats + 1));
           this.group.position.lerpVectors(startPos, endPos, p);
           this.group.position.y = startPos.y + ground;
-          this.body.position.set(side * swing * 0.018, swing * (onStairs ? 0.034 : 0.019), 0);
+          this.body.position.set(side * swing * 0.018, swing * (onStairs ? 0.052 : 0.019), 0);
           this.body.rotation.set(0.045 * swing, side * 0.09 * swing, -side * swing * 0.045);
           this.headGroup.rotation.z = side * swing * 0.025;
           const lag = swing * (1 - 0.42 * Math.cos(Math.PI * f));
+          if (onStairs) {
+            const flatDistance = fromStair ? (1 - p) * distance : p * distance;
+            this._stairWeight = fromStair && toStair ? 1 : THREE.MathUtils.smoothstep(flatDistance, 0, 0.37);
+          }
           this.drape(side * lag, swing * (onStairs ? 1.45 : 1), lag);
           this.cape.rotation.set(0.18 * lag, -side * 0.16 * lag, side * 0.05 * swing);
           this.gown.rotation.set(-0.055 * swing, -side * 0.08 * lag, side * 0.04 * swing);
           this.hatRig.rotation.x = -0.06 - 0.07 * swing;
           for (const leg of this.legs) {
             const planted = leg.side === side;
-            const z = planted ? support.p : THREE.MathUtils.lerp(prev.p, target.p, smooth(f));
-            // Clear a riser early going up, and delay dropping the toe going down.
-            const rise = target.y - prev.y;
-            const vertical = !onStairs ? smooth(f) : rise > 0 ? 1 - (1 - f) ** 2 : f * f;
-            const clearance = onStairs && Math.abs(rise) > 0.01
-              ? (Math.abs(rise) > 0.4 ? 0.076 : 0.14) : 0.112;
-            const lift = planted ? support.y : prev.y + rise * vertical + swing * clearance;
+            let z = support.p, lift = support.y;
+            if (!planted) {
+              const rise = target.y - prev.y;
+              let travel = smooth(f);
+              lift = prev.y + rise * travel + swing * 0.112;
+              if (onStairs && Math.abs(rise) > 0.01) {
+                // Sweep across the lip before lowering the heel. On ascent
+                // reverse that path so the toe rises before the riser.
+                const up = rise > 0;
+                const high = up ? target : prev, low = up ? prev : target;
+                const down = up ? 1 - f : f;
+                travel += (up ? -1 : 1) * 0.5 * travel * (1 - travel);
+                // A start or stop on the stairs has only one riser. The
+                // trailing foot must still clear it before coming to rest.
+                const second = THREE.MathUtils.smoothstep(down, 0.77, 1);
+                const first = low.p === support.p
+                  ? second : THREE.MathUtils.smoothstep(down, 0.31, 0.56);
+                lift = high.y + swing * 0.039
+                  - (high.y - support.y) * first - (support.y - low.y) * second;
+              }
+              z = THREE.MathUtils.lerp(prev.p, target.p, travel);
+            }
             this.poseLeg(leg, (z - p) * distance / IDA_SCALE, (lift - ground) / IDA_SCALE, planted ? 0 : swing);
+            if (!planted && onStairs && prev.y !== target.y) {
+              leg.foot.rotation.x = swing * (prev.y < target.y ? -0.55 : 0.36);
+            }
           }
           const contact = Math.floor(phase);
           if (contact > lastContact && contact < beats) {

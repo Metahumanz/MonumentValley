@@ -139,7 +139,7 @@ MV_FACING=1 MV_VIEWS=/tmp/mv-look npm run smoke
 MV_FEEDBACK=1 MV_VIEWS=/tmp/mv-feedback npm run smoke
 ```
 
-第三条命令在 `walk/` 下输出第一章从起点到楼梯下方的 40 张近景。每条路径边等分为十帧，便于逐帧检查落脚位置和衣摆。标准交互测试仍单独运行 `npm run smoke`。
+第三条命令在 `walk/` 下输出第一章从起点到楼梯下方的 40 张近景。每条路径边等分为十帧，便于逐帧检查落脚位置和衣摆。再加 `MV_WALK_BACK=1` 可继续拍摄转身、上楼回到起点的 40 张近景，并核对往返落脚位置。标准交互测试仍单独运行 `npm run smoke`。
 
 ### 机关运动与停靠回归
 
