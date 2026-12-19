@@ -1,7 +1,5 @@
 // Multi-act visibility switching and isometric slide transitions.
 
-import { FRUSTUM } from './CameraRig.js';
-
 export class ActDirector {
   constructor({ flow, ida, cameraRig, picker, input, effects = {}, callbacks = {}, sound } = {}) {
     this.flow = flow;
@@ -54,8 +52,6 @@ export class ActDirector {
     // The departure dock lies outside the incoming court. Its moving deck
     // must not push the destination camera back or off centre.
     carrier.userData.noFrame = true;
-    const fromCam = rig.cameraTarget.clone();
-    const fromZoom = rig.camera.zoom;
     const angle = Math.atan2(Math.sin(rig.orbitAngle), Math.cos(rig.orbitAngle));
     const right = rig.getCamRight();
     const raft = carrier.name === 'raft';
@@ -74,8 +70,7 @@ export class ActDirector {
     next.group.updateMatrixWorld(true);
     for (const t of next.terrains) t.syncNodes();
     const end = builder.graph.pos(entryNodeId).clone();
-    const frame = rig.computeStableFrame(builder, toAct, frameOpts, 0);
-    const toZoom = FRUSTUM / frame.zoom;
+    const crossing = rig.beginCrossing(builder,next,frameOpts);
     rig.shiftAtmosphere(atmosphere, this.flow.currentLevel);
     const launch = carrier.launch;
     const horizon = prev.group.getObjectByName('ScenicVista_' + this.flow.activeAct);
@@ -87,8 +82,7 @@ export class ActDirector {
     if (horizon && arrival) arrival.visible = !!fadeSky;
     // The two palaces pass beside one another. Sinking them through the
     // water left flags and domes floating after their walls had disappeared.
-    const edge = Math.max(16, FRUSTUM*rig.getAspect() / (2*Math.min(fromZoom,toZoom)) + 12);
-    const travel = u => 14*u + (edge-14)*THREE.MathUtils.smoothstep(u,.56,1);
+    const travel = u => 14*u + (Math.max(16,crossing.width()/2+12)-14)*THREE.MathUtils.smoothstep(u,.56,1);
     const pose = t => {
       const flight = THREE.MathUtils.smoothstep(t, raft ? .20 : .10, .90);
       const lift = Math.sin(Math.PI * t) ** 2;
@@ -154,10 +148,7 @@ export class ActDirector {
       }
       this.ida.group.position.copy(carrier.position);
       rig.orbitAngle = angle * (1-flight);
-      rig.cameraTarget.lerpVectors(fromCam, frame.target, flight).lerp(carrier.position, lift*.55);
-      rig.camera.zoom = THREE.MathUtils.lerp(fromZoom, toZoom, flight)*(1+.16*lift);
-      rig.camera.updateProjectionMatrix();
-      rig._syncCameraPose();
+      crossing.sample(flight,carrier.position,lift);
     };
     pose(0);
     new TWEEN.Tween({ t:0 }).to({ t:1 }, raft ? 3200 : orbit ? 2650 : 1700)
@@ -177,7 +168,7 @@ export class ActDirector {
         (carrier.berth || next.group).add(carrier);
         rig.resetOrbit();
         this.setActImmediate(toAct);
-        rig.cameraZoom = frame.zoom;
+        crossing.finish();
         this.ida.currentTileId = entryNodeId;
         this.ida.group.position.copy(end);
         this.callbacks.setInputLocked(false);
@@ -247,24 +238,21 @@ export class ActDirector {
       const fromAngle = this.cameraRig.orbitAngle;
       this.cameraRig.resetOrbit();
       const slideRight = this.cameraRig.getCamRight();
-      const { target: targetCam, zoom: targetZoom } = this.cameraRig.computeStableFrame(curBuilder, this.flow.activeAct, frameOpts);
-      this.cameraRig.cameraZoom = targetZoom;
-
-      const aspect = this.cameraRig.getAspect();
-      const curZoom = this.cameraRig.camera.zoom || 1;
-      const destZoom = FRUSTUM / (targetZoom || FRUSTUM);
-      const viewW = Math.max((FRUSTUM * aspect) / curZoom, (FRUSTUM * aspect) / destZoom);
+      const crossing = this.cameraRig.beginCrossing(curBuilder,next,frameOpts);
       // Keep the two models close enough to share the frame. Moving the
       // skyline with the outgoing model would sweep distant towers over Ida.
       const turning = passage === 'orrery';
       const duration = turning ? 1840 : passage ? 1560 : 1220;
       const rigDepth = new THREE.Vector3(-slideRight.z, 0, slideRight.x);
       const canal = passage === 'canal';
-      const slideDist = canal ? 11 : passage ? 15 : Math.max(26, viewW * 1.18);
       // Leave the shared middle of the passage intact. On wide screens a
       // fixed slide leaves an entire tower visible when its group is hidden.
-      const runout = passage ? Math.max(0, viewW * .5 + 13 - slideDist) : 0;
-      const offset = t => slideDist*t + runout*THREE.MathUtils.smoothstep(t, .56, 1);
+      const offset = t => {
+        const viewW = crossing.width();
+        const slideDist = canal ? 11 : passage ? 15 : Math.max(26,viewW*1.18);
+        const runout = passage ? Math.max(0,viewW*.5+13-slideDist) : 0;
+        return slideDist*t + runout*THREE.MathUtils.smoothstep(t,.56,1);
+      };
       const horizon = prev?.group.getObjectByName('ScenicVista_' + fromAct);
       const incoming = next.group.getObjectByName('ScenicVista_' + toAct);
       const origin = horizon?.position.clone();
@@ -304,7 +292,6 @@ export class ActDirector {
       }
 
       this.cameraRig.shiftAtmosphere({ skyTop, skyBottom, haze, hazeAmount, ambientFreq, ambientMode }, this.flow.currentLevel);
-      this.cameraRig.flyCameraTo(targetCam, targetZoom, duration);
       if (passage) {
         this.cameraRig.orbitAngle = startAngle;
         this.cameraRig._syncCameraPose();
@@ -320,9 +307,9 @@ export class ActDirector {
           if (passage) {
             const rig = this.cameraRig;
             rig.orbitAngle = startAngle*(1-p) + (turning ? .46*Math.sin(Math.PI*p) : 0);
-            rig._syncCameraPose();
             slideRight.copy(rig.getCamRight());
           }
+          crossing.sample(p);
           if (prev) prev.group.position.copy(slideRight).multiplyScalar(-offset(p));
           next.group.position.copy(slideRight).multiplyScalar(offset(1-p));
           if (canal) {
@@ -371,6 +358,7 @@ export class ActDirector {
             delete incoming.userData.flightOpacity;
           }
           if (passage) this.cameraRig.resetOrbit();
+          crossing.finish();
           if (nextSea) nextSea.visible = true;
           if (prev) {
             prev.group.visible = false;

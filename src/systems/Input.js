@@ -37,9 +37,16 @@ export class InputController {
     };
 
     if (this.win) {
-      this.win.addEventListener('blur', () => {
+      const interrupt = () => {
         this.cancel();
         this._clearHover();
+      };
+      this.win.addEventListener('blur', interrupt);
+      // A covered page can retain focus. A later mouse release must
+      // not commit the crank or camera angle held when it disappeared.
+      const doc = this.win.document;
+      doc?.addEventListener('visibilitychange', () => {
+        if (doc.hidden) interrupt();
       });
       this.win.addEventListener('resize', handleResize);
       this.win.addEventListener('orientationchange', () => setTimeout(handleResize, 120));

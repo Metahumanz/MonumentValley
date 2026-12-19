@@ -341,6 +341,54 @@ for (const [width, height] of orbitSizes) {
   }
 }
 
+// Resize while a snap or an act crossing owns the camera. Exercise the
+// actual callbacks in isolation, then check the landing against a cold fit.
+{
+  const issues = [];
+  const rig = game.cameraRig;
+  for (const chapter of [2,5,6,7,8,9,10]) {
+    game._handleResize(1258,702);
+    game.loadLevel(chapter,{showCurtain:false});
+    settle();
+    for (let act=1; act<game.builder.acts.size; act++) {
+      const portal = act===2 ? 'act2_portal' : chapter===10 ? 'act1_portal' : 'act_portal';
+      game.ida.currentTileId = portal;
+      game.ida.group.position.copy(game.builder.graph.pos(portal));
+      game.levelRuntime.onEnterNode(portal);
+      TWEEN.update(TWEEN.now()+660);
+      assert.ok(game.inputLocked && game.builder.acts.get(act+1).group.visible);
+      const size = act===1 ? [390,844] : [844,390];
+      game._handleResize(...size);
+      settle();
+      assert.equal(game.activeAct,act+1);
+      assert.ok(!game.inputLocked);
+      const target = rig.cameraTarget.clone(), zoom = rig.camera.zoom;
+      game._handleResize(...size);
+      if (target.distanceTo(rig.cameraTarget)>.001 || Math.abs(zoom-rig.camera.zoom)>.001) {
+        issues.push([chapter,act,target.distanceTo(rig.cameraTarget),zoom,rig.camera.zoom]);
+      }
+    }
+  }
+  game.loadLevel(4,{showCurtain:false});
+  settle();
+  game.orbitScene(1);
+  TWEEN.update(TWEEN.now()+100);
+  assert.ok(rig.isOrbiting);
+  const snap = rig._orbitTween;
+  game._handleResize(390,844);
+  assert.ok(!TWEEN.getAll().includes(snap),'Old snap must not restart on the next frame');
+  const fitted = rig.camera.zoom;
+  TWEEN.update(TWEEN.now()+120);
+  assert.equal(rig.camera.zoom,fitted);
+  settle();
+  if (rig.isOrbiting || rig.viewIndex!==1) issues.push(['orbit',rig.isOrbiting,rig.viewIndex]);
+  assert.deepEqual(issues,[],'Resize left an unfinished orbit or stale arrival frame');
+  game.orbitScene(-1);
+  settle();
+  assert.equal(rig.viewIndex,0);
+  game._handleResize(1280,800);
+}
+
 // Overtravel compresses at both ends, rebounds and settles on the terminal stop.
 game.loadLevel(4, { showCurtain: false });
 settle();

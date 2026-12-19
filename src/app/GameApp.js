@@ -211,6 +211,8 @@ export class GameApp {
 
   _handleResize(width, height) {
     if (!width || !height) return;
+    // Coordinates captured in the previous viewport cannot be reused.
+    if (this.input.gesture) this.input.cancel();
     this.renderer.setSize(width, height);
     this.cameraRig.resize(width, height, {
       builder: this.levelFlow.builder,

@@ -251,6 +251,7 @@ export class CameraRig {
   }
 
   stopTween() {
+    this.crossing = null;
     if (this._camTween) { this._camTween.stop(); this._camTween = null; }
     if (this._orbitTween) { this._orbitTween.stop(); this._orbitTween = null; }
   }
@@ -409,6 +410,45 @@ export class CameraRig {
     this.flyCameraTo(target,this.cameraZoom,duration,true);
   }
 
+  // The incoming court moves several screen widths during a crossing.
+  // Measure its landing, never the transient offset of either court.
+  beginCrossing(builder, next, opts) {
+    this.stopTween();
+    const from = this.cameraTarget.clone();
+    let fromZoom = this.camera.zoom;
+    let frame = this.computeStableFrame(builder,next.id,opts,0);
+    let toZoom = FRUSTUM / frame.zoom;
+    const path = this.crossing = {
+      width: () => FRUSTUM * this.aspect / Math.min(fromZoom,toZoom),
+      resize: () => {
+        const offset = next.group.position.clone();
+        try {
+          next.group.position.set(0,0,0);
+          next.group.updateMatrixWorld(true);
+          frame = this.computeStableFrame(builder,next.id,opts,0);
+          const zoom = FRUSTUM / frame.zoom;
+          fromZoom *= zoom/toZoom;
+          toZoom = zoom;
+        } finally {
+          next.group.position.copy(offset);
+          next.group.updateMatrixWorld(true);
+        }
+      },
+      sample: (p, focus = null, lift = 0) => {
+        this.cameraTarget.lerpVectors(from,frame.target,p);
+        if (focus) this.cameraTarget.lerp(focus,lift*.55);
+        this.camera.zoom = THREE.MathUtils.lerp(fromZoom,toZoom,p)*(1+.16*lift);
+        this.camera.updateProjectionMatrix();
+        this._syncCameraPose();
+      },
+      finish: () => {
+        this.cameraZoom = frame.zoom;
+        this.crossing = null;
+      }
+    };
+    return path;
+  }
+
   resize(width, height, { builder = null, activeAct = 0, levelRuntime = null, victoryFired = false } = {}) {
     if (!width || !height) return;
     const aspect = width / height;
@@ -418,6 +458,18 @@ export class CameraRig {
     this.camera.top = FRUSTUM / 2;
     this.camera.bottom = -FRUSTUM / 2;
     this.camera.updateProjectionMatrix();
+    if (this.crossing) {
+      this.crossing.resize();
+      return;
+    }
+    // A snap owns both the settled view and graph refresh. Stopping
+    // its tween before the callback leaves input locked in mid-orbit.
+    if (this._orbitTween) {
+      // Tween.end() alone stays in the group and can auto-start again
+      // on the next frame if its original duration hasn't expired.
+      TWEEN.remove(this._orbitTween);
+      this._orbitTween.end();
+    }
     if (victoryFired && levelRuntime?.victoryFrame) {
       this.frameVictory(levelRuntime.victoryFrame,0);
       return;
