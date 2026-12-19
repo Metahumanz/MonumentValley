@@ -729,6 +729,10 @@ const recovery = [
     'core_seal tide_toggle #sluice #float_barge #float_barge -float_barge #sluice #sluice')
     .replace('#core_arm ca_c -float_barge','#core_arm -float_barge #float_barge buoy_gate ca_c -float_barge #float_barge ca_w -float_barge')],
   [9, routes[8].replace('-star_wing', '-star_wing #star_wing -star_wing').replace('a2_roof_n', 'a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_roof_n')],
+  [9, routes[8].replace('a3_cube_face #a3_cube','a3_cube_face -a3_cube -a3_cube -a3_cube')
+    .replace('a3_wall_seal #a3_cube #a3_cube','a3_wall_seal -a3_cube -a3_cube')
+    .replace('a3_wu1 #a3_cube','a3_wu1 -a3_cube -a3_cube -a3_cube')
+    .replace('a3_spire_roof -a3_cube','a3_spire_roof #a3_cube #a3_cube #a3_cube')],
   [10, routes[9].replace('ferry', '#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
     .replace('far_top', '-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a')
     .replace('choir_seal -west_reed #east_reed','choir_seal #east_reed -west_reed gallery choir_seal #west_reed -west_reed')
@@ -984,6 +988,20 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         }
       }
       if(id===9 && game.activeAct===3){
+        const cube=mechanisms.find(m=>m.id==='a3_cube');
+        const west=cube.stepIndex===3;
+        const panel=lvlGraph.nodes.get('a3_wu1');
+        assert.equal(lvlGraph.isLinked('a3_wall_seal','a3_wu1'),west);
+        assert.equal(lvlGraph.isLinked('a3_wu1','a3_spire_roof'),cube.stepIndex===0);
+        assert.equal(lvlGraph.isLinked('a3_spire_roof','a3_spire_n'),west);
+        assert.equal(Math.abs(lvlGraph.pos('a3_spire_n').y-7)<.01,west);
+        assert.ok(cube.isBlockedByRider('a3_spire_n'));
+        assert.ok(cube.isBlockedByRider('a3_spire_roof',true,'a3_spire_n'));
+        assert.ok(panel.normal.dot(lvlGraph.nodes.get('a3_cube_face').normal)>.9999);
+        if (here()==='a3_wu1') {
+          assert.ok(game.ida.group.position.distanceTo(panel.position)<.001);
+          assert.ok(game.ida.surfaceNormal.dot(panel.normal)>.9999);
+        }
         const wing=mechanisms.find(m=>m.id==='a3_star_wing');
         const rotor=mechanisms.find(m=>m.id==='a3_astro');
         const aligned=!wing.isOpen && rotor.stepIndex%2===0;

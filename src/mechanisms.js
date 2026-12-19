@@ -365,7 +365,10 @@ class MechanismBase {
       const height = opts.flipDeck ? 2 * y : .12;
       const geom = new THREE.BoxGeometry(opts.w || 0.86, height, opts.d || 0.86);
       geom.translate(0, -height / 2 - (opts.hitDrop || 0), 0);
-      object = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ visible: false }));
+      // A ray exactly on the shared diagonal of the front triangles can
+      // miss both. As on static paving, test the exit face of the same
+      // invisible volume before passing through to a lower floor.
+      object = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ visible: false, side:THREE.DoubleSide }));
       object.userData.rideable = rideable;
       if (opts.flipDeck) object.userData.flipDeck = true;
       object.userData.walkable = true;

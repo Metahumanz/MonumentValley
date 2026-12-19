@@ -53,6 +53,10 @@ export async function captureViews(cdp, dir) {
           'core_seal tide_toggle #sluice #float_barge #float_barge -float_barge #sluice #sluice')
           .replace('#core_arm ca_c -float_barge','#core_arm -float_barge #float_barge buoy_gate ca_c -float_barge #float_barge ca_w -float_barge');
         routes[8] = routes[8].replace('a3_north_pier #a3_star_wing @3 -a3_astro','a3_north_pier @3 -a3_astro #a3_star_wing -a3_star_wing #a3_star_wing').replace('-star_wing', '-star_wing #star_wing -star_wing');
+        routes[8] = routes[8].replace('a3_cube_face #a3_cube','a3_cube_face -a3_cube -a3_cube -a3_cube')
+          .replace('a3_wall_seal #a3_cube #a3_cube','a3_wall_seal -a3_cube -a3_cube')
+          .replace('a3_wu1 #a3_cube','a3_wu1 -a3_cube -a3_cube -a3_cube')
+          .replace('a3_spire_roof -a3_cube','a3_spire_roof #a3_cube #a3_cube #a3_cube');
         routes[9]=routes[9].replace('#crown_bar #sun_wheel','#crown_bar crown_bar0 crown_bar1 -sun_wheel:far #sun_wheel #sun_wheel:far')
           .replace('ferry','#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
           .replace('far_top','-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a')

@@ -149,6 +149,9 @@ export function inspector(g) {
         decks.push(box(mesh, tile.id, m));
         const trim = tile.object.children[1];
         if (trim?.isMesh) decks.push(box(trim, tile.id + '/trim', m));
+        for (const part of tile.object.children) {
+          if (part.userData.ridingTongue) decks.push(box(part,tile.id+'/tongue',m));
+        }
         if (m.inTransit) {
           seen.add(m.id);
           if (builder.graph.isNodeActive(builder.graph.nodes.get(tile.id))) throw Error('Live moving node ' + tile.id);

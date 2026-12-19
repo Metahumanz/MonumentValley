@@ -7,7 +7,7 @@ export const milestones = [
   'plate west5 west2 gate_stone rf_c act_portal a2_la_tile a2_m3 dv_c a2_west_hub a2_bf_c goal',
   'shrine_seal e_roof_s nw_tower act_portal west_shrine e_top1 north_terrace act2_portal a3_west_shrine a3_east_shrine a3_wr_3 a3_roof_key goal',
   'high_seal plate act_portal fb_tile tide_toggle dry_2 dry_1 core_seal buoy_gate ca_c core_lift_top goal',
-  'wall_e_seal west_wall_seal act_portal a2_wall_clutch ob_c a2_top act2_portal a3_wall_seal a3_north_pier goal',
+  'wall_e_seal west_wall_seal act_portal a2_wall_clutch ob_c a2_top act2_portal a3_cube_face a3_as_c a3_wall_seal a3_wu1 a3_spire_roof a3_spire_n a3_north_pier goal',
   'key_0 ferry wind_seat wind_seal wind_pier_0 high_seal act1_portal near_top reed_bar1 far_top landing west_bank shuttle act2_portal toe clock_seat sky_roof west_reed1 choir_seal gallery east_reed1 gallery_end east_pier crown_bar1 north_seal reed_key_0 summit_top goal'
 ].map(line => line.split(' '));
 
@@ -24,6 +24,10 @@ export const returnStrokes = {
     ['core_seal','buoy_gate','float_barge'],
     ['core_seal','buoy_gate','sluice'],
     ['buoy_gate','core_lift_top','float_barge']
+  ],
+  9: [
+    ['a3_wall_seal','a3_spire_roof','a3_cube'],
+    ['a3_spire_roof','a3_spire_n','a3_cube']
   ],
   10: [
     ['far_top','landing','reed_bar'],

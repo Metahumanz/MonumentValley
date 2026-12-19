@@ -12,6 +12,8 @@
 //     sideways from a vertical wall archway inside the 2-block-thick Marble Citadel,
 //     decouple the Moon Astrolabe on the wall, climb the stepped wall facade, and
 //     align View 3 to the floating Star Crown Sanctuary.
+//   Act III: The entrance drum also turns a riding surface on the west spire.
+//     Turn from wall to roof, then use its counterweight to reach the star wing.
 
 import {
   arch, archNiche, dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, prismRelay,
@@ -21,7 +23,7 @@ import {
 import { facet } from '../core/materials.js';
 import { orbitControl } from '../core/orbitControls.js';
 import { Rotator, FoldingWing, coupleRotators } from '../mechanisms.js';
-import { passageDeck, buildPalaceWallWing } from './crossings.js';
+import { passageDeck, buildPalaceWallWing, drivenStep } from './crossings.js';
 import { sound } from '../audio.js';
 
 const V = THREE.Vector3;
@@ -505,9 +507,12 @@ export const level9 = {
     c3(0, 4, -6, { walkable: false, palette: 'indigo' });
 
     // 3. Upper West Spire (x = -2, y = 7) & North Spire Pier
-    c3(-2, 7, 1, { walkable: false, palette: 'violet' });
-    const a3SpireRoof = c3(-2, 7, 0, { id: 'a3_spire_roof' });
-    const a3SpireN = c3(-2, 7, -1, { id: 'a3_spire_n' });
+    c3(-2, 6, 1, { walkable: false, palette: 'violet' });
+    c3(-2, 6, 0, { walkable: false });
+    c3(-2, 4.36,-1,{ walkable:false,palette:'indigo' });
+    const a3SpireRoof = b.wallTile(-2,7,0,UP,{id:'a3_spire_roof',pal:marble,
+      inlayPal:marble,walkDir:Z_NEG,railPal:gold,trimStart:.16,act:3}).id;
+    const a3SpireN = 'a3_spire_n';
     c3(-2, 5.85, -2, { walkable: false, palette: 'indigo' }); // submerged pier under a3_star_wing
     const a3NorthPier = c3(-2, 7, -5, { id: 'a3_north_pier' });
     c3(-2, 7, -6, { walkable: false, palette: 'indigo' });
@@ -529,8 +534,7 @@ export const level9 = {
     // View 1 West Spire Wall Gallery (x = -2.5, normal -X)
     b.wallTile(-2.5, 5.5, 1, X_NEG, { id: 'a3_p_wall', pal: marble, inlayPal: marble, walkDir: Z_NEG, railPal: gold, act: 3 });
     b.wallTile(-2.5, 5.5, 0, X_NEG, { id: 'a3_wall_seal', pal: indigo, inlayPal: gold, walkDir: Z_NEG, railPal: gold, act: 3 });
-    b.wallTile(-2.5, 6.5, 0, X_NEG, { id: 'a3_wu1', pal: marble, inlayPal: marble, steps: true, walkDir: UP, railPal: gold, trimEnd: 0.16, act: 3 });
-    b.gravityCornerTrim(new V(-2.5, 7.0, 0), X_NEG, UP, gold, act3.group, 3, {
+    b.gravityCornerTrim(new V(-2, 7.0, .5), Z_POS, UP, gold, act3.group, 3, {
       kind: 'convex', radius: 0.21, stonePal: marble, clickTileId: 'a3_spire_roof'
     });
 
@@ -556,9 +560,71 @@ export const level9 = {
     }).attach(act3.group);
     a3Cube.group.add(new THREE.Mesh(facet(new THREE.CylinderGeometry(0.45, 0.45, 0.90, 16)), indigo.material));
     a3Cube.group.add(new THREE.Mesh(facet(new THREE.CylinderGeometry(0.475, 0.475, 0.14, 16)), gold.material));
-    a3Cube.addTile(0, 0, 0.5, 'a3_cube_face', marble, {
-      normal: Z_POS, thickness: 0.12, w: 0.84, d: 0.84, inlay: false
+    // A single input shaft has two drums. Sharing the tile owner makes
+    // rotation, cancellation, rider gravity and crossing protection identical.
+    const upper = new THREE.Group();
+    upper.position.set(-2,6.5,0);
+    act3.group.add(upper);
+    upper.add(new THREE.Mesh(facet(new THREE.CylinderGeometry(.45,.45,.93,24)),indigo.material));
+    for (const part of [upper,a3Cube.group]) {
+      for (const y of [-.326,.326]) {
+        const band = new THREE.Mesh(new THREE.CylinderGeometry(.463,.463,.064,24),gold.material);
+        band.position.y = y;
+        part.add(band);
+      }
+    }
+    function ridingShoe(parent,id) {
+      // A low shoulder and a central tongue leave the rider's head
+      // exposed on the return sweep. Keep the full square touch volume.
+      const seat = a3Cube.addTile(0,0,.5,id,marble,{
+        parent,normal:Z_POS,thickness:.12,w:.84,d:.53,inlay:false
+      });
+      for (const slab of seat.children) slab.position.z=.175;
+      const tongue = new THREE.Mesh(new THREE.BoxGeometry(.30,.112,.18),marble.material);
+      tongue.position.set(0,-.056,-.176);
+      tongue.userData.ridingTongue = true;
+      seat.add(tongue);
+      for (const x of [-.36,.36]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(.056,.034,.51),gold.material);
+        rail.position.set(x,.015,.175);
+        seat.add(rail);
+      }
+      const target = new THREE.Mesh(new THREE.BoxGeometry(.88,.14,.88),
+        new THREE.MeshBasicMaterial({visible:false,side:THREE.DoubleSide}));
+      target.position.y=-.048;
+      seat.add(target);
+    }
+    ridingShoe(a3Cube.group,'a3_cube_face');
+    ridingShoe(upper,'a3_wu1');
+    // An eccentric bearing brings the inlet drum clear of the wall on
+    // the back half of its revolution, even with a rider on the far side.
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(.46,.092,1.53),indigo.material);
+    stock.position.set(0,1.002,2.52);
+    act3.group.add(stock);
+    for (const x of [-.207,.207]) {
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(.052,.096,1.54),gold.material);
+      rack.position.x = x;
+      stock.add(rack);
+    }
+    // Leave room behind the spire for the rear quadrant of the rider's
+    // sweep. Only the west-facing detent raises the landing onto the roof.
+    const northShoe = drivenStep(b,a3Cube,a3SpireN,[-2,7,-1],'marble',1.46,()=>{
+      const angle = upper.rotation.y = a3Cube.group.rotation.y;
+      const rear = Math.max(0,-Math.cos(angle));
+      a3Cube.group.position.z = 2 + rear;
+      a3Cube.updateNodes();
+      // On a backwards approach the north shoe must stay low until the
+      // rim and the rider have both swept past it.
+      return THREE.MathUtils.smoothstep(-Math.sin(angle),rear>0 ? .97 : .28,1);
     });
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,2.56,12),violet.material);
+    stem.position.set(-2,5.59,-1);
+    northShoe.add(stem);
+    for (const y of [6.3,6.49]) {
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(.34,.34,.083,12),gold.material);
+      collar.position.set(-2,y,-1);
+      northShoe.add(collar);
+    }
     a3Cube.updateNodes();
 
     const a3Astro = new Rotator({
@@ -611,7 +677,10 @@ export const level9 = {
     g.chain([a3Entry, a3S1, a3S2, 'a3_ws1']);
     g.chain(['a3_we1', 'a3_we2', 'a3_we_up1', 'a3_we_up2', a3Mid, a3MidN]);
     g.chain(['a3_as_w', 'a3_as_c', 'a3_as_e']);
-    g.chain(['a3_p_wall', 'a3_wall_seal', 'a3_wu1', a3SpireRoof, a3SpireN]);
+    g.link('a3_p_wall', 'a3_wall_seal');
+    g.rule(['a3_wall_seal','a3_wu1'],()=>a3Cube.stepIndex===3);
+    g.rule(['a3_wu1',a3SpireRoof],()=>a3Cube.stepIndex===0);
+    g.link(a3SpireRoof,a3SpireN);
     g.chain(['a3_sw_1', 'a3_sw_2', 'a3_sw_3']);
     g.chain([a3CrownOpt, a3Goal]);
 
@@ -641,10 +710,6 @@ export const level9 = {
     const wallLamp3E = lantern({ color: 0xffe4a0, post: 0.42 });
     wallLamp3E.quaternion.setFromUnitVectors(UP, X_POS);
     b.decor(wallLamp3E, { x: 0.5, y: 2.5, z: 1, w: 0.4, h: 0.85, d: 0.4, normal: X_POS, name: 'wallLamp3E', soft: true, act: 3 });
-
-    const wallLamp3W = lantern({ color: 0xffe4a0, post: 0.42 });
-    wallLamp3W.quaternion.setFromUnitVectors(UP, X_NEG);
-    b.decor(wallLamp3W, { x: -2.5, y: 6.5, z: 1, w: 0.4, h: 0.85, d: 0.4, normal: X_NEG, name: 'wallLamp3W', soft: true, act: 3 });
 
     b.decor(dome({ roof: 'star', radius: 0.42, height: 1.10, bodyPal: indigo, gold: 0xffe0a0 }),
       { x: 2, y: 0, z: 2, w: 0.86, h: 1.55, d: 0.86, name: 'a3EntryDome', act: 3 });
