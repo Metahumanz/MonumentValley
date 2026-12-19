@@ -46,7 +46,8 @@ export async function captureViews(cdp, dir) {
         routes[6] = routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall');
         routes[7] = routes[7].replace('#tower_latch -float_barge core_seal','#tower_latch quay_5 -float_barge dry_3 #float_barge -float_barge core_seal').replace('high_seal #gate_mid','high_seal -gate_bridge #gate_bridge #gate_mid').replace('#tower_latch', '#float_barge -float_barge #tower_latch');
         routes[7] = routes[7].replace('core_seal tide_toggle #float_barge #sluice',
-          'core_seal tide_toggle #sluice #float_barge #float_barge -float_barge #sluice #sluice');
+          'core_seal tide_toggle #sluice #float_barge #float_barge -float_barge #sluice #sluice')
+          .replace('#core_arm ca_c -float_barge','#core_arm -float_barge #float_barge buoy_gate ca_c -float_barge #float_barge ca_w -float_barge');
         routes[8] = routes[8].replace('a3_north_pier #a3_star_wing @3 -a3_astro','a3_north_pier @3 -a3_astro #a3_star_wing -a3_star_wing #a3_star_wing').replace('-star_wing', '-star_wing #star_wing -star_wing');
         routes[9]=routes[9].replace('#crown_bar #sun_wheel','#crown_bar crown_bar0 crown_bar1 -sun_wheel:far #sun_wheel #sun_wheel:far')
           .replace('ferry','#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
@@ -560,7 +561,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         age.set('raft', tick);
         if (tick % 10 === 1) names.push('cross-' + String(tick).padStart(2,'0'));
       }
-      if (id === 8 && ['high_seal','core_lift_top'].includes(action)) {
+      if (id === 8 && ['high_seal','ca_c','core_lift_top'].includes(action)) {
         const key = action === 'high_seal' ? 'roof_arm' : 'core_arm';
         const arm = mechanisms.find(m => m.id === key);
         const center = arm.group.position;
@@ -571,6 +572,12 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       }
       for (const m of mechanisms) {
         if (!m.inTransit || seen.has(m)) continue;
+        // Save the passive counterweight stroke and the rider's lift separately.
+        if (m.id==='core_lift' && !m.moving && !m.dragging) {
+          const key='lift-counterweight';
+          if (m.group.position.y<.65 && !seen.has(key)) { names.push(key); seen.add(key); }
+          continue;
+        }
         const elapsed = (age.get(m) || 0) + 20;
         age.set(m, elapsed);
         const at = m.id === 'fallen_tower' ? 540 : m.isOpen !== undefined ? 320 : m.stations ? 280 : m.positions ? 180 : 80;

@@ -8,7 +8,8 @@
 //     2. Drain the Tide (y = 0) to expose the submerged Sluice Causeway and
 //        restore the mural arch to lower the tower, then reach the North Lock Seal.
 //     3. Catch the twin floats on the rising tide, then tow them into
-//        the western gate and cross the aqueduct to the lift.
+//        the western gate. Once on the aqueduct, release the floats
+//        to bring the counterweighted lift level with the far end.
 
 import { lockFloat, tideRuin } from './tideRuin.js';
 import { brokenBelfry } from '../core/ruins.js';
@@ -428,6 +429,19 @@ export const level8 = {
     coreLift.group.add(tidalRuinLift({
       shaftDepth: 5.5, pal: teak, stonePal: stone, trimPal: gold
     }));
+    // The same twin cylinders flank the opposite end of the aqueduct.
+    // Their collars stay above the water even at the bottom of the stroke.
+    block(coreLift.group,gold,.5,.12,.76,.685,-.12,-.34);
+    for (const z of [-.53,-.15]) {
+      const ram = new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,.67,12),warm.material);
+      ram.position.set(.81,.08,z);
+      coreLift.group.add(ram);
+      for (const y of [.184,.278]) {
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(.154,.154,.052,12),gold.material);
+        collar.position.y = y;
+        ram.add(collar);
+      }
+    }
     coreLift.locked = true;
 
     let tideHigh = true;
@@ -449,8 +463,10 @@ export const level8 = {
     g.rule([a2PortalA, buoyGate], gangwayReady);
     g.rule([buoyGate, 'ca_w'], () => gangwayReady() && coreArm.stepIndex === 0);
     g.rule([buoyGate, 'ca_e'], () => gangwayReady() && coreArm.stepIndex === 2);
-    g.rule(['ca_e', 'core_lift_top'], () => coreUnlocked && coreArm.stepIndex === 0 && coreLift.index === 0);
-    g.rule(['ca_w', 'core_lift_top'], () => coreUnlocked && coreArm.stepIndex === 2 && coreLift.index === 0);
+    const levelWithLift = () => coreUnlocked && !coreLift.inTransit && coreLift.index === 0 &&
+      Math.abs(coreLift.group.position.y-1)<1e-6;
+    g.rule(['ca_e', 'core_lift_top'], () => coreArm.stepIndex === 0 && levelWithLift());
+    g.rule(['ca_w', 'core_lift_top'], () => coreArm.stepIndex === 2 && levelWithLift());
     g.rule(['core_lift_top', goalCell], () => coreUnlocked && coreLift.index === 1);
 
     // Act II decor
@@ -603,9 +619,14 @@ export const level8 = {
       const x = floatBarge.group.position.x;
       // A partial stroke previews the lift without committing a catch.
       floats.sync(x,low,carrying || (!tideHigh && overHooks()));
-      const west = coreUnlocked ? THREE.MathUtils.smoothstep(-x,1.08,2) : 0;
-      buoyGroup.position.y = -1.12 * (1 - west * (1-low) * (carrying ? 1 : .46));
+      const west = coreUnlocked ? THREE.MathUtils.smoothstep(-x,.28,2) : 0;
+      const stroke = west * (1-low) * (carrying ? 1 : .46);
+      buoyGroup.position.y = -1.12 * (1 - stroke);
       buoyTerrain.syncNodes();
+      if (coreLift.index===0 && !coreLift.dragging && !coreLift.moving) {
+        coreLift.group.position.y = 1 - .78 * stroke;
+        coreLift.updateNodes();
+      }
     };
     syncGangway(0);
     // Local dock shoes compress under the stern cam. The matching
@@ -684,8 +705,11 @@ export const level8 = {
     tidePull.onChange = () => { moveWater(); syncDrive(); };
     tidePull.supportsTile = id => (id && id !== tideToggle) || floatBarge.inTransit ||
       coreArm.inTransit || ruin.busy();
-    floatBarge.supportsTile = id => tidePull.inTransit || ruin.busy() || coreArm.inTransit || id === 'dry_4' || id === buoyGate || coreLift.inTransit ||
-      (id === 'core_lift_top' && coreLift.index === 1);
+    for (const partner of [floatBarge,tidePull]) {
+      coreLift.coupledPartners.push({partner, isEnabled:()=>coreUnlocked});
+    }
+    floatBarge.supportsTile = id => tidePull.inTransit || ruin.busy() || coreArm.inTransit ||
+      coreLift.moving || coreLift.dragging || id === 'dry_4' || id === buoyGate || id === 'core_lift_top';
 
     const activateCoreSeal = () => {
       if (coreUnlocked) return;
@@ -718,6 +742,7 @@ export const level8 = {
       syncDrive();
       syncSluiceGrip();
       syncGangway(tideHigh ? 0 : 1);
+      if (!floatBarge.inTransit) g.refresh();
     };
 
     return {

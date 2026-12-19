@@ -722,7 +722,8 @@ const recovery = [
   [7, routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall').replace('-north_wing', '-north_wing #north_wing -north_wing')],
   [8, routes[7].replace('#tower_latch', '#float_barge -float_barge #tower_latch').replace('core_seal', 'core_seal #float_barge -float_barge')],
   [8, routes[7].replace('core_seal tide_toggle #float_barge #sluice',
-    'core_seal tide_toggle #sluice #float_barge #float_barge -float_barge #sluice #sluice')],
+    'core_seal tide_toggle #sluice #float_barge #float_barge -float_barge #sluice #sluice')
+    .replace('#core_arm ca_c -float_barge','#core_arm -float_barge #float_barge buoy_gate ca_c -float_barge #float_barge ca_w -float_barge')],
   [9, routes[8].replace('-star_wing', '-star_wing #star_wing -star_wing').replace('a2_roof_n', 'a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_roof_n')],
   [10, routes[9].replace('ferry', '#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
     .replace('far_top', '-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a')
@@ -994,6 +995,17 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         assert.equal(Math.abs(lvlGraph.pos('buoy_gate').y-1)<.01,loaded);
         assert.equal(game.builder.group.getObjectByName('lockFloat').position.x,carrying ? 2-2*station : 0);
         const lift = mechanisms.find(m => m.id === 'core_lift');
+        const ferry = control('float_barge');
+        assert.ok(ferry.isBlockedByRider('buoy_gate') && ferry.isBlockedByRider('core_lift_top'));
+        assert.ok(ferry.isBlockedByRider('ca_e',true,'buoy_gate'));
+        if (loaded) {
+          assert.ok(lvlGraph.pos('core_lift_top').y < .25);
+          assert.equal(lvlGraph.findPath('ca_c','core_lift_top'),null);
+        }
+        if (here()==='ca_c' && !loaded) {
+          assert.ok(lvlGraph.findPath('ca_c','core_lift_top'));
+          assert.equal(lvlGraph.findPath('ca_c','buoy_gate'),null);
+        }
         if (token === 'tide_toggle' || token === 'core_seal') assert.ok(lift.locked);
         if (here() === 'core_lift_top') assert.ok(!lift.locked);
       }
