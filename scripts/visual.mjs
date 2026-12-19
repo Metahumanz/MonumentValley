@@ -62,6 +62,9 @@ export async function captureViews(cdp, dir) {
     const { acts, views } = await cdp.evalJs(`(() => {
       const g = window.gameInstance;
       g.loadLevel(${id}, {showCurtain:false});
+      // The RAF loop is stopped, but the first act's wall-clock arrival
+      // cue would still fire between captures and freeze in the next act.
+      g.levelFlow._fx.clearTimers();
       TWEEN.update(TWEEN.now()+2000);
       return {acts:g.builder.acts.size ? [...g.builder.acts.keys()] : [0], views:g.levelFlow.isRotatable()?4:1};
     })()`);
