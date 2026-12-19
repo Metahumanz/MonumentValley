@@ -68,6 +68,21 @@ export function inspector(g) {
         const key = [a.id, id].sort().join('/');
         docks.add(key);
         const delta = a.position.clone().sub(b.position);
+        const na = a.normal, nb = b.normal;
+        if (na && nb && Math.abs(na.dot(nb)) < 0.2) {
+          const da = Math.abs(Math.abs(delta.dot(na)) - 0.5);
+          const db = Math.abs(Math.abs(delta.dot(nb)) - 0.5);
+          const perp = delta.clone().addScaledVector(na, -delta.dot(na)).addScaledVector(nb, -delta.dot(nb)).length();
+          if (da > 0.03 || db > 0.03 || perp > 0.03) gaps.set(key, delta.toArray());
+          continue;
+        }
+        if (na && na.y < 0.99) {
+          const nd = Math.abs(delta.dot(na));
+          delta.addScaledVector(na, -delta.dot(na));
+          const man = Math.abs(delta.x) + Math.abs(delta.y) + Math.abs(delta.z);
+          if (nd > 0.03 || Math.abs(man - 1) > 0.03) gaps.set(key, delta.toArray());
+          continue;
+        }
         const k = Math.abs(delta.y) > 0.9 ? delta.y : 0;
         const x = Math.abs(delta.x - k * sx), z = Math.abs(delta.z - k * sz);
         if (Math.min(x,z) > 0.02 || Math.abs(Math.max(x,z) - 1) > 0.02 ||
@@ -149,8 +164,8 @@ export function inspector(g) {
       const cover = stone.find(item => sightline.intersectsBox(item.bounds));
       if (cover) hidden.set(m.id + '/grip', cover.name);
     }
-    const head = g.ida.group.position.clone();
-    head.y += 0.59;
+    const up = new THREE.Vector3(0, 1, 0);
+    const head = g.ida.group.position.clone().addScaledVector(g.ida.surfaceNormal || up, 0.59);
     const ray = new THREE.Ray(head, direction);
     const target = new THREE.Vector3();
     for (const item of [...stone, ...decks]) {

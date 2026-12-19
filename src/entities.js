@@ -68,6 +68,20 @@ function planFootfalls(from, to, a, b, distance, rise, continuing, through) {
 
 const smooth = x => x * x * (3 - 2 * x);
 const shortestTurn = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+const WORLD_UP = new THREE.Vector3(0, 1, 0);
+
+function _basisQuat(up, forward) {
+  const u = up.clone().normalize();
+  const f = (forward ? forward.clone() : new THREE.Vector3(0, 0, 1));
+  f.addScaledVector(u, -f.dot(u));
+  if (f.lengthSq() < 1e-6) {
+    f.set(0, 0, 1).addScaledVector(u, -u.z);
+    if (f.lengthSq() < 1e-6) f.set(1, 0, 0).addScaledVector(u, -u.x);
+  }
+  f.normalize();
+  const r = new THREE.Vector3().crossVectors(u, f).normalize();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(r, u, f));
+}
 
 export class Ida {
   constructor() {
@@ -264,11 +278,46 @@ export class Ida {
     this.presenceMat = presenceMat;
 
     this.gown = skirt;
+    this.surfaceNormal = new THREE.Vector3(0, 1, 0);
+    this._surfaceForward = new THREE.Vector3(0, 0, 1);
     this.resetStride();
     this.addOcclusionSilhouette();
     this.currentTileId = null;
     this.nextTileId = null;
     this._isCrossingIllusion = false;
+  }
+
+  orientOnSurface(normal, forward = null) {
+    const u = (normal || WORLD_UP).clone().normalize();
+    const f = (forward ? forward.clone() : this._surfaceForward.clone());
+    f.addScaledVector(u, -f.dot(u));
+    if (f.lengthSq() < 1e-6) {
+      f.set(0, 0, 1).addScaledVector(u, -u.z);
+      if (f.lengthSq() < 1e-6) f.set(1, 0, 0).addScaledVector(u, -u.x);
+    }
+    f.normalize();
+    this.group.quaternion.copy(_basisQuat(u, f));
+    this.surfaceNormal.copy(u);
+    this._surfaceForward.copy(f);
+    return this.group.quaternion.clone();
+  }
+
+  _poseSurfaceStride(p, cycles = 1, clearance = 0.075) {
+    const phase = p * cycles * 2;
+    const beat = Math.min(cycles * 2 - 1, Math.floor(phase));
+    const f = phase - beat;
+    const swing = Math.sin(Math.PI * f);
+    const side = beat % 2 ? -1 : 1;
+    const stride = THREE.MathUtils.lerp(-0.18, 0.18, smooth(f));
+    this.body.position.set(side * swing * 0.016, swing * 0.02, 0);
+    this.body.rotation.set(0.04 * swing, side * 0.07 * swing, -side * swing * 0.04);
+    this.drape(side * swing, swing * 0.9, swing);
+    this.cape.rotation.set(0.16 * swing, -side * 0.14 * swing, side * 0.04 * swing);
+    this.hatRig.rotation.x = -0.06 - 0.06 * swing;
+    for (const leg of this.legs) {
+      const planted = leg.side === side;
+      this.poseLeg(leg, planted ? -stride * 0.5 : stride, planted ? 0 : swing * clearance, planted ? 0 : swing);
+    }
   }
 
   addOcclusionSilhouette() {
@@ -395,6 +444,9 @@ export class Ida {
     this._greeting = false;
     this._celebrating = false;
     this.group.scale.setScalar(IDA_SCALE);
+    this.group.quaternion.identity();
+    this.surfaceNormal.set(0, 1, 0);
+    this._surfaceForward.set(0, 0, 1);
     this.gown.scale.set(1, 1, 1);
     this.gown.position.y = 0.305;
     this.resetStride();
@@ -493,9 +545,10 @@ export class Ida {
     }
   }
 
-  setPosition(x, y, z) {
+  setPosition(x, y, z, normal = null) {
     this.stopImmediate();
     this.group.position.set(x, y, z);
+    if (normal) this.orientOnSurface(normal);
   }
 
   /**
@@ -536,9 +589,13 @@ export class Ida {
         this.headGroup.rotation.set(0, 0, 0);
       }
       this.hatRig.rotation.x = -0.06;
-      this.group.rotation.z = 0;
+      if (this.surfaceNormal.y > 0.99) {
+        this.group.rotation.x = 0;
+        this.group.rotation.z = 0;
+      }
       this.shadow.scale.set(1, 1, 1);
       this.shadow.material.opacity = 0.26;
+      this.shadow.visible = this.surfaceNormal.y > 0.99;
       if (completedAll && onDone) onDone();
     };
 
@@ -589,6 +646,8 @@ export class Ida {
 
       const from = (graph && graph.pos(curStep.id)) ? graph.pos(curStep.id).clone() : curStep.position.clone();
       const to = (graph && graph.pos(nextStep.id)) ? graph.pos(nextStep.id).clone() : nextStep.position.clone();
+      const nA = (graph?.nodes?.get(curStep.id)?.normal || WORLD_UP).clone().normalize();
+      const nB = (graph?.nodes?.get(nextStep.id)?.normal || WORLD_UP).clone().normalize();
 
       // Handle Portal Doorway transition (physically walk INTO doorway A -> emerge OUT OF doorway B)
       if (graph && graph.isPortal && graph.isPortal(curStep.id, nextStep.id)) {
@@ -604,7 +663,7 @@ export class Ida {
         const enterPt = from.clone().addScaledVector(intoA, 0.92);
         const emergeStart = to.clone().addScaledVector(intoB, 0.92);
 
-        this.group.rotation.y = Math.atan2(intoA.x, intoA.z);
+        this.orientOnSurface(nA, intoA);
         const inObj = { t: 0 };
         const tIn = new TWEEN.Tween(inObj)
           .to({ t: 1 }, 210)
@@ -615,19 +674,20 @@ export class Ida {
           })
           .onComplete(() => {
             this.group.position.copy(emergeStart);
-            this.group.rotation.y = Math.atan2(-intoB.x, -intoB.z);
+            this.orientOnSurface(nB, intoB.clone().negate());
             const outObj = { t: 0 };
             const tOut = new TWEEN.Tween(outObj)
               .to({ t: 1 }, 260)
               .easing(TWEEN.Easing.Cubic.Out)
               .onUpdate(() => {
                 this.group.position.lerpVectors(emergeStart, to, outObj.t);
-                this.group.position.y += Math.sin(outObj.t * Math.PI) * 0.04;
+                this.group.position.addScaledVector(nB, Math.sin(outObj.t * Math.PI) * 0.04);
                 this.group.scale.setScalar(THREE.MathUtils.lerp(0.14, IDA_SCALE, outObj.t));
               })
               .onComplete(() => {
                 this.group.position.copy(to);
                 this.group.scale.setScalar(IDA_SCALE);
+                this.surfaceNormal.copy(nB);
                 this._isCrossingIllusion = false;
                 this.nextTileId = null;
                 i++;
@@ -642,6 +702,133 @@ export class Ida {
         this._activeTweens = [tIn];
         return;
       }
+
+      // 90-degree Curved Gravity Ramp transition (floor <-> wall or wall <-> roof/adjacent wall)
+      if (Math.abs(nA.dot(nB)) < 0.2) {
+        if (continuing) this.resetStride();
+        continuing = false;
+        this.nextTileId = nextStep.id;
+        this._isCrossingIllusion = false;
+        const d = to.clone().sub(from);
+        const projB = d.dot(nB);
+        const sign = Math.sign(projB) || 1;
+        const isConcave = sign < 0;
+        const corner = from.clone().addScaledVector(nB, projB);
+        const fwdA = nB.clone().multiplyScalar(sign).normalize();
+        const fwdB = nA.clone().multiplyScalar(-sign).normalize();
+        const qStart = this.group.quaternion.clone();
+        const qA = _basisQuat(nA, fwdA);
+        const qB = _basisQuat(nB, fwdB);
+
+        const cOff = isConcave ? 0.46 : 0.14;
+        const arcR = isConcave ? 0.46 : 0.215;
+        const arcCenter = isConcave
+          ? corner.clone().addScaledVector(nA, cOff).addScaledVector(nB, cOff)
+          : corner.clone().addScaledVector(nA, -cOff).addScaledVector(nB, -cOff);
+        const pEnter = arcCenter.clone().addScaledVector(nA, isConcave ? -arcR : arcR);
+        const pExit = arcCenter.clone().addScaledVector(nB, isConcave ? -arcR : arcR);
+
+        const prog = { t: 0 };
+        let stepped = false;
+        this.presenceRing.visible = false;
+        this.shadow.visible = false;
+        const moveTw = new TWEEN.Tween(prog)
+          .to({ t: 1 }, 460)
+          .onUpdate(() => {
+            const p = prog.t;
+            if (p < 0.12) {
+              const u = p / 0.12;
+              this.group.position.lerpVectors(from, pEnter, u);
+              this.group.quaternion.copy(qStart).slerp(qA, smooth(u));
+            } else if (p <= 0.88) {
+              const u = (p - 0.12) / 0.76;
+              const theta = u * (Math.PI / 2);
+              const rad = isConcave ? -arcR : arcR;
+              this.group.position.copy(arcCenter)
+                .addScaledVector(nA, rad * Math.cos(theta))
+                .addScaledVector(nB, rad * Math.sin(theta));
+              this.group.quaternion.copy(qA).slerp(qB, smooth(u));
+              if (!stepped && u >= 0.5) {
+                stepped = true;
+                sound.playStep();
+              }
+            } else {
+              const u = (p - 0.88) / 0.12;
+              this.group.position.lerpVectors(pExit, to, u);
+              this.group.quaternion.copy(qB);
+            }
+            this._poseSurfaceStride(p, 1, 0.068);
+          })
+          .onComplete(() => {
+            this.group.position.copy(to);
+            this.group.quaternion.copy(qB);
+            this.surfaceNormal.copy(nB);
+            this._surfaceForward.copy(fwdB);
+            this.resetStride();
+            this.shadow.visible = nB.y > 0.99;
+            this.nextTileId = null;
+            i++;
+            this.currentTileId = steps[i].id;
+            if (onEnter) onEnter(steps[i], steps[i - 1].id);
+            advance(moveTw);
+          });
+        if (previous) previous.chain(moveTw);
+        else moveTw.start();
+        this._activeTweens = [moveTw];
+        return;
+      }
+
+      // Wall or ceiling straight walk (same surface normal, not upright Y-up)
+      if (nA.y <= 0.99 && nB.y <= 0.99) {
+        if (continuing) this.resetStride();
+        continuing = false;
+        this.nextTileId = nextStep.id;
+        this._isCrossingIllusion = false;
+        const delta = to.clone().sub(from);
+        const dist = Math.max(0.01, delta.length());
+        const fwd = delta.clone().addScaledVector(nA, -delta.dot(nA));
+        if (fwd.lengthSq() < 1e-6) fwd.copy(this._surfaceForward);
+        fwd.normalize();
+        const qStart = this.group.quaternion.clone();
+        const qTarget = _basisQuat(nA, fwd);
+        const dur = Math.max(220, dist * FLAT_MS);
+        const prog = { t: 0 };
+        let stepped = false;
+        this.presenceRing.visible = false;
+        this.shadow.visible = false;
+        const moveTw = new TWEEN.Tween(prog)
+          .to({ t: 1 }, dur)
+          .onUpdate(() => {
+            const p = prog.t;
+            this.group.position.lerpVectors(from, to, p);
+            const turnP = smooth(Math.min(1, p * 3.2));
+            this.group.quaternion.copy(qStart).slerp(qTarget, turnP);
+            this._poseSurfaceStride(p, Math.max(1, Math.round(dist)), 0.068);
+            if (!stepped && p >= 0.5) {
+              stepped = true;
+              sound.playStep();
+            }
+          })
+          .onComplete(() => {
+            this.group.position.copy(to);
+            this.group.quaternion.copy(qTarget);
+            this.surfaceNormal.copy(nB);
+            this._surfaceForward.copy(fwd);
+            this.resetStride();
+            this.shadow.visible = false;
+            this.nextTileId = null;
+            i++;
+            this.currentTileId = steps[i].id;
+            if (onEnter) onEnter(steps[i], steps[i - 1].id);
+            advance(moveTw);
+          });
+        if (previous) previous.chain(moveTw);
+        else moveTw.start();
+        this._activeTweens = [moveTw];
+        return;
+      }
+
+      this.surfaceNormal.copy(nB);
 
       const stairAt = id => graph?.nodes?.get(id)?.stairDir;
       const fromStair = stairAt(curStep.id), toStair = stairAt(nextStep.id);
@@ -787,6 +974,9 @@ export class Ida {
         })
         .onComplete(() => {
           this.group.position.copy(to);
+          const endYaw = this.group.rotation.y;
+          this._surfaceForward.set(Math.sin(endYaw), 0, Math.cos(endYaw));
+          this.surfaceNormal.copy(nB);
           if ((beats - (strideThrough && toStair ? 1 : 0)) % 2) lead = -lead;
           if (strideThrough && !toStair) sound.playStep();
           continuing = !!strideThrough;

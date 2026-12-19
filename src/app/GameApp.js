@@ -62,7 +62,7 @@ export class GameApp {
       callbacks: {
         onTapTile: (nodeId) => this.tapTile(nodeId),
         onInteraction: () => this.stats.recordInteraction(),
-        onHighlightTile: (pos, accent) => this._showHighlight(pos, accent),
+        onHighlightTile: (pos, accent, nodeId) => this._showHighlight(pos, accent, nodeId),
         onClearHighlight: () => this._clearHighlight(),
         onBeginOrbit: () => {
           this.cameraRig.beginOrbit(this.builder, this.activeAct);
@@ -232,9 +232,12 @@ export class GameApp {
     }
   }
 
-  _showHighlight(pos, accent) {
+  _showHighlight(pos, accent, nodeId = null) {
     if (!this.highlight) return;
-    this.highlight.position.set(pos.x, pos.y + 0.02, pos.z);
+    const up = new THREE.Vector3(0, 1, 0);
+    const norm = (nodeId && this.builder?.graph?.nodes?.get(nodeId)?.normal) || up;
+    this.highlight.position.copy(pos).addScaledVector(norm, 0.02);
+    this.highlight.quaternion.setFromUnitVectors(up, norm);
     this.highlight.visible = true;
     const c = new THREE.Color(accent || 0xffffff);
     this.highlightDisc.material.color.copy(c);
@@ -247,12 +250,16 @@ export class GameApp {
 
   _spawnTapRipple(nodeId) {
     if (!this.tapRipple || !this.builder) return;
-    const pos = this.builder.graph.pos(nodeId);
+    const node = this.builder.graph.nodes.get(nodeId);
+    const pos = node?.position;
     if (!pos) return;
+    const up = new THREE.Vector3(0, 1, 0);
+    const norm = node.normal || up;
     const accent = new THREE.Color((this.currentLevel && this.currentLevel.theme && this.currentLevel.theme.accent) || 0xffffff);
     this.tapRippleMat.color.copy(accent);
     this.tapRippleMat.opacity = 0.9;
-    this.tapRipple.position.set(pos.x, pos.y + 0.025, pos.z);
+    this.tapRipple.position.copy(pos).addScaledVector(norm, 0.025);
+    this.tapRipple.quaternion.setFromUnitVectors(up, norm);
     this._rippleTween?.stop();
     this.tapRipple.scale.set(0.45, 0.45, 0.45);
     this.tapRipple.visible = true;

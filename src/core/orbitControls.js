@@ -477,6 +477,18 @@ export function orbitControl({
       armTrim.position.y = wingTopY - 0.05;
       g.add(arm, armCap, armTrim);
     }
+  } else if (resolvedStyle === 'floating_armillary') {
+    // Open floating astrolabe ring (zero solid base slab): fine brass/stone meridian rings + ticks
+    const outerBand = solid(new THREE.TorusGeometry(radius, 0.068, 8, 48).rotateX(Math.PI / 2), brassPal);
+    const innerBand = solid(new THREE.TorusGeometry(radius * 0.88, 0.048, 8, 48).rotateX(Math.PI / 2), accentPal);
+    g.add(outerBand, innerBand);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const tick = solid(new THREE.BoxGeometry(radius * 0.13, 0.035, 0.045), brassPal);
+      tick.position.set(Math.cos(a) * radius * 0.94, 0, Math.sin(a) * radius * 0.94);
+      tick.rotation.y = -a;
+      g.add(tick);
+    }
   }
 
   const detents = [];
@@ -493,9 +505,10 @@ export function orbitControl({
     } else if (resolvedStyle === 'capstan_crank') {
       group.position.set(dx * (radius + 0.18), 0.04, dz * (radius + 0.18));
       built = buildCapstanGrip({ brassPal, accentPal, baseCol: col, glowCol });
-    } else if (resolvedStyle === 'meridian_cradle') {
-      group.position.set(dx * radius, 0.18, dz * radius);
+    } else if (resolvedStyle === 'meridian_cradle' || resolvedStyle === 'floating_armillary') {
+      group.position.set(dx * radius, resolvedStyle === 'floating_armillary' ? 0 : 0.18, dz * radius);
       built = buildMeridianClaspFace({ brassPal, stonePal: accentPal, capPal: warmStonePal, baseCol: col, glowCol });
+      if (resolvedStyle === 'floating_armillary') group.scale.setScalar(0.84);
     } else {
       const wingY = terraceTop + wingBoost - 0.18;
       group.position.set(dx * (radius + 0.02), wingY, dz * (radius + 0.02));

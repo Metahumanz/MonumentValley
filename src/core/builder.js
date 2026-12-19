@@ -73,7 +73,7 @@ export class Builder {
   }
 
   /** Register a decoration with its world-space bounding box. */
-  decor(object3D, { x = 0, y = 0, z = 0, w = 1, h = 1, d = 1, name = 'decor', soft = false, parent = null, noFrame = false, act = undefined, tileId = null } = {}) {
+  decor(object3D, { x = 0, y = 0, z = 0, w = 1, h = 1, d = 1, name = 'decor', soft = false, parent = null, noFrame = false, act = undefined, tileId = null, normal = null } = {}) {
     const resolvedAct = act !== undefined
       ? act
       : (parent && parent.userData && parent.userData.act) || 0;
@@ -268,10 +268,23 @@ export class Builder {
       return object3D;
     }
 
+    let min, max;
+    if (normal && Math.abs(normal.x) > 0.9) {
+      const s = Math.sign(normal.x);
+      min = new THREE.Vector3(s > 0 ? wx : wx - h, wy - w / 2, wz - d / 2);
+      max = new THREE.Vector3(s > 0 ? wx + h : wx, wy + w / 2, wz + d / 2);
+    } else if (normal && Math.abs(normal.z) > 0.9) {
+      const s = Math.sign(normal.z);
+      min = new THREE.Vector3(wx - w / 2, wy - d / 2, s > 0 ? wz : wz - h);
+      max = new THREE.Vector3(wx + w / 2, wy + d / 2, s > 0 ? wz + h : wz);
+    } else {
+      min = new THREE.Vector3(wx - w / 2, wy, wz - d / 2);
+      max = new THREE.Vector3(wx + w / 2, wy + h, wz + d / 2);
+    }
     this.solids.push({
       name,
-      min: new THREE.Vector3(wx - w / 2, wy, wz - d / 2),
-      max: new THREE.Vector3(wx + w / 2, wy + h, wz + d / 2),
+      min,
+      max,
       soft,
       isTrigger,
       isFlatDecal,
@@ -288,6 +301,211 @@ export class Builder {
   /** A tappable walk target or mechanism handle. */
   picker(object, kind, ref, mechanism = null, act = 0) {
     this.pickers.push({ object, kind, ref, mechanism, act });
+  }
+
+  /**
+   * Declare a flush wall-walkable slab seated on vertical masonry at (x, y, z)
+   * with outward surface `normal` and optional `walkDir` direction rails / steps.
+   */
+  wallTile(x, y, z, normal, { id, pal, inlayPal, act = 0, parent = null, steps = false, walkDir = null, railPal = null, trimStart = 0, trimEnd = 0 } = {}) {
+    const resolvedAct = act || (parent && parent.userData && parent.userData.act) || 0;
+    const resolvedParent = parent || (resolvedAct && this.acts.has(resolvedAct) ? this.acts.get(resolvedAct).group : this.group);
+    const n = normal.clone().normalize();
+    const basePal = pal || this.palettes.stone || Object.values(this.palettes)[0];
+    const facePal = inlayPal || basePal;
+    const railMat = (railPal || this.palettes.gold || basePal).material;
+    const nodeId = id || `w_${x}_${y}_${z}`;
+
+    const g = new THREE.Group();
+    g.position.set(x, y, z);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n);
+    g.userData = { isTile: true, tileId: nodeId, walkable: true };
+
+    const localWalk = walkDir
+      ? walkDir.clone().normalize().applyQuaternion(g.quaternion.clone().invert())
+      : new THREE.Vector3(0, 0, -1);
+    const alongX = Math.abs(localWalk.x) > Math.abs(localWalk.z);
+    const dirSign = alongX ? (Math.sign(localWalk.x) || 1) : (Math.sign(localWalk.z) || 1);
+
+    const spanMesh = (halfBase, thick, crossSpan, mat, yPos) => {
+      const a0 = -halfBase + trimStart;
+      const a1 = halfBase - trimEnd;
+      const len = Math.max(0.16, a1 - a0);
+      const center = dirSign * (a0 + a1) * 0.5;
+      const geom = alongX
+        ? new THREE.BoxGeometry(len, thick, crossSpan)
+        : new THREE.BoxGeometry(crossSpan, thick, len);
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.position.set(alongX ? center : 0, yPos, alongX ? 0 : center);
+      return mesh;
+    };
+
+    const trimMat = new THREE.MeshBasicMaterial({ color: basePal.shade ? basePal.shade.getHex() : 0x5c5368 });
+    g.add(
+      spanMesh(0.45, 0.06, 0.90, basePal.material, -0.02),
+      spanMesh(0.42, 0.012, 0.84, trimMat, 0.009),
+      spanMesh(0.38, 0.022, 0.76, facePal.material, 0.012)
+    );
+
+    if (walkDir) {
+      const r0 = trimStart > 0 ? (-0.45 + trimStart) : -0.48;
+      const r1 = trimEnd > 0 ? (0.45 - trimEnd) : 0.48;
+      const rLen = Math.max(0.16, r1 - r0);
+      const rMid = dirSign * (r0 + r1) * 0.5;
+      for (const side of [-0.42, 0.42]) {
+        const rail = new THREE.Mesh(
+          alongX ? new THREE.BoxGeometry(rLen, 0.024, 0.055) : new THREE.BoxGeometry(0.055, 0.024, rLen),
+          railMat
+        );
+        rail.position.set(alongX ? rMid : side, 0.018, alongX ? side : rMid);
+        g.add(rail);
+      }
+    }
+
+    if (steps) {
+      const minStep = -0.45 + trimStart + 0.095;
+      const maxStep = 0.45 - trimEnd - 0.095;
+      for (const off of [-0.24, 0, 0.24]) {
+        if (off * dirSign < minStep || off * dirSign > maxStep) continue;
+        const riser = new THREE.Mesh(
+          alongX ? new THREE.BoxGeometry(0.17, 0.028, 0.68) : new THREE.BoxGeometry(0.68, 0.028, 0.17),
+          facePal.material
+        );
+        riser.position.set(alongX ? off : 0, 0.024, alongX ? 0 : off);
+        const lip = new THREE.Mesh(
+          alongX ? new THREE.BoxGeometry(0.032, 0.012, 0.68) : new THREE.BoxGeometry(0.68, 0.012, 0.032),
+          trimMat
+        );
+        lip.position.set(
+          alongX ? (off + dirSign * 0.072) : 0,
+          0.038,
+          alongX ? 0 : (off + dirSign * 0.072)
+        );
+        g.add(riser, lip);
+      }
+    }
+
+    // Generous invisible touch/click volume aligned with the wall slab
+    const hit = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.14, 0.94), PICK_MATERIAL);
+    hit.position.y = 0.01;
+    hit.visible = false;
+    g.add(hit);
+
+    resolvedParent.add(g);
+
+    const worldPosOf = () => {
+      const off = new THREE.Vector3();
+      let cur = resolvedParent;
+      while (cur && cur !== this.group) {
+        off.add(cur.position);
+        cur = cur.parent;
+      }
+      return new THREE.Vector3(x + off.x, y + off.y, z + off.z);
+    };
+
+    this.graph.addNode(nodeId, worldPosOf(), { normal: n, act: resolvedAct });
+    this.pickers.push({ object: g, kind: 'tile', ref: g, act: resolvedAct });
+
+    return {
+      id: nodeId,
+      object: g,
+      sync: (refresh = true) => this.graph.moveNode(nodeId, worldPosOf(), refresh, n)
+    };
+  }
+
+  /**
+   * Sculpt a curved Monument Valley 90-degree gravity-fold ramp (`concave` quarter-pipe
+   * or `convex` rounded bullnose lip) with continuous curb rails between surfaces nA and nB.
+   */
+  gravityCornerTrim(cornerPos, nA, nB, pal, parent = null, act = 0, opts = {}) {
+    const resolvedAct = act || (parent && parent.userData && parent.userData.act) || 0;
+    const resolvedParent = parent || (resolvedAct && this.acts.has(resolvedAct) ? this.acts.get(resolvedAct).group : this.group);
+    const u = nB.clone().normalize();
+    const v = nA.clone().normalize();
+    const t = new THREE.Vector3().crossVectors(u, v);
+    if (t.lengthSq() < 1e-4) return null;
+    t.normalize();
+
+    const railPal = pal || this.palettes.gold || Object.values(this.palettes)[0];
+    const stoneMat = (opts.stonePal || this.palettes.marble || railPal).material;
+    const runnerMat = (opts.runnerPal || opts.stonePal || this.palettes.marble || railPal).material;
+    const railMat = railPal.material;
+
+    const group = new THREE.Group();
+    group.position.copy(cornerPos);
+    group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, v, t));
+    group.userData.gravityCorner = true;
+
+    const kind = opts.kind || 'convex';
+    if (kind === 'concave') {
+      const R = opts.radius || 0.46;
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0);
+      shape.lineTo(R, 0);
+      shape.absarc(R, R, R, -Math.PI / 2, -Math.PI, true);
+      shape.closePath();
+      const bodyGeom = new THREE.ExtrudeGeometry(shape, { depth: 0.96, bevelEnabled: false, curveSegments: 12 });
+      bodyGeom.translate(0, 0, -0.48);
+      group.add(new THREE.Mesh(bodyGeom, stoneMat));
+
+      const ribbon = new THREE.Shape();
+      ribbon.absarc(R, R, R + 0.006, -Math.PI / 2, -Math.PI, true);
+      ribbon.absarc(R, R, R - 0.018, -Math.PI, -Math.PI / 2, false);
+      ribbon.closePath();
+
+      const runnerGeom = new THREE.ExtrudeGeometry(ribbon, { depth: 0.56, bevelEnabled: false, curveSegments: 12 });
+      runnerGeom.translate(0, 0, -0.28);
+      group.add(new THREE.Mesh(runnerGeom, runnerMat));
+
+      for (const zSide of [-0.42, 0.42]) {
+        const railGeom = new THREE.ExtrudeGeometry(ribbon, { depth: 0.062, bevelEnabled: false, curveSegments: 12 });
+        railGeom.translate(0, 0, zSide - 0.031);
+        group.add(new THREE.Mesh(railGeom, railMat));
+      }
+
+      if (opts.clickTileId) {
+        const hit = new THREE.Mesh(new THREE.BoxGeometry(R * 0.62, R * 0.62, 0.90), PICK_MATERIAL);
+        hit.position.set(R * 0.34, R * 0.34, 0);
+        hit.visible = false;
+        hit.userData = { isTile: true, tileId: opts.clickTileId, walkable: true };
+        group.add(hit);
+        this.pickers.push({ object: hit, kind: 'tile', ref: hit, act: resolvedAct });
+      }
+    } else {
+      const cOff = 0.14;
+      const rOut = opts.radius || 0.21;
+      const shape = new THREE.Shape();
+      shape.moveTo(-cOff, -cOff);
+      shape.lineTo(rOut - cOff, -cOff);
+      shape.absarc(-cOff, -cOff, rOut, 0, Math.PI / 2, false);
+      shape.closePath();
+      const bodyGeom = new THREE.ExtrudeGeometry(shape, { depth: 0.96, bevelEnabled: false, curveSegments: 10 });
+      bodyGeom.translate(0, 0, -0.48);
+      group.add(new THREE.Mesh(bodyGeom, stoneMat));
+
+      const railRibbon = new THREE.Shape();
+      railRibbon.absarc(-cOff, -cOff, rOut + 0.014, 0, Math.PI / 2, false);
+      railRibbon.absarc(-cOff, -cOff, rOut - 0.016, Math.PI / 2, 0, true);
+      railRibbon.closePath();
+
+      for (const zSide of [-0.42, 0.42]) {
+        const railGeom = new THREE.ExtrudeGeometry(railRibbon, { depth: 0.062, bevelEnabled: false, curveSegments: 10 });
+        railGeom.translate(0, 0, zSide - 0.031);
+        group.add(new THREE.Mesh(railGeom, railMat));
+      }
+
+      if (opts.clickTileId) {
+        const hit = new THREE.Mesh(new THREE.BoxGeometry(rOut * 0.85, rOut * 0.85, 0.90), PICK_MATERIAL);
+        hit.position.set(-0.04, -0.04, 0);
+        hit.visible = false;
+        hit.userData = { isTile: true, tileId: opts.clickTileId, walkable: true };
+        group.add(hit);
+        this.pickers.push({ object: hit, kind: 'tile', ref: hit, act: resolvedAct });
+      }
+    }
+
+    resolvedParent.add(group);
+    return group;
   }
 
   /** Bind every registered portalDoor mesh to its underlying walkable threshold node. */
@@ -316,7 +534,12 @@ export class Builder {
       if (tileId) {
         entry.tileId = tileId;
         entry.back = entry.object.userData.back || 'z-';
-        entry.intoArch = entry.object.userData.intoArch ? entry.object.userData.intoArch.clone() : new THREE.Vector3(0, 0, -0.44);
+        const baseInto = entry.object.userData.intoArch
+          ? entry.object.userData.intoArch.clone()
+          : new THREE.Vector3(0, 0, -0.44);
+        entry.intoArch = entry.object.userData.intoArchWorld
+          ? entry.object.userData.intoArchWorld.clone()
+          : baseInto.applyQuaternion(entry.object.quaternion);
         entry.object.userData.tileId = tileId;
         entry.object.userData.isPortalDoor = true;
         this.graph.setPortalMeta(tileId, {

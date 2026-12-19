@@ -75,29 +75,29 @@ export class ActDirector {
     const toZoom = FRUSTUM / frame.zoom;
     rig.shiftAtmosphere(atmosphere, this.flow.currentLevel);
     const pose = t => {
-      const flight = THREE.MathUtils.smoothstep(t, .12, .88);
+      const flight = THREE.MathUtils.smoothstep(t, .10, .90);
       const lift = Math.sin(Math.PI * t) ** 2;
-      const depart = THREE.MathUtils.smoothstep(t, .03, .52);
-      const arrive = 1 - THREE.MathUtils.smoothstep(t, .48, .97);
-      prev.group.position.copy(right).multiplyScalar(-(raft ? 24 : 9)*depart);
-      next.group.position.copy(right).multiplyScalar((raft ? 24 : 9)*arrive);
-      prev.group.position.y = -(raft ? 5 : 16)*depart;
-      next.group.position.y = -(raft ? 5 : 16)*arrive;
+      const depart = THREE.MathUtils.smoothstep(t, .12, .88);
+      const arrive = 1 - depart;
+      prev.group.position.copy(right).multiplyScalar(-(raft ? 13 : 7.5)*depart);
+      next.group.position.copy(right).multiplyScalar((raft ? 13 : 7.5)*arrive);
+      prev.group.position.y = -(raft ? 2.4 : 9.5)*depart;
+      next.group.position.y = -(raft ? 2.4 : 9.5)*arrive;
       if (sea) {
         for (const { color, from, to } of blend) color.copy(from).lerp(to, flight);
         sea.position.copy(waterOrigin).sub(prev.group.position);
         if (nextSea) sea.position.y += (nextSea.position.y-waterOrigin.y)*flight;
       }
       carrier.position.lerpVectors(start, end, flight);
-      carrier.position.y += .022 + lift * (raft ? .35 : orbit ? 2 : 3);
+      carrier.position.y += .022 + lift * (raft ? .32 : orbit ? 1.8 : 2.5);
       if (orbit) {
-        carrier.position.addScaledVector(right, 1.6*Math.sin(2*Math.PI*flight));
+        carrier.position.addScaledVector(right, 1.35*Math.sin(2*Math.PI*flight));
         carrier.rotation.y = 2*Math.PI*flight;
       }
       this.ida.group.position.copy(carrier.position);
       rig.orbitAngle = angle * (1-flight);
-      rig.cameraTarget.lerpVectors(fromCam, frame.target, flight).lerp(carrier.position, lift*.88);
-      rig.camera.zoom = THREE.MathUtils.lerp(fromZoom, toZoom, flight)*(1+.42*lift);
+      rig.cameraTarget.lerpVectors(fromCam, frame.target, flight).lerp(carrier.position, lift*.55);
+      rig.camera.zoom = THREE.MathUtils.lerp(fromZoom, toZoom, flight)*(1+.16*lift);
       rig.camera.updateProjectionMatrix();
       rig._syncCameraPose();
     };

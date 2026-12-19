@@ -74,10 +74,12 @@ export class WalkGraph {
 
   addNode(id, position, opts = {}) {
     let node = this.nodes.get(id);
+    const norm = opts.normal ? opts.normal.clone().normalize() : null;
     if (!node) {
       node = {
         id,
         position: position.clone(),
+        normal: norm || new THREE.Vector3(0, 1, 0),
         neighbors: new Set(),
         stairDir: opts.stairDir || null,
         act: opts.act || 0
@@ -85,6 +87,7 @@ export class WalkGraph {
       this.nodes.set(id, node);
     } else {
       node.position.copy(position);
+      if (norm) node.normal.copy(norm);
       if (opts.stairDir !== undefined) node.stairDir = opts.stairDir;
       if (opts.act !== undefined) node.act = opts.act;
     }
@@ -181,6 +184,7 @@ export class WalkGraph {
         for (let j = i + 1; j < list.length; j++) {
           const b = list[j];
           if (!this.isNodeActive(b)) continue;
+          if (a.act && b.act && a.act !== b.act) continue;
           if (a.neighbors.has(b.id)) continue;
           const dx = Math.abs(a.position.x - b.position.x);
           const dz = Math.abs(a.position.z - b.position.z);
@@ -188,20 +192,39 @@ export class WalkGraph {
           if (Math.abs(dx + dz - 1) > 0.06 || (dx > 0.06 && dz > 0.06)) continue;
 
           if (this._ruledPairs.has(`${a.id}|${b.id}`)) continue;
-          if (!a.stairDir && !b.stairDir) {
-            if (dy < 0.12) {
-              this._rawLink(a.id, b.id, true);
-              this._autoEdges.push([a.id, b.id]);
-            }
-          } else {
-            // Stair node only links along its stair axis
-            const dir = a.stairDir || b.stairDir;
-            const alongX = dir === 'x+' || dir === 'x-';
-            if ((alongX && dx > 0.9 && dz < 0.06) || (!alongX && dz > 0.9 && dx < 0.06)) {
-              if (dy <= 0.58) {
+          const na = a.normal;
+          const nb = b.normal;
+          if (na && nb && na.dot(nb) <= 0.99) continue;
+
+          if (!na || na.y > 0.99) {
+            if (!a.stairDir && !b.stairDir) {
+              if (dy < 0.12) {
                 this._rawLink(a.id, b.id, true);
                 this._autoEdges.push([a.id, b.id]);
               }
+            } else {
+              // Stair node only links along its stair axis
+              const dir = a.stairDir || b.stairDir;
+              const alongX = dir === 'x+' || dir === 'x-';
+              if ((alongX && dx > 0.9 && dz < 0.06) || (!alongX && dz > 0.9 && dx < 0.06)) {
+                if (dy <= 0.58) {
+                  this._rawLink(a.id, b.id, true);
+                  this._autoEdges.push([a.id, b.id]);
+                }
+              }
+            }
+          } else {
+            // Non-horizontal surface (wall/ceiling) with matching surface normal
+            const delta = b.position.clone().sub(a.position);
+            const normDist = delta.dot(na);
+            if (Math.abs(normDist) > 0.12) continue;
+            delta.addScaledVector(na, -normDist);
+            const ax = Math.abs(delta.x), ay = Math.abs(delta.y), az = Math.abs(delta.z);
+            const sum = ax + ay + az;
+            const maxAxis = Math.max(ax, ay, az);
+            if (Math.abs(sum - 1) <= 0.06 && Math.abs(maxAxis - 1) <= 0.06) {
+              this._rawLink(a.id, b.id, true);
+              this._autoEdges.push([a.id, b.id]);
             }
           }
         }
@@ -210,9 +233,12 @@ export class WalkGraph {
   }
 
   /** Move a node (used by moving mechanisms) then refresh the rules. */
-  moveNode(id, position, refresh = true) {
+  moveNode(id, position, refresh = true, normal = null) {
     const n = this.nodes.get(id);
-    if (n) n.position.copy(position);
+    if (n) {
+      n.position.copy(position);
+      if (normal) n.normal.copy(normal).normalize();
+    }
     if (refresh) this.refresh();
   }
 

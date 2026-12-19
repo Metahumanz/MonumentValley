@@ -126,6 +126,14 @@ export class Picker {
   pick({ builder, activeAct = 0, idaTileId = null, clientX = null, clientY = null, isTouch = false } = {}) {
     if (!builder) return null;
     this._ensureCache(builder, activeAct);
+    const toCam = new THREE.Vector3();
+    this.camera.getWorldDirection(toCam).negate();
+    const isBackFacingWall = (p) => {
+      if (!p || (p.kind !== 'tile' && p.kind !== 'portal' && p.kind !== 'both')) return false;
+      const tileId = p.ref && p.ref.userData && p.ref.userData.tileId;
+      const node = tileId ? builder.graph.nodes.get(tileId) : null;
+      return !!(node && node.normal && node.normal.y < 0.99 && node.normal.dot(toCam) < -0.05);
+    };
 
     const activeObjects = [];
     for (const p of this._pickerList) {
@@ -153,7 +161,7 @@ export class Picker {
         let o = h.object;
         while (o && !this._pickerMap.has(o)) o = o.parent;
         const p = o ? this._pickerMap.get(o) : null;
-        if (p && !seen.has(p)) {
+        if (p && !seen.has(p) && !isBackFacingWall(p)) {
           seen.add(p);
           candidates.push({ picker: p, distance: h.distance, point: h.point });
         }
@@ -197,6 +205,7 @@ export class Picker {
       for (const p of builder.pickers) {
         if (!this.isPickerActive(p, activeAct)) continue;
         if (p.kind !== 'tile' && p.kind !== 'both' && p.kind !== 'portal') continue;
+        if (isBackFacingWall(p)) continue;
         const tileId = p.ref && p.ref.userData && p.ref.userData.tileId;
         if (!tileId) continue;
         const pos = builder.graph.pos(tileId);

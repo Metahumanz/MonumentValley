@@ -335,7 +335,7 @@ export class InputController {
       if (pos) {
         hoveringTile = true;
         const accent = (ctx.currentLevel && ctx.currentLevel.theme && ctx.currentLevel.theme.accent) || 0xffffff;
-        this.callbacks.onHighlightTile?.(pos, accent);
+        this.callbacks.onHighlightTile?.(pos, accent, nodeId);
       } else {
         this.callbacks.onClearHighlight?.();
       }

@@ -370,9 +370,10 @@ for (const direction of [1, -1]) {
   settle();
   assert.equal(rig.viewIndex, (before + 4 + direction * 3) % 4);
 }
-game.loadLevel(9, { showCurtain: false });
+game.loadLevel(10, { showCurtain: false });
 settle();
-const monolith = game.builder.mechanisms.find(m => m.id === 'monolith');
+game.setActImmediate(3);
+const monolith = game.builder.mechanisms.find(m => m.id === 'a3_gimbal');
 monolith.beginDrag();
 monolith.dragBy(Math.PI);
 monolith.dragBy(4 * Math.PI);
@@ -382,6 +383,8 @@ TWEEN.update(TWEEN.now()+150);
 assert.ok(monolith.group.rotation.z < Math.PI);
 settle();
 assert.equal(monolith.stepIndex, 1);
+game.loadLevel(9, { showCurtain: false });
+settle();
 game.setActImmediate(2);
 const pair = game.builder.mechanisms.filter(m => ['orr_a','orr_b'].includes(m.id));
 assert.equal(pair.length, 2);
@@ -515,12 +518,13 @@ game._handleResize(1280,800);
 
 // Play the new controls through the pointer state machine. A tap or a cancelled
 // swipe must leave the same mechanism available at its previous stop.
-const dragControl = (m, scan, direction = 1) => {
+const dragControl = (m, scan, direction = 1, targetIdx = null) => {
   const rotate = m.dragMode === 'rotate';
   const before = m.stepIndex ?? m.index;
   const stops = m.stations || m.positions;
-  const after = rotate ? (before + direction + m.steps) % m.steps
-    : stops.length === 2 ? 1 - before : before + direction;
+  const after = targetIdx !== null ? targetIdx
+    : (rotate ? (before + direction + m.steps) % m.steps
+    : stops.length === 2 ? 1 - before : before + direction);
   if (!rotate) assert.ok(stops[after] !== undefined, m.id+' outside rail');
   const travel = rotate ? null : m.stations
     ? m.stations[after].clone().sub(m.stations[before])
@@ -575,13 +579,16 @@ const dragControl = (m, scan, direction = 1) => {
 
 // Suppress one control per run. The full pointer replays below must clear the same routes.
 const forks = forkRoutes(routes);
-const manualIds = plan => new Set(plan.filter(t => /^[#-]/.test(t)).map(t => t.slice(1)));
+const parseCtrl = token => {
+  const [id, targetStr] = token.slice(1).split(':');
+  return { id, targetIdx: targetStr !== undefined ? Number(targetStr) : null };
+};
+const manualIds = plan => new Set(plan.filter(t => /^[#-]/.test(t)).map(t => parseCtrl(t).id));
 const plans = routes.map((route, i) => [i+1, route]);
 plans.push(forks.find(([id]) => id === 10));
 for (const [id, route] of plans) {
   const plan = route.split(' ');
   const controls = manualIds(plan);
-  if (id === 9) for (const name of ['monolith', 'x_gimbal', 'crown_gimbal']) controls.add(name);
   if (id === 10) {
     controls.add('a3_gimbal');
     assert.equal(controls.size, 13);
@@ -596,10 +603,12 @@ for (const [id, route] of plans) {
     if (omitted.tiles.some(t => t.gimbal)) omitted.step = () => {};
     for (const token of plan) {
       if (/^[#-]/.test(token)) {
-        if (token.slice(1) === missing) continue;
-        const m = game.builder.mechanisms.find(m => m.id === token.slice(1));
+        const { id: mechId, targetIdx } = parseCtrl(token);
+        if (mechId === missing) continue;
+        const m = game.builder.mechanisms.find(m => m.id === mechId);
         if ((!m.act || m.act === game.activeAct) && game.input.canOperateMechanism(m)) {
-          m.step(token[0] === '-' ? -1 : 1);
+          if (targetIdx !== null && m.goTo) m.goTo(targetIdx);
+          else m.step(token[0] === '-' ? -1 : 1);
         }
       } else if (token.startsWith('@')) {
         const delta = (Number(token.slice(1)) - game.cameraRig.viewIndex + 4) % 4;
@@ -626,8 +635,10 @@ const alternatives = [
   [5, routes[4].replace("#gear_a #gear_a", "-gear_a -gear_a")],
   [6, routes[5].replace('#roost_flip', '-roost_flip').replace('#a2_belfry_flip', '-a2_belfry_flip')],
   [6, 'plate #east_shuttle sh_e -east_shuttle pil_low_s #rook_pillar perch_landing -rook_pillar perch_stairs_0 -roost_flip act_portal -a2_diverter -a2_diverter -a2_diverter a2_la_tile #a2_lift_a a2_m3 -a2_lift_a -a2_belfry_flip goal'],
+  [7, routes[6].replace('#totem_ferry:1 #totem_ferry:2 nw_tower', '#totem_ferry:1 #totem_ferry:2 -west_wall #west_wall nw_tower')],
   [8, routes[7].replace('#tower_latch ', '').replace('#sluice ', '#sluice #tower_latch ')],
-  [9, routes[8].replace('a2_top #orr_a #orr_b @3', '@3 a2_top #orr_b #orr_a')],
+  [9, routes[8].replace('-orr_a a2_portal_floor a2_wall_clutch a2_roof_n a2_top #orr_b #orr_b -orr_a', '#orr_a a2_portal_floor a2_wall_clutch a2_roof_n a2_top #orr_a')],
+  [9, routes[8].replace('a2_top #orr_b #orr_b -orr_a @3', 'a2_top -orr_a #orr_b #orr_b @3')],
   [10, routes[9]
     .replace('bal_a_top #bal_a a2_unlock #crow_arm #crow_bell #tower_latch', '#tower_latch #crow_arm bal_a_top #bal_a a2_unlock #crow_bell')
     .replace('#a3_vert_bridge', '-a3_vert_bridge')
@@ -642,9 +653,9 @@ const recovery = [
   [4, routes[3].replace('clutch_tile', 'clutch_tile #lift_b -lift_b')],
   [5, routes[4].replace('gb_c', 'gb_c #gear_b -gear_b')],
   [6, routes[5].replace('west5', 'west5 #rook_pillar -rook_pillar').replace('a2_m3 -a2_lift_a', 'a2_m3 -a2_lift_a #a2_lift_a -a2_lift_a')],
-  [7, routes[6].replace('west_seal', 'stone3 west_seal -totem_ferry #totem_ferry')],
+  [7, routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall').replace('-north_wing', '-north_wing #north_wing -north_wing')],
   [8, forks.find(([id]) => id === 8)[1].replace('core_seal', 'core_seal #float_barge -float_barge')],
-  [9, routes[8].replace('a2_prism', 'a2_prism a2_mid2 a2_prism a2_mid2 a2_prism')],
+  [9, routes[8].replace('-star_wing', '-star_wing #star_wing -star_wing').replace('a2_roof_n', 'a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_roof_n')],
   [10, routes[9].replace('a3_ge', '#a3_vert_bridge -a3_vert_bridge a3_ge').replace('a3_north_pier #a3_vert_bridge', 'a3_north_pier -a3_pillar #a3_pillar #a3_vert_bridge')]
 ];
 const standard = order.map(i => [i+1, routes[i]]);
@@ -694,9 +705,10 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
       const token = tokens[idx];
       let checkDetent;
       if (token.startsWith('#') || token.startsWith('-')) {
-        const m = mechanisms.find(x => x.id === token.slice(1));
+        const { id: mechId, targetIdx } = parseCtrl(token);
+        const m = mechanisms.find(x => x.id === mechId);
         assert.ok(m && (!m.act || m.act === game.activeAct) && game.input.canOperateMechanism(m), token);
-        checkDetent = dragControl(m,scan,token.startsWith('-') ? -1 : 1);
+        checkDetent = dragControl(m, scan, token.startsWith('-') ? -1 : 1, targetIdx);
       } else if (token.startsWith('@')) {
         const targetView = Number(token.slice(1));
         const nextTile = tokens.slice(idx + 1).find(t => !/^[#@-]/.test(t));
@@ -714,6 +726,7 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
           for (const nbId of node.neighbors) {
             if (nid >= nbId || lvlGraph.isPortal(nid, nbId) || !lvlGraph.isLinked(nid, nbId)) continue;
             const nb = lvlGraph.nodes.get(nbId);
+            if ((node.normal && node.normal.y < 0.99) || (nb.normal && nb.normal.y < 0.99)) continue;
             const dy = nb.position.y - node.position.y;
             if (Math.abs(dy) < 0.9) continue;
             const [low, high] = dy > 0 ? [node, nb] : [nb, node];
@@ -827,12 +840,24 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         assert.equal(lvlGraph.findPath('east_b', 'lift_seal'), null, 'prism must redirect the portal');
         assert.equal(lvlGraph.findPath('north_b', 'north_lift_top'), null, 'one beacon is insufficient');
       }
-      if (id === 7 && game.activeAct === 2 && token === '#totem2_ferry') {
+      if (id === 7 && game.activeAct === 1 && token === '#west_wall') {
+        assert.ok(!lvlGraph.blocked.has('fw_1') && lvlGraph.blocked.has('rw_1'));
+      }
+      if (id === 7 && game.activeAct === 1 && token === '-west_wall') {
+        assert.ok(lvlGraph.blocked.has('fw_1') && !lvlGraph.blocked.has('rw_1'));
+      }
+      if (id === 7 && game.activeAct === 2 && token === '#totem2_ferry:3') {
         const ferry = mechanisms.find(m => m.id === 'totem2_ferry');
-        assert.equal(lvlGraph.isNodeActive(lvlGraph.nodes.get('vs_2')), ferry.index === 1);
-        assert.equal(ferry.isBlockedByRider('vs_1', false, null), true);
-        assert.equal(ferry.isBlockedByRider('va_w', true, 'vs_1'), true);
-        if (ferry.index !== 1) assert.equal(lvlGraph.isLinked('vs_2', 'vb_tile'), false);
+        const northWing = mechanisms.find(m => m.id === 'north_wing');
+        assert.equal(ferry.index, 3);
+        assert.equal(lvlGraph.isLinked('inner_c', 'totem2_top'), true);
+        assert.equal(northWing.locked, !visited.has('west_shrine'));
+      }
+      if (id === 9 && token === 'wall_e_seal') {
+        assert.ok(!lvlGraph.blocked.has('wall_e_up1') && !lvlGraph.blocked.has('wall_e_up2'));
+      }
+      if (id === 9 && token === 'west_wall_seal') {
+        assert.equal(mechanisms.find(m => m.id === 'star_wing').locked, false);
       }
       if (id === 8 && here() === 'fb_tile') {
         const lift = mechanisms.find(x => x.id === 'core_lift');
@@ -854,7 +879,7 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
       assert.deepEqual(report.hits, {}, 'moving deck collision');
       assert.deepEqual(report.gaps, {}, 'misaligned docking edge');
       assert.deepEqual(report.hidden, {}, 'head or grip obscured during mechanism motion');
-      const expected = via || recovering ? tokens.filter(t => /^[#-]/.test(t)).map(t => t.slice(1)) : mechanisms.map(m => m.id);
+      const expected = via || recovering ? tokens.filter(t => /^[#-]/.test(t)).map(t => parseCtrl(t).id) : mechanisms.map(m => m.id);
       for (const name of expected) assert.ok(report.moving.includes(name), 'unobserved ' + name);
     }
     game.restartLevel();

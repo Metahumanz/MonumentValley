@@ -12,7 +12,7 @@
 import {
   dome, minaret, pillar, lantern, banner, sliderHandle,
   pressurePlate, holdPlate, prismRelay, portalDoor, goalAltar, water, contactShadow, gearRing, couplingCollar,
-  lotusBeacon, counterweightChain, waterChannelTrack, armillaryRing, floatingObelisk,
+  lotusBeacon, counterweightChain, monolithCounterweightLift, waterChannelTrack, armillaryRing, floatingObelisk,
   opticalMarker, slidingArchTower
 } from '../core/props.js';
 import { orbitControl } from '../core/orbitControls.js';
@@ -101,10 +101,10 @@ export const level10 = {
     const isle = b.terrain({ name: 'isle', palette: 'obsidian', baseY: -9, act: 1 });
     isle.cell(4, 1, -4, { walkable: false });
     isle.cell(-4, 1, 4, { walkable: false });
-    isle.cell(3, 0, -3, { walkable: false });
+    isle.cell(3, -1.1, -3, { walkable: false });
     isle.cell(-3, 0, 3, { walkable: false });
     isle.cell(-4, -1, 2, { walkable: false });
-    isle.cell(3, 0, -2, { walkable: false });
+    isle.cell(3, -1.1, -2, { walkable: false });
     isle.cell(-2, 0, 3, { walkable: false });
     isle.cell(-4, 0, 1, { walkable: false });
 
@@ -261,11 +261,7 @@ export const level10 = {
         { x, y: 1, z, w: 0.65, h: 3.1, d: 0.65, name, act: 1 });
     });
     b.decor(dome({ radius: 0.34, height: 0.7, bodyPal: marble, gold: 0xffe08a }),
-      { x: 3, y: 0, z: -3, w: 0.72, h: 0.95, d: 0.72, name: 'farDomeA', act: 1 });
-    b.decor(dome({ radius: 0.34, height: 0.7, bodyPal: marble, gold: 0xffe08a }),
       { x: -3, y: 0, z: 3, w: 0.72, h: 0.95, d: 0.72, name: 'farDomeB', act: 1 });
-    b.decor(dome({ radius: 0.42, height: 0.9, bodyPal: marble, gold: 0xffe08a }),
-      { x: 3, y: 0, z: -2, w: 0.88, h: 1.2, d: 0.88, name: 'farDomeE', act: 1 });
     b.decor(dome({ radius: 0.42, height: 0.9, bodyPal: marble, gold: 0xffe08a }),
       { x: -2, y: 0, z: 3, w: 0.88, h: 1.2, d: 0.88, name: 'farDomeF', act: 1 });
     b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: violet, gold: 0xffe08a }),
@@ -308,14 +304,17 @@ export const level10 = {
     const a2W3 = bal.cell(-1, 0, 0, { id: 'a2_w3' });
     const a2W4 = bal.cell(-2, 0, 0, { id: 'a2_w4' });
     bal.cell(0, 0, 3, { walkable: false });
+    bal.cell(2, -2, 2, { walkable: false }); // bal_a shaft base
     bal.cell(-2, -1, -2, { walkable: false }); // bal_b shaft base
 
-    // Upper East Gallery (y = 2)
+    // Upper East Gallery (y = 2) leading to Crow Sanctuary (0..4, 2, -2)
     const a2E1 = bal.cell(2, 2, 1, { id: 'a2_e1', palette: 'marble' });
     const a2Unlock = bal.cell(3, 2, 1, { id: 'a2_unlock', palette: 'gold' });
     const a2Hold = bal.cell(2, 2, 0, { id: 'a2_hold', palette: 'marble' });
     bal.cell(2, 1, -2, { walkable: false }); // crow_arm pier
     bal.cell(2, 2, -4, { walkable: false }); // crow perch
+    bal.cell(4, 1, 0, { walkable: false, palette: 'indigo' });  // crow_gallery south pier
+    bal.cell(4, 1, -2, { walkable: false, palette: 'indigo' }); // crow_gallery north pier
 
     const gallery = b.terrain({name:'crow_gallery', palette:'marble', grounded:false, support:'z', act:2});
     const galleryPath = [[3,0],[4,0],[4,-1],[4,-2]].map(([x,z],i) =>
@@ -323,59 +322,47 @@ export const level10 = {
     const galleryEnd = galleryPath.at(-1);
     const highWalk = risingWalk(b, 2, 'high_walk','marble', [[0,2,-2],[-1,2,-2]]);
 
-    // Upper West Exit (y = 2) -> View 3 (270°) Floating Portal (0, 4, -7)
+    // Grounded Upper West Exit (y = 2) -> View 3 (270°) Optical Portal Tower (0, 4, -7)
     const a2Top = bal.cell(-2, 2, -3, { id: 'a2_top', palette: 'marble' });
-    const a2ExitFloat = b.terrain({ name: 'a2ExitFloat', support: 'z', palette: 'marble', grounded: false, act: 2 });
-    const a2ExitOpt = a2ExitFloat.cell(0, 4, -6, { id: 'a2_exit_opt', palette: 'gold' });
-    const act2Portal = a2ExitFloat.cell(0, 4, -7, { id: 'act2_portal', palette: 'marble' });
-    a2ExitFloat.cell(0, 4, -8, { walkable: false, palette: 'violet' });
+    const a2ExitOpt = bal.cell(0, 4, -6, { id: 'a2_exit_opt', palette: 'gold' });
+    const act2Portal = bal.cell(0, 4, -7, { id: 'act2_portal', palette: 'marble' });
+    bal.cell(0, 4, -8, { walkable: false, palette: 'violet' });
 
-    // Counterweight Elevators (bal_a & bal_b)
+    // Counterweight Elevators (bal_a & bal_b) as grounded monolith lifts with integrated 4-dot grips
     const balA = new Elevator({
       builder: b, id: 'bal_a', position: new THREE.Vector3(2, 0, 2),
       axis: 'y', positions: [0, 2], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0, y: 0, z: 0.54 }, handleColor: 0xf0c14b,
+      gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
+      handlePalette: 'gold', handleOffset: { x: 0, y: -0.34, z: 0.49, fixed: true }, handleColor: 0xf0c14b,
       act: 2
     }).attach(act2.group);
-    balA.addTile(0, 0, 0, 'bal_a_top', gold, { thickness: 0.65 });
+    balA.addTile(0, 0, 0, 'bal_a_top', gold, { thickness: 0.34 });
+    balA.group.add(monolithCounterweightLift({ shaftDepth: 4.5, pal: obsidian, trimPal: gold }));
     const collarBalA = couplingCollar({ radius: 0.54, color: 0xf0c14b });
-    collarBalA.position.y = -0.34;
+    collarBalA.position.y = -0.38;
     balA.group.add(collarBalA);
 
     const balB = new Elevator({
       builder: b, id: 'bal_b', position: new THREE.Vector3(-2, 2, -2),
       axis: 'y', positions: [0, 2], initialIndex: 1,
-      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xf0c14b,
+      gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
+      handlePalette: 'gold', handleOffset: { x: 0, y: -0.34, z: 0.49, fixed: true }, handleColor: 0xf0c14b,
       act: 2
     }).attach(act2.group);
-    balB.addTile(0, 0, 0, 'bal_b_top', gold, { thickness: 0.65 });
+    balB.addTile(0, 0, 0, 'bal_b_top', gold, { thickness: 0.34 });
+    balB.group.add(monolithCounterweightLift({ shaftDepth: 4.5, pal: obsidian, trimPal: gold }));
     const collarBalB = couplingCollar({ radius: 0.54, color: 0xf0c14b });
-    collarBalB.position.y = -0.34;
+    collarBalB.position.y = -0.38;
     balB.group.add(collarBalB);
-
-    const balChainAProp = counterweightChain({ height: 3.4, color: 0xf0c14b });
-    b.decor(balChainAProp,
-      { x: 2.38, y: 0, z: 2.62, w: 0.16, h: 3.4, d: 0.16, name: 'balChainA', soft: true, noFrame: true, act: 2 });
-    const balChainBProp = counterweightChain({ height: 3.4, color: 0xf0c14b });
-    b.decor(balChainBProp,
-      { x: -2.62, y: 0, z: -2.38, w: 0.16, h: 3.4, d: 0.16, name: 'balChainB', soft: true, noFrame: true, act: 2 });
-
-    const syncBalPlumbs = () => {
-      balChainAProp.userData.plumb.position.y = THREE.MathUtils.clamp(3.05 - balA.group.position.y * 1.15, 0.38, 3.05);
-      balChainBProp.userData.plumb.position.y = THREE.MathUtils.clamp(3.05 - balB.group.position.y * 1.15, 0.38, 3.05);
-    };
-    balA.onChange = syncBalPlumbs;
-    balB.onChange = syncBalPlumbs;
-    syncBalPlumbs();
 
     let balCoupled = true;
     coupleElevators(balA, balB, { inverse: true, isEnabled: () => balCoupled });
 
-    // Crow Turntable at (2, 2, -2)
+    // Crow Turntable at (2, 2, -2) — dial faces open central atrium (-X, +Z)
     const crowArm = new Rotator({
       builder: b, id: 'crow_arm', position: new THREE.Vector3(2, 2, -2),
       axis: 'y', steps: 4, initialStep: 0,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dial: true, dialPos: new THREE.Vector3(-0.58, -0.42, 0.58),
       dialColor: 0x513d87, trimColor: 0xf0c14b,
       noRiderMove: true,
       act: 2
@@ -494,9 +481,10 @@ export const level10 = {
     const act3 = b.createAct(3, { visible: false, hiddenY: -12 });
     const crown = b.terrain({ name: 'crown', palette: 'marble', baseY: -9, act: 3 });
 
-    // Entry (y = 0) -> Z-Gimbal (3, 0.5, 2) -> Dock (y = 1)
+    // Entry (y = 0) -> Z-Gimbal (3, 0.5, 2) supported by rear axle pier -> Dock (y = 1)
     const a3Start = crown.cell(5, 0, 2, { id: 'a3_start' });
     crown.cell(6, 0, 2, { walkable: false, palette: 'violet' });
+    crown.cell(3, 0.5, 0, { walkable: false, palette: 'violet' }); // rear bearing pier for a3_gimbal axle
     const a3Mid = crown.cell(1, 1, 2, { id: 'a3_mid' });
     const a3Dock = crown.cell(0, 1, 2, { id: 'a3_dock' });
 
@@ -523,7 +511,20 @@ export const level10 = {
     crown.cell(-1, 5, -13, { walkable: false, palette: 'violet' });
     crown.cell(-2, 5, -14, { walkable: false, palette: 'violet' });
 
-    // Mechanism 1: Z-Axis Crown Gimbal (3, 0.5, 2)
+    // Stepped stone waterline skirts around northern sanctuaries so distant towers meet the sea coherently
+    crown.cell(-5, -1.92, -9, { walkable: false, palette: 'violet' });
+    crown.cell(-4, -1.92, -10, { walkable: false, palette: 'violet' });
+    crown.cell(-3, -1.92, -12, { walkable: false, palette: 'violet' });
+    crown.cell(-1, -1.92, -12, { walkable: false, palette: 'violet' });
+    crown.cell(-2, -1.92, -11, { walkable: false, palette: 'violet' });
+
+    // Mechanism 1: Z-Axis Crown Gimbal (3, 0.5, 2) with brass rear axle shaft
+    const gimbalAxle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.14, 1.4, 12).rotateX(Math.PI / 2),
+      gold.material
+    );
+    gimbalAxle.position.set(3, 0.5, 0.72);
+    act3.group.add(gimbalAxle);
     const a3Gimbal = new Rotator({
       builder: b, id: 'a3_gimbal', position: new THREE.Vector3(3, 0.5, 2),
       axis: 'z', steps: 2, initialStep: 0,
@@ -571,7 +572,7 @@ export const level10 = {
       builder: b, id: 'a3_pillar', position: new THREE.Vector3(-4, 1, -4),
       axis: 'y', positions: [1, 3], initialIndex: 0,
       gripStyle: 'dots', gripDots: 4,
-      handlePalette: 'violet', handleOffset: { x: 0.48, y: 0.85, z: 0, rotY: Math.PI / 2, fixed: true },
+      handlePalette: 'violet', handleOffset: { x: 0.48, y: 1.05, z: 0, rotY: Math.PI / 2, fixed: true },
       handleColor: 0xf0c14b,
       noRiderMove: false,
       act: 3
@@ -701,6 +702,11 @@ export const level10 = {
       railColor: 0x513d87
     }), { x: 0, y: trackY + .015, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'a3BargeTrack', soft: true, noFrame: true, act: 3 });
 
+    [[-5.6, -10.5, 0xf0c14b], [-0.8, -10.8, 0xc9a6ff]].forEach(([lx, lz, col], i) => {
+      b.decor(lotusBeacon({ color: col, petalColor: 0x7b63b8, scale: 0.92 }),
+        { x: lx, y: trackY - 0.22, z: lz, w: 0.7, h: 0.35, d: 0.7, name: `l10Lotus3_${i}`, soft: true, noFrame: true, act: 3 });
+    });
+
     b.decor(armillaryRing({ radius: 2.0, color: 0xffd76b, accent: 0xc9a6ff }),
       { x: -2, y: 6.2, z: -17.2, w: 4.2, h: 4.2, d: 4.2, name: 'crownArmillary', soft: true, noFrame: true, act: 3 });
     b.decor(opticalMarker(), { x: -4, y: 3, z: -9, w: .8, h: .02, d: .8, name: 'l10Opt3_0', soft: true, act: 3 });
@@ -791,9 +797,9 @@ export const level10 = {
 
     const call = bell(b, 2, [3.14,3.37,-.52], checkA2CrowMarch);
     crowArm.onChange = () => syncWalk(a2Bridge.group.rotation.x, !a2Bridge.inTransit);
-    for (const lift of [balA,balB]) {
-      const syncLift = lift.onChange;
-      lift.onChange = self => { syncLift(self); crowArm.onChange(); };
+    for (const lift of [balA, balB]) {
+      const prevOnChange = lift.onChange;
+      lift.onChange = self => { prevOnChange?.(self); crowArm.onChange(); };
       lift.supportsTile = id => highWalk.ids.includes(id);
     }
     crowArm.supportsTile = id => call.inTransit || highWalk.ids.includes(id);

@@ -35,10 +35,29 @@ export class RiderSync {
       return;
     }
 
-    const p = builder.graph.pos(id);
+    const node = builder.graph.nodes.get(id);
+    const p = node?.position;
     if (p) ida.group.position.copy(p);
 
-    if (owner.dragMode === 'rotate' && owner.axis === 'y') {
+    if (owner.dragMode === 'rotate' && owner.carryGravity) {
+      const curAngle = owner.group.rotation[owner.axis];
+      if (this._riderOwner === owner && this._riderLastAngle !== null) {
+        const delta = curAngle - this._riderLastAngle;
+        if (Math.abs(delta) > 1e-6) {
+          const axisVec = new THREE.Vector3(
+            owner.axis === 'x' ? 1 : 0,
+            owner.axis === 'y' ? 1 : 0,
+            owner.axis === 'z' ? 1 : 0
+          );
+          const qDelta = new THREE.Quaternion().setFromAxisAngle(axisVec, delta);
+          ida.group.quaternion.premultiply(qDelta);
+          if (node?.normal) ida.surfaceNormal?.copy(node.normal);
+          ida._surfaceForward?.applyQuaternion(qDelta).normalize();
+        }
+      }
+      this._riderOwner = owner;
+      this._riderLastAngle = curAngle;
+    } else if (owner.dragMode === 'rotate' && owner.axis === 'y') {
       const curAngle = owner.group.rotation.y;
       if (this._riderOwner === owner && this._riderLastAngle !== null) {
         ida.group.rotation.y += (curAngle - this._riderLastAngle);
@@ -58,7 +77,7 @@ export class RiderSync {
 
   rightIda(duration = 320) {
     const { ida } = this.getContext();
-    if (!ida) return;
+    if (!ida || (ida.surfaceNormal && ida.surfaceNormal.y <= 0.99)) return;
     const obj = { z: ida.group.rotation.z };
     if (Math.abs(obj.z) < 1e-3) {
       ida.group.rotation.z = 0;
