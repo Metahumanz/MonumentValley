@@ -312,7 +312,7 @@ export const level7 = {
       position: new THREE.Vector3(0, 3, -2.5),
       axis: 'x', closedAngle: 0, openAngle: -Math.PI / 2,
       initialOpen: false,
-      handlePos: new THREE.Vector3(.60, 0.20, 0.15),
+      handlePos: new THREE.Vector3(.97, .49, .48),
       handleFace: 'fixed',
       hideBarrel: true,
       dialColor: 0x2d2636, trimColor: 0x7ff0dc, lockRingColor: 0x7ff0dc,
@@ -349,6 +349,15 @@ export const level7 = {
     // Act II Decor
     const southSocket2 = holdPlate({ color: 0xc96b5c, pal: gold });
     b.decor(southSocket2, { x: 1, y: -3.0, z: 4, w: 0.86, h: 0.2, d: 0.86, name: 'southSocket2', soft: true, act: 2 });
+    // The roof end of this same hinge can now be held by the walker.
+    const roofSocket = holdPlate({ color: 0xc96b5c, pal: gold });
+    b.decor(roofSocket, { x:-1, y:3, z:2, w:.86, h:.2, d:.86, name:'roofSocket', soft:true, act:2 });
+    for (const base of [southSocket2,roofSocket]) {
+      const key = new THREE.Mesh(new THREE.BoxGeometry(.24,.014,.24),sand.material);
+      key.position.y = .041;
+      key.rotation.y = Math.PI/4;
+      base.userData.pad.add(key);
+    }
 
     const innerSocket2 = holdPlate({ color: 0x7ff0dc, pal: gold });
     b.decor(innerSocket2, { x: 1, y: -3.0, z: 0, w: 0.86, h: 0.2, d: 0.86, name: 'innerSocket2', soft: true, noFrame: true, act: 2 });
@@ -386,8 +395,10 @@ export const level7 = {
       { x: -6, y: 0, z: 0, w: 0.86, h: 1.6, d: 0.86, name: 'westShrineDome', act: 2 });
     b.decor(dome({ roof: 'fold', radius: 0.42, height: 1.12, bodyPal: slate, gold: 0xffe0a0 }),
       { x: -2, y: 3, z: -2, w: 0.86, h: 1.6, d: 0.86, name: 'swCornerDome', act: 2 });
-    b.decor(lantern({ color: 0xffe0a0, post: 0.48 }),
-      { x: 1, y: 3, z: -2, w: 0.4, h: 0.9, d: 0.4, name: 'neNorthLamp', act: 2 });
+    // The northeast pier supports the dial in clear view above the roof.
+    const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(.12,.21,.46,8),slate.material);
+    pedestal.position.set(.94,3.23,-2.07);
+    act2.group.add(pedestal);
 
     b.decor(waterChannelTrack({
       points: [new THREE.Vector3(-1.5, 0, 0), new THREE.Vector3(1.5, 0, 0)],
@@ -698,14 +709,16 @@ export const level7 = {
     };
 
     let nwUnlockedOnce = false;
+    let holdingRoof = false;
     const syncAct2Sockets = () => {
       const atSouth = !ferry2.inTransit && ferry2.index === 2;
       const atInner = !ferry2.inTransit && ferry2.index === 3;
       southSocket2.userData.setPressed(atSouth);
       innerSocket2.userData.setPressed(atInner);
 
-      if (westWing2.locked !== !atSouth) {
-        westWing2.setLocked(!atSouth);
+      const westReady = atSouth || holdingRoof;
+      if (westWing2.locked !== !westReady) {
+        westWing2.setLocked(!westReady);
       }
       if (atSouth) totem2.settleBounce();
 
@@ -723,6 +736,11 @@ export const level7 = {
       }
     };
     ferry2.onChange = () => syncAct2Sockets();
+    const holdRoof = pressed => {
+      holdingRoof = pressed;
+      roofSocket.userData.setPressed(pressed);
+      syncAct2Sockets();
+    };
 
     const activateWestShrine2 = () => {
       if (a2ShrinePressed) return;
@@ -838,11 +856,15 @@ export const level7 = {
       goalNodeId: 'goal',
       frame: act1.frame,
 
-      puzzleState: () => [shrineActivated,northBridgeUp,nwUnlockedOnce,a2ShrinePressed,a3WestPressed,a3EastPressed,a3KeyPressed],
+      puzzleState: () => [shrineActivated,northBridgeUp,nwUnlockedOnce,a2ShrinePressed,a3WestPressed,a3EastPressed,a3KeyPressed,holdingRoof],
+      onLeaveNode(id) {
+        if (id === 'sw_corner') holdRoof(false);
+      },
       onEnterNode(id) {
         if (id === 'shrine_seal') activateShrine1();
         else if (id === 'act_portal') enterAct2();
         else if (id === 'west_shrine') activateWestShrine2();
+        else if (id === 'sw_corner') holdRoof(true);
         else if (id === 'act2_portal') enterAct3();
         else if (id === 'a3_west_shrine') activateWestShrine3();
         else if (id === 'a3_east_shrine') activateEastShrine3();

@@ -47,6 +47,8 @@ const stand = tile => {
 const isPan = id => graph().nodes.get(id)?.owner?.tiles.some(t=>t.gimbal&&t.id===id);
 const switches = new Set(('plate1 plate2 plate a2_seal seal_1 bell_seal prism_btn lift_seal east_seal clutch_tile a2_clutch hold_plate gate_stone a2_south_hold shrine_seal west_shrine a3_west_shrine a3_east_shrine a3_roof_key high_seal core_seal tide_toggle core_lift_top wall_e_seal west_wall_seal a2_wall_clutch a3_wall_seal wind_seal choir_seal north_seal act_portal act1_portal act2_portal').split(' '));
 const leave = new Set('hold_plate gate_stone sh_w pil_low_n a2_south_hold dv_c dv_w dv_e a2_west_hub tide_toggle core_lift_top'.split(' '));
+switches.add('sw_corner');
+leave.add('sw_corner');
 const signature = () => JSON.stringify([game.activeAct,controls().map(m=>[index(m),!!m.locked]),
   [...graph().blocked].sort(),runtime().puzzleState?.()]);
 function load(id) {

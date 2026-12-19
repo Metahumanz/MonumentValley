@@ -43,7 +43,9 @@ export async function captureViews(cdp, dir) {
         routes[3]=routes[3].replace('#top_arm t1','#top_arm top_w top_c t1');
         routes[4] = routes[4].replace('gb_c', 'gb_c #gear_b -gear_b');
         routes[5] = routes[5].replace('#east_shuttle sh_e','#east_shuttle sh_e hold_plate sh_e').replace('west5', 'west5 #rook_pillar -rook_pillar');
-        routes[6] = routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall');
+        routes[6] = routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall')
+          .replace('sw_corner -west_wing2 north_terrace',
+            'sw_corner s_batt_0 #totem2_ferry:1 #totem2_ferry:2 -west_wing2 north_terrace #totem2_ferry:1 #totem2_ferry:3');
         routes[7] = routes[7].replace('#tower_latch -float_barge core_seal','#tower_latch quay_5 -float_barge dry_3 #float_barge -float_barge core_seal').replace('high_seal #gate_mid','high_seal -gate_bridge #gate_bridge #gate_mid').replace('#tower_latch', '#float_barge -float_barge #tower_latch');
         routes[7] = routes[7].replace('core_seal tide_toggle #float_barge #sluice',
           'core_seal tide_toggle #sluice #float_barge #float_barge -float_barge #sluice #sluice')

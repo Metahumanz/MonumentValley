@@ -702,6 +702,8 @@ const alternatives = [
   [5, routes[4].replace("#gear_a #gear_a", "-gear_a -gear_a")],
   [6, routes[5].replace('#roost_flip', '-roost_flip').replace('#a2_belfry_flip', '-a2_belfry_flip')],
   [7, routes[6].replace('#totem_ferry:1 #totem_ferry:2 nw_tower', '#totem_ferry:1 #totem_ferry:2 -west_wall #west_wall nw_tower')],
+  [7, routes[6].replace('sw_corner -west_wing2 north_terrace',
+    'sw_corner s_batt_0 #totem2_ferry:1 #totem2_ferry:2 -west_wing2 north_terrace #totem2_ferry:1 #totem2_ferry:3')],
   [8, routes[7].replace('#roof_arm','-roof_arm').replace('#core_arm','-core_arm').replace('#tide_arch #tide_arch #tide_arch', '-tide_arch')],
   [8, routes[7].replace('#float_barge #tower_latch -float_barge core_seal tide_toggle #float_barge',
     'dry_3 #float_barge #tower_latch core_seal tide_toggle')],
@@ -977,6 +979,12 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         const aligned=!wing.isOpen && rotor.stepIndex%2===0;
         assert.equal(lvlGraph.isLinked('a3_north_pier','a3_crown_opt'),aligned && game.cameraRig.viewIndex===3);
         assert.equal(Math.abs(lvlGraph.pos('a3_crown_opt').y-9)<.01,aligned);
+      }
+      if (id === 7 && game.activeAct === 2) {
+        const find = id => mechanisms.find(m=>m.id===id);
+        const position = find('totem2_ferry').index;
+        assert.equal(find('west_wing2').locked,position!==2 && here()!=='sw_corner');
+        assert.equal(find('north_wing').locked,position!==3 || !visited.has('west_shrine'));
       }
       if (id === 8 && game.activeAct === 2) {
         const control = name => mechanisms.find(m => m.id === name);
