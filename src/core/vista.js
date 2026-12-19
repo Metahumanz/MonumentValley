@@ -269,6 +269,7 @@ export function buildScenicVista(builder, {
     const baseOp = 0.16 + (i % 3) * 0.035;
     const bandMat = new THREE.MeshBasicMaterial({
       color: colMist,
+      vertexColors: true,
       transparent: true,
       opacity: baseOp,
       depthWrite: false,
@@ -276,7 +277,13 @@ export function buildScenicVista(builder, {
     });
     const w = 6.2 + (i % 3) * 1.4;
     const h = 0.44 + (i % 2) * 0.18;
-    const band = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24).scale(w, h * 0.62, 1), bandMat);
+    // A hard ellipse reads as a stripe when the camera closes in on a
+    // tower. Fade from the centre vertex to the silhouette of the mist.
+    const veil = new THREE.CircleGeometry(0.5, 24).scale(w, h, 1);
+    const colors = new Float32Array(veil.attributes.position.count * 4).fill(1);
+    for (let k=7; k<colors.length; k+=4) colors[k]=0;
+    veil.setAttribute('color', new THREE.BufferAttribute(colors,4));
+    const band = new THREE.Mesh(veil, bandMat);
     const baseY = waterY + 3.2 + (i % 3) * 1.65;
     band.position.set(cx + dx * dist, baseY, cz + dz * dist);
     band.renderOrder = -3;

@@ -3,6 +3,7 @@ import { Elevator, Ferry, Rotator, FoldingWing, coupleElevators, coupleRotators 
 import { portalDoor, pressurePlate, goalAltar, water, towerFoot,
   monolithCounterweightLift } from '../core/props.js';
 import { orbitControl } from '../core/orbitControls.js';
+import { sound, WIN_BEAT_MS, WIN_NOTES } from '../audio.js';
 import { buildPalaceWallWing, drivenStep, followDrive, pull, risingWalk } from './crossings.js';
 
 
@@ -84,6 +85,11 @@ export const level10 = {
       function pipes(x,y,z) {
         tile(null,x,y,z,'ink');
         const rack = new THREE.Group();
+        rack.userData.rigidParts=true;
+        if (act===3) {
+          ornament(rack,x,y,z,'organ',2.3);
+          return buildOrgan(rack);
+        }
         for(let i=0;i<5;i++){
           const h=[1,1.55,2.2,1.8,1.25][i], px=(i-2)*.17;
           tube(rack,i%2?gold:jade,.083,h,px,h/2,0);
@@ -96,12 +102,50 @@ export const level10 = {
       return {act,group,tile,pavilion,pipes,ornament};
     }
 
+    function buildOrgan(rack) {
+      // Two ranks of telescoping tubes fan out from a shared sound box.
+      box(rack,wood,.96,.37,.72,0,.18,0);
+      box(rack,gold,.98,.07,.74,0,.36,0);
+      const voices=WIN_NOTES.map((_,i)=>{
+        const reed=new THREE.Group(), tip=new THREE.Group();
+        const row=i%2, column=Math.floor(i/2);
+        const length=1.08+.23*Math.min(column,4-column)+row*.39;
+        rack.add(reed);
+        reed.position.set((column-2)*.181,.34,row?-.19:.19);
+        reed.add(tip);
+        tip.userData.rigidParts=reed.userData.rigidParts=true;
+        tube(reed,row?jade:wood,.084,length,0,length/2,0);
+        tube(reed,gold,.089,.07,0,length-.03,0);
+        tube(tip,gold,.07,.94,0,-.46,0);
+        tube(tip,paper,.085,.12,0,.04,0);
+        tube(tip,ink,.061,.01,0,.105,0);
+        tip.position.y=length;
+        const fleck=mesh(tip,new THREE.OctahedronGeometry(.09),gold,0,.18,0);
+        fleck.visible=false;
+        return t=>{
+          const rise=THREE.MathUtils.clamp(t/335,0,1);
+          const plume=THREE.MathUtils.clamp(t/510,0,1);
+          reed.rotation.z=(.64-i*.068)*TWEEN.Easing.Cubic.Out(rise);
+          tip.position.y=length+(.72+.14*row)*TWEEN.Easing.Back.Out(rise);
+          fleck.visible=plume>0 && plume<1;
+          fleck.scale.setScalar(Math.sin(plume*Math.PI));
+          fleck.position.y=.14+plume*.75;
+        };
+      });
+      return ()=>{
+        const time={ms:0};
+        const duration=(voices.length-1)*WIN_BEAT_MS+510;
+        new TWEEN.Tween(time).to({ms:duration},duration)
+          .onUpdate(()=>voices.forEach((play,i)=>play(time.ms-i*WIN_BEAT_MS))).start();
+      };
+    }
+
     function raiseKey(key,button){
       depress(button);
       const stroke={t:0};
       new TWEEN.Tween(stroke).to({t:1},620).easing(TWEEN.Easing.Cubic.InOut)
         .onUpdate(()=>key.move(stroke.t,false))
-        .onComplete(()=>{key.move(1,true);g.refresh();}).start();
+        .onComplete(()=>{key.move(1,true);g.refresh();sound.playBell();}).start();
     }
     function skiff(c,id,node,x,y,z,end,initialIndex=0) {
       const boat = new Ferry({builder:b,id,act:c.act,position:new V(x,y,z),
@@ -415,7 +459,7 @@ export const level10 = {
     g.rule([bridge.ids[0],'summit_top'],()=>tower.index===0);
     c.tile('goal',2,7,-4);
     c.pavilion(2,5,-5,3);
-    c.pipes(1,5,-4);
+    const soundOrgan=c.pipes(1,5,-4);
     c.ornament(goalAltar({gem:0xffda74,pal:wood,halo:0xffedcf}),2,7,-4,'finial',1.6);
     g.rule(['summit_top','goal'],()=>tower.index===1);
     function depress(p) {
@@ -423,11 +467,13 @@ export const level10 = {
     }
     return {
       initialAct:1,rotatable:true,startNodeId:actEntries[1].entryNodeId,goalNodeId:'goal',frame,actEntries,
+      victoryFrame:{target:new V(1.65,7.32,-4),width:7.8,height:8.7},
       puzzleState: () => [primed,voiced,coupled],
       onLeaveNode(id) {
         if(id==='crown_bar1') hub.userData.pad.position.y=hub.userData.restHeight;
       },
       onEnterNode(id) {
+        if(id==='goal') soundOrgan();
         if(id==='crown_bar1') hub.userData.pad.position.y=.02;
         if(id==='wind_seal'&&!primed){primed=true;raiseKey(pier,windPedal);}
         if(id==='north_seal'&&!voiced){voiced=true;raiseKey(bridge,northPedal);}

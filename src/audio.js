@@ -5,6 +5,10 @@
 //   • Melodic marimba footsteps, pitched brass ratchet clicks, singing-bowl
 //     alignment chords, temple bronze switches, and sacred-geometry victory swells.
 
+// Shared by the victory harp and the ten speaking pipes in the last court.
+export const WIN_NOTES = Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+export const WIN_BEAT_MS = 110;
+
 const MODES = {
   // Semitone offsets from the chapter root
   lydian:     [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 19, 24],
@@ -756,9 +760,8 @@ class SoundEngine {
     });
 
     // 2. Ascending celestial harp cascade
-    const arpDegrees = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-    arpDegrees.forEach((deg, idx) => {
-      const startTime = now + idx * 0.11;
+    WIN_NOTES.forEach((deg, idx) => {
+      const startTime = now + idx * WIN_BEAT_MS / 1000;
       const freq = this.noteHz(deg, 1);
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();

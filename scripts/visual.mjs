@@ -530,6 +530,11 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       g.syncMechanismHandles(false);
       if (movie && n%2===1) record(action);
       const names = [];
+      if (strokes && id===10 && action==='goal' && g.levelFlow.victoryFired) {
+        const t = (age.get('coda') || 0) + 1;
+        age.set('coda',t);
+        if (t % 12 === 1) names.push('coda-'+String(t).padStart(2,'0'));
+      }
       const growth = id===1 && /^plate[12]$/.test(action) && g.ida.currentTileId===action;
       if (growth || (g.inputLocked && /^act[12]?_portal$/.test(action))) {
         const tick = (age.get(action) || 0) + 1;

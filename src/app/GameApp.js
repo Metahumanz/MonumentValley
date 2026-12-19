@@ -215,6 +215,7 @@ export class GameApp {
     this.cameraRig.resize(width, height, {
       builder: this.levelFlow.builder,
       activeAct: this.levelFlow.activeAct,
+      victoryFired: this.levelFlow.victoryFired,
       levelRuntime: this.levelFlow.levelRuntime
     });
   }

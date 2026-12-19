@@ -1066,6 +1066,20 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
     const summary = game.getRunSummary();
     assert.equal(summary.clearedCount, alternate ? levels.length : order.indexOf(index) + 1);
     assert.equal(game.levelFlow.allCleared, alternate || index === order.at(-1));
+    if (id===10) {
+      // A rotation or keyboard resize during the final cadence must
+      // retain the instrument and the full rise of the crown.
+      for (const [w,h] of [[390,844],[844,390],[1280,800]]) {
+        game._handleResize(w,h);
+        game._onFrame(1,0);
+        for (const point of [game.ida.group.position.clone(),
+          game.builder.goalArtifact.getWorldPosition(new THREE.Vector3()),
+          new THREE.Vector3(-.6,7,-4)]) {
+          point.project(game.cameraRig.camera);
+          assert.ok(Math.abs(point.x)<.93 && Math.abs(point.y)<.93, 'coda cropped '+w);
+        }
+      }
+    }
     if (scan) {
       const report = scan.report();
       console.log(id, JSON.stringify(report));

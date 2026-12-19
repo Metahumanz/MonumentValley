@@ -403,7 +403,9 @@ export class LevelFlow {
     const isFinale = this.allCleared;
     const summary = this.runStats.getSummary();
     const rig = this.cameraRig;
-    if (this.builder.goalArtifact) {
+    if (this.levelRuntime.victoryFrame) {
+      rig.frameVictory(this.levelRuntime.victoryFrame);
+    } else if (this.builder.goalArtifact) {
       // Follow the rising crown only when its top would cross the safe edge.
       const top = this.ida.group.position.clone();
       top.y += 3.35;

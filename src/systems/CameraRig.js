@@ -355,7 +355,7 @@ export class CameraRig {
     this._tweenOrbitTo(targetAngle, { ...opts, duration: 480 });
   }
 
-  flyCameraTo(target, zoom, duration = 650) {
+  flyCameraTo(target, zoom, duration = 650, screenSpace = false) {
     this.stopTween();
     const fromTarget = this.cameraTarget.clone();
     const fromZoom = this.camera.zoom;
@@ -375,8 +375,11 @@ export class CameraRig {
       .to({ t: 1 }, duration)
       .easing(t => t*t*(3-2*t))
       .onUpdate(() => {
-        this.cameraTarget.lerpVectors(fromTarget, toTarget, o.t);
         this.camera.zoom = THREE.MathUtils.lerp(fromZoom, toZoom, o.t);
+        // Keep a point's path straight on screen during a close-up. A
+        // simultaneous linear pan and zoom can push the crown off the edge.
+        const weight = screenSpace ? o.t * toZoom / this.camera.zoom : o.t;
+        this.cameraTarget.lerpVectors(fromTarget, toTarget, weight);
         this.camera.updateProjectionMatrix();
         this._syncCameraPose();
       })
@@ -397,7 +400,13 @@ export class CameraRig {
     this.flyCameraTo(target, zoom, duration);
   }
 
-  resize(width, height, { builder = null, activeAct = 0, levelRuntime = null } = {}) {
+  frameVictory({target,width,height}, duration = 1120) {
+    const aspect = (this.camera.right-this.camera.left)/FRUSTUM;
+    this.cameraZoom = Math.max(height,width/aspect);
+    this.flyCameraTo(target,this.cameraZoom,duration,true);
+  }
+
+  resize(width, height, { builder = null, activeAct = 0, levelRuntime = null, victoryFired = false } = {}) {
     if (!width || !height) return;
     const aspect = width / height;
     this.setAspect(aspect);
@@ -406,6 +415,10 @@ export class CameraRig {
     this.camera.top = FRUSTUM / 2;
     this.camera.bottom = -FRUSTUM / 2;
     this.camera.updateProjectionMatrix();
+    if (victoryFired && levelRuntime?.victoryFrame) {
+      this.frameVictory(levelRuntime.victoryFrame,0);
+      return;
+    }
     if (builder && levelRuntime) {
       this.frameLevel(builder, activeAct, levelRuntime.frame || {});
       this.flyCameraTo(this.cameraTarget, this.cameraZoom, 0);
