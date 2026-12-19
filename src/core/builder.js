@@ -33,6 +33,7 @@ export class Builder {
     this.pickBoxes = new Map();
     this.tiles = [];       // objects that answer to a tap (walk targets)
     this.pickers = [];     // { object, kind, ref, mechanism }
+    this.tapSurfaces = []; // raised altar and switch faces on walkable paving
     this.animators = [];   // (t) => void
     this.waterMeshes = [];
     this.compassRings = [];
@@ -94,6 +95,7 @@ export class Builder {
     if (noFrame) object3D.userData.noFrame = true;
     if (resolvedAct) object3D.userData.act = resolvedAct;
     resolvedParent.add(object3D);
+    if (object3D.userData.pad || object3D.userData.tapSurface) this.tapSurfaces.push(object3D);
     if (object3D.userData && object3D.userData.isPortal) {
       this.portalDoors.push({
         object: object3D, x, y, z,

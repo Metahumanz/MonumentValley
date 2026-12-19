@@ -106,7 +106,7 @@ export class GameApp {
           this.highlight.scale.setScalar(1);
         },
         spawnTapRipple: (nodeId) => this._spawnTapRipple(nodeId),
-        pulseHighlight: (nodeId) => this._pulseHighlight(nodeId),
+        pulseHighlight: (nodeId) => this._spawnTapRipple(nodeId, true),
         clearHighlight: () => this._clearHighlight()
       },
       callbacks: {
@@ -237,12 +237,31 @@ export class GameApp {
     }
   }
 
+  _placeFeedback(mark, pos, node, offset) {
+    const up = new THREE.Vector3(0, 1, 0);
+    let normal = node?.normal || up;
+    // A raised leaf may show its underside instead of its walking surface.
+    if (node?.leafThickness && normal.dot(this.cameraRig.getCamDir()) < 0) {
+      normal = normal.clone().negate();
+      offset += node.leafThickness;
+    } else if (this.builder?.tapSurfaces.length) {
+      const anchor = new THREE.Vector3();
+      for (const prop of this.builder.tapSurfaces) {
+        if (prop.userData.act && prop.userData.act !== this.activeAct) continue;
+        if (prop.getWorldPosition(anchor).distanceToSquared(pos) > .001) continue;
+        const {pad,tapSurface} = prop.userData;
+        // The enamel on the pad travels with it as it is pressed.
+        offset += pad ? pad.position.y + .041 : tapSurface.position.y;
+        break;
+      }
+    }
+    mark.position.copy(pos).addScaledVector(normal, offset);
+    mark.quaternion.setFromUnitVectors(up, normal);
+  }
+
   _showHighlight(pos, accent, nodeId = null) {
     if (!this.highlight) return;
-    const up = new THREE.Vector3(0, 1, 0);
-    const norm = (nodeId && this.builder?.graph?.nodes?.get(nodeId)?.normal) || up;
-    this.highlight.position.copy(pos).addScaledVector(norm, 0.02);
-    this.highlight.quaternion.setFromUnitVectors(up, norm);
+    this._placeFeedback(this.highlight, pos, this.builder?.graph.nodes.get(nodeId), .02);
     this.highlight.visible = true;
     const c = new THREE.Color(accent || 0xffffff);
     this.highlightDisc.material.color.copy(c);
@@ -253,46 +272,28 @@ export class GameApp {
     if (this.highlight) this.highlight.visible = false;
   }
 
-  _spawnTapRipple(nodeId) {
-    if (!this.tapRipple || !this.builder) return;
-    const node = this.builder.graph.nodes.get(nodeId);
-    const pos = node?.position;
-    if (!pos) return;
-    const up = new THREE.Vector3(0, 1, 0);
-    const norm = node.normal || up;
-    const accent = new THREE.Color((this.currentLevel && this.currentLevel.theme && this.currentLevel.theme.accent) || 0xffffff);
-    this.tapRippleMat.color.copy(accent);
-    this.tapRippleMat.opacity = 0.9;
-    this.tapRipple.position.copy(pos).addScaledVector(norm, 0.025);
-    this.tapRipple.quaternion.setFromUnitVectors(up, norm);
+  _spawnTapRipple(nodeId, denied = false) {
+    const node = this.builder?.graph.nodes.get(nodeId);
+    if (!this.tapRipple || !node) return;
+    // Touch release also sends pointerleave, clearing the hover marker.
+    // Keep tap feedback independent: a refusal contracts, a walk expands.
     this._rippleTween?.stop();
-    this.tapRipple.scale.set(0.45, 0.45, 0.45);
+    this._placeFeedback(this.tapRipple, node.position, node, .025);
+    this.tapRippleMat.color.set(denied ? 0xcd4b32 : this.currentLevel?.theme?.accent || 0xffffff);
+    const obj = { s: denied ? 1.06 : .45, o: .9 };
+    this.tapRippleMat.opacity = obj.o;
+    this.tapRipple.scale.setScalar(obj.s);
     this.tapRipple.visible = true;
-    const obj = { s: 0.45, o: 0.9 };
     this._rippleTween = new TWEEN.Tween(obj)
-      .to({ s: 1.55, o: 0 }, 420)
-      .easing(TWEEN.Easing.Cubic.Out)
+      .to({ s: denied ? .18 : 1.55, o: 0 }, denied ? 340 : 420)
+      .easing(denied ? TWEEN.Easing.Quadratic.In : TWEEN.Easing.Cubic.Out)
       .onUpdate(() => {
-        this.tapRipple.scale.set(obj.s, obj.s, obj.s);
+        this.tapRipple.scale.setScalar(obj.s);
         this.tapRippleMat.opacity = obj.o;
       })
       .onComplete(() => {
         this.tapRipple.visible = false;
       })
-      .start();
-  }
-
-  _pulseHighlight(nodeId) {
-    if (!this.builder || !this.highlight) return;
-    const pos = this.builder.graph.pos(nodeId);
-    if (!pos) return;
-    this.highlight.position.set(pos.x, pos.y + 0.02, pos.z);
-    this.highlight.visible = true;
-    new TWEEN.Tween(this.highlight.scale)
-      .to({ x: 1.5, y: 1.5, z: 1.5 }, 260)
-      .yoyo(true).repeat(1)
-      .easing(TWEEN.Easing.Quadratic.Out)
-      .onComplete(() => { this.highlight.scale.set(1, 1, 1); })
       .start();
   }
 

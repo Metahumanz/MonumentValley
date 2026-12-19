@@ -1415,7 +1415,7 @@ export class HingedBridge extends MechanismBase {
     const thickness = opts.thickness ?? .4;
     const obj = super.addTile(x, y, z, nodeId, pal, { rideable: false, ...opts, thickness });
     // The closed leaf also has a solid back face which can receive a tap.
-    this.b.graph.nodes.get(nodeId).leafThickness = thickness;
+    this.b.graph.nodes.get(nodeId).leafThickness = obj.userData.undersideDepth ?? thickness;
     if (!this.isOpen) this.b.graph.block(nodeId);
     return obj;
   }

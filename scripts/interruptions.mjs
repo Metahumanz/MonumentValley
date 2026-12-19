@@ -171,11 +171,20 @@ export async function interruptInputs(cdp,dir) {
         await touch('touchEnd');
         await idle();
         assert.equal(await read('g.ida.currentTileId'),'a2_entry');
+        await poll('g.tapRipple.visible && !g.highlight.visible');
+        const facing = await read('new THREE.Vector3(0,1,0).applyQuaternion(g.tapRipple.quaternion).dot(g.cameraRig.getCamDir())');
+        assert.ok(facing>0,'Feedback hidden behind the folded bridge');
+        const radius = await read('g.tapRipple.scale.x');
+        await poll('g.tapRipple.visible && g.tapRipple.scale.x<'+radius);
       }
       await shot('gate-closed');
+      await poll('!g.tapRipple.visible');
       const door = await read('g.worldToScreen(g.builder.graph.pos("a2_amber_a"))');
       await touch('touchStart',door);
       await touch('touchEnd');
+      await poll('g.tapRipple.visible');
+      const radius = await read('g.tapRipple.scale.x');
+      await poll('g.tapRipple.visible && g.tapRipple.scale.x>'+radius);
       await poll('g.ida.currentTileId==="a2_amber_b" && !g.ida.isMoving');
       await shot('gate-door');
       await send('Emulation.setTouchEmulationEnabled',{enabled:false});

@@ -572,6 +572,7 @@ export function toggleCrystal({ colorA = 0xffd54f, colorB = 0x52e0d4, pal } = {}
   ring.position.y = 0.089;
   ring.renderOrder = 1;
   g.add(ring);
+  g.userData.tapSurface = ring;
 
   const crystalMat = new THREE.MeshBasicMaterial({ color: colorA });
   const crystal = new THREE.Mesh(facet(new THREE.OctahedronGeometry(0.18, 0)), crystalMat);
@@ -800,6 +801,7 @@ export function goalAltar({ gem = 0xffd54f, pal, halo = 0xffffff }) {
   ring.position.y = 0.106;
   ring.renderOrder = 1;
   g.add(ring);
+  g.userData.tapSurface = ring;
 
   // Subtle translucent light beam rising from the altar dais
   const beamMat = new THREE.MeshBasicMaterial({
@@ -955,11 +957,13 @@ export function girder({ pal, thickness = 0.7, w = 1, d = 1, inlay = true, ridea
   g.add(new THREE.Mesh(facet(geom), pal.material));
 
   // Stepped underside molding for sculptural mechanism depth
+  const trimHeight = .07;
   const trim = new THREE.Mesh(
-    facet(new THREE.BoxGeometry(w * 0.82, 0.07, d * 0.82)),
+    facet(new THREE.BoxGeometry(w * 0.82, trimHeight, d * 0.82)),
     pal.material
   );
   trim.position.y = -thickness - 0.032;
+  g.userData.undersideDepth = trimHeight / 2 - trim.position.y;
   g.add(trim);
   g.children[0].userData.deckPart = trim.userData.deckPart = true;
 
