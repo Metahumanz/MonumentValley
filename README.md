@@ -71,9 +71,9 @@ MonumentValley/
 | **05** | 迷城 · *The Labyrinth* | 解除双齿轮联动，乘第二齿轮转到唯一的错视接台（Dorian） |
 | **06** | 鸦巢 · *The Rookery* | 收回渡台和升降柱困住巡逻鸦，钟楼的两只乌鸦都被截住后翻桥（Mystic） |
 | **07** | 同行者 · *The Companion* | 图腾与屋顶踏板分担重量，两翼配重托起对岸接台，借图腾回到高廊（Lydian / Major） |
-| **08** | 潮汐匣 · *The Box* | 踩下屋顶印后，横梁让入口闸与中闸一升一降，低潮调筏修拱、放塔，再回东泊位顶起缺口，踩印锁定桥面，涨潮后靠岸接通引桥，踏上升台解锁抓手（Dorian / Suspended） |
-| **09** | 观星台 · *The Observatory* | 站上东墙转盘，随指针换到上层墙路，解开双星盘离合，穿过折翼后从北岸收翼，配合星盘抬起天台（Suspended / Celestial） |
-| **10** | 风鸣庭 · *The Wind Organ* | 乘偏心转臂往返两岸，踩印升起断台，借透视接上折屏。乘吊篮换岸，再沿墙面风轮登上双转桥。末段乘东柱上升，去北侧踩印，回到桥心换向，乘西柱抵达顶层（Celestial） |
+| **08** | 潮汐匣 · *The Box* | 双闸互为配重。退潮后借筏调拱、放塔，在中泊位接上浮筒。涨水后用筏托住浮闸，过桥再退筏抬升末台（Dorian / Suspended） |
+| **09** | 观星台 · *The Observatory* | 沿星盘转到墙面，改变浮岛的高度和远近。末幕上下转鼓同轴，重力转向后再借回程托起北岸，收翼接上天台（Suspended / Celestial） |
+| **10** | 风鸣庭 · *The Wind Organ* | 乘偏心臂渡水，借风箱回程抬起高台。末幕太阳轮牵动墙沿与悬盘，西桥回转托起东路。悬盘先作踏板，再补齐通往塔顶的拐角。十支簧管随终曲展开（Celestial） |
 
 ---
 
@@ -111,11 +111,13 @@ python3 -B scripts/heartbeat_test.py # 本地服务刷新防误退出测试
 
 ```sh
 MV_NATIVE_GL=1 MV_JOURNEY=dist/journey npm run smoke
+MV_NATIVE_GL=1 MV_JOURNEY=dist/journey-touch MV_TOUCH=1 MV_VIEWPORT=844x390 npm run smoke
 MV_NATIVE_GL=1 MV_INTERRUPTS=dist/interruptions npm run smoke
 MV_COLD_TAP=1 npm run smoke
 ```
 
-- `MV_JOURNEY` 从空白存档的 `/?journey` 标题页开始，以真实时钟和浏览器鼠标事件走完十章。脚本读取已知路线、画面投影和巡逻状态，依次点击开始、幕布和下一章。每章验证解锁和音频时钟，刷新后逐项比对存档。输出包含界面的截图、`path.jsonl` 和 `complete.json`。属于知情复测。
+- `MV_JOURNEY` 从空白存档的 `/?journey` 标题页开始，以真实时钟走完十章。脚本读取已知路线、画面投影和巡逻状态，依次点击开始、幕布和下一章。逐次核对抓取、档位、视角和幕内落点，每章验证解锁和音频时钟，刷新后逐项比对存档。输出包含界面的截图、`path.jsonl` 和 `complete.json`。属于知情复测。
+  默认用 938×702 的浏览器鼠标输入。加 `MV_TOUCH=1` 会启用手机视口和浏览器触摸输入，默认尺寸 844×390，可用 `MV_VIEWPORT` 覆盖。两种模式都经过页面命中检测，手机模拟不能替代物理设备。
 - `MV_INTERRUPTS` 直接载入测试场景，覆盖拖动切标签、连拖、楼梯改道、吸附时重开、过幕时点击与旋屏。另在载具过幕时重开，检查旧回调没有改变新场景。用 Chrome 触摸事件检查图腾转弯与中途取消、侧栏旁的滑台和方屏选项菜单。
 - `MV_COLD_TAP` 保留程序直接撤幕、点路时才唤醒音频的冷设备测试。设备启动超过 150 毫秒时游戏会丢弃过期点音，该测试会报错。
 

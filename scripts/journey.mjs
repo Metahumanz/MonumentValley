@@ -1,7 +1,8 @@
 // A known-route acceptance run through the real menus, with a fresh
 // browser profile. Read projections and progress, send only browser input.
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, appendFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, appendFileSync, writeFileSync } from 'node:fs';
+import { readRoutes, reroute } from './routes.mjs';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 
@@ -15,7 +16,9 @@ function plan(action) {
     const dx = (n===3 ? -1 : n)*Math.PI/(2*.009);
     return {x:dx>0 ? 14 : innerWidth-14, y:104, dx, dy:0};
   }
-  if (!/^[#-]/.test(action)) return g.worldToScreen(graph.pos(action));
+  if (!/^[#-]/.test(action)) {
+    return {...g.worldToScreen(graph.pos(action)), landing:graph.getPortalTarget(action) || action};
+  }
   const [name,station] = action.slice(1).split(':');
   const m = g.builder.mechanisms.find(m=>m.id===name);
   if (!g.input.canOperateMechanism(m)) return null;
@@ -32,21 +35,27 @@ function plan(action) {
   const from = (m.handle || m.tiles[0].object).getWorldPosition(new THREE.Vector3());
   const {x,y} = g.worldToScreen(from);
   const sign = action.startsWith('-') ? -1 : 1;
-  let dx, dy;
+  let dx, dy, stop;
   if (m.dragMode==='rotate') {
+    stop=(m.stepIndex+sign+m.steps)%m.steps;
     dx = sign * (rig.getCamDir()[m.axis]<0 ? -1 : 1) * 68*m.snapAngle*.9;
     dy = 0;
   } else {
     const stops = m.stations || m.positions;
-    const end = station!==undefined ? Number(station) : stops.length===2 ? 1-m.index : m.index+sign;
-    const delta = m.stations ? stops[end].clone().sub(stops[m.index])
-      : m.worldAxis.multiplyScalar(stops[end]-stops[m.index]);
+    stop = station!==undefined ? Number(station) : stops.length===2 ? 1-m.index : m.index+sign;
+    const delta = m.stations ? stops[stop].clone().sub(stops[m.index])
+      : m.worldAxis.multiplyScalar(stops[stop]-stops[m.index]);
     const to = g.worldToScreen(from.add(delta));
     dx = to.x-x;
     dy = to.y-y;
   }
   const scale = 1+14/Math.hypot(dx,dy);
-  return {x,y,dx:dx*scale,dy:dy*scale,grip:name};
+  // A finger cannot finish outside the display. Use only the available
+  // travel and still require the same detent, including near the bezel.
+  const room = (at,delta,extent) => !delta ? Infinity :
+    (delta>0 ? extent-1-at : at)/Math.abs(delta);
+  const travel = Math.min(scale,room(x,dx,innerWidth),room(y,dy,innerHeight));
+  return {x,y,dx:dx*travel,dy:dy*travel,grip:name,stop};
 }
 
 function snapshot() {
@@ -64,9 +73,12 @@ function snapshot() {
 }
 
 export async function playJourney(cdp,url,dir) {
-  const routes = readFileSync(new URL('./routes.txt',import.meta.url),'utf8').trim().split(/\r?\n/);
+  const touch = !!process.env.MV_TOUCH;
+  let [width,height] = (process.env.MV_VIEWPORT || (touch?'844x390':'938x702')).split('x').map(Number);
+  assert.ok(Number.isInteger(width) && width>0 && Number.isInteger(height) && height>0);
+  const routes = readRoutes();
   // This view exposes the overlap between the raised island and the HUD.
-  routes[8] = routes[8].replace('-a3_astro goal','-a3_astro @0 @3 goal');
+  routes[8] = reroute(routes[8], ['-a3_astro goal', '-a3_astro @0 @3 goal']);
   mkdirSync(dir,{recursive:true});
   const file = name => join(dir,name);
   const read = cdp.evalJs;
@@ -88,18 +100,32 @@ export async function playJourney(cdp,url,dir) {
   const mouse = (type,x,y,buttons) => cdp.send('Input.dispatchMouseEvent',{
     type, x, y, buttons, button:'left', clickCount:1
   });
+  const finger = (type,x,y) => cdp.send('Input.dispatchTouchEvent',{
+    type, touchPoints:type==='touchEnd' ? [] : [{x,y,id:1}]
+  });
   async function gesture({x,y,dx=0,dy=0,grip}) {
-    await mouse('mouseMoved',x,y,0);
-    await mouse('mousePressed',x,y,1);
+    assert.ok(x>=0 && x<width && y>=0 && y<height,'Off-screen contact '+[x,y]);
+    assert.ok(x+dx>=0 && x+dx<width && y+dy>=0 && y+dy<height,'Off-screen release '+[x+dx,y+dy]);
+    if (touch) await finger('touchStart',x,y);
+    else {
+      await mouse('mouseMoved',x,y,0);
+      await mouse('mousePressed',x,y,1);
+    }
     if (grip) {
-      const picked = await read('window.gameInstance.input.gesture?.mechanism?.id');
+      const hit = await until('contact '+grip,()=>read(`(()=>{
+        const g=window.gameInstance.input.gesture;
+        return g && {picked:g.mechanism?.id};
+      })()`));
+      const { picked } = hit;
       assert.equal(picked,grip,'Pickup at '+[x,y]+' expected '+grip+' got '+picked);
     }
     if (dx || dy) for (let n=1;n<=12;n++) {
-      await mouse('mouseMoved',x+dx*n/12,y+dy*n/12,1);
+      if (touch) await finger('touchMove',x+dx*n/12,y+dy*n/12);
+      else await mouse('mouseMoved',x+dx*n/12,y+dy*n/12,1);
       await wait(16);
     }
-    await mouse('mouseReleased',x+dx,y+dy,0);
+    if (touch) await finger('touchEnd');
+    else await mouse('mouseReleased',x+dx,y+dy,0);
   }
   async function button(selector) {
     const p = await until(selector,()=>read(`(()=>{
@@ -111,12 +137,44 @@ export async function playJourney(cdp,url,dir) {
     await gesture(p);
   }
   const title = () => until('title',async()=> (await state())?.title);
+  async function checkSummary() {
+    const bounds = () => read(`(()=>{
+      const box=document.querySelector('#finale-modal.active .finale-content');
+      if (!box) return null;
+      const rows = [...box.querySelectorAll('.finale-row')];
+      const visible = e => {
+        const r=e.getBoundingClientRect();
+        return e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      };
+      return {count:rows.length, last:visible(rows.at(-1)), overflow:box.scrollWidth-box.clientWidth,
+        home:visible(box.querySelector('#btn-finale-home')), top:box.scrollTop,
+        height:box.clientHeight, total:box.scrollHeight};
+    })()`);
+    let panel = await bounds();
+    assert.equal(panel.count,routes.length);
+    assert.ok(panel.overflow<=1,'Horizontal overflow '+JSON.stringify(panel));
+    if (!touch) return;
+    for (let i=0; i<5 && (!panel.last || !panel.home); i++) {
+      await gesture({x:width/2,y:height*.75,dy:-height*.5});
+      await wait(450);
+      panel=await bounds();
+    }
+    assert.ok(panel.last && panel.home,'Cannot read final chapter or reach Home '+JSON.stringify(panel));
+    await capture('11-rows-'+width);
+    console.log('journey summary',width,height,JSON.stringify(panel));
+  }
   const pad = n=>String(n).padStart(2,'0');
   let checkpoint = 'title';
   try {
-    await cdp.send('Emulation.setDeviceMetricsOverride',{width:938,height:702,deviceScaleFactor:1,mobile:false});
+    await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:touch});
+    if (touch) await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
     await cdp.send('Page.navigate',{url});
     await title();
+    const viewport = await read("({width:innerWidth,height:innerHeight,coarse:matchMedia('(pointer:coarse)').matches})");
+    console.log('journey device',viewport);
+    assert.equal(viewport.width,width);
+    assert.equal(viewport.height,height);
+    if (touch) assert.ok(viewport.coarse);
     const fresh = await summary();
     assert.equal(fresh.clearedCount,0);
     assert.equal(fresh.maxUnlockedLevelId,1);
@@ -148,11 +206,20 @@ export async function playJourney(cdp,url,dir) {
           if (s.busy || (s.tweens && !(id===6 && elapsed>1200))) return null;
           return s;
         });
+        if (point.grip) {
+          end.stop=await read(`(()=>{
+            const m=window.gameInstance.builder.mechanisms.find(m=>m.id===${JSON.stringify(point.grip)});
+            return m.stepIndex ?? m.index;
+          })()`);
+        }
         appendFileSync(file('path.jsonl'),JSON.stringify({checkpoint,point,end})+'\n');
         assert.equal(end.id,id);
+        if (point.landing && end.act===act) assert.equal(end.tile,point.landing,checkpoint);
+        if (point.grip) assert.equal(end.stop,point.stop,checkpoint);
         if (action.startsWith('@')) assert.equal(end.view,Number(action.slice(1)));
         if (end.act!==act || action.startsWith('@') || action==='goal' ||
-            /seal|clutch|shrine|a3_wu1|tide_toggle|north_pier/.test(action)) {
+            /seal|clutch|shrine|a3_wu1|tide_toggle|north_pier|prism_btn|reed_key/.test(action) ||
+            ['sluice','float_barge','a3_cube','west_reed','sun_wheel','a3_west_wing','a3_east_wing'].includes(point.grip)) {
           if (action==='goal') await wait(1160);
           await capture(checkpoint);
         }
@@ -182,6 +249,23 @@ export async function playJourney(cdp,url,dir) {
     await until('readback',()=>read("!!document.querySelector('#finale-modal.active')"));
     await wait(550);
     await capture('11-readback');
+    checkpoint='readback';
+    await checkSummary();
+    if (touch) {
+      for (const size of [[390,844],[844,390],[568,320]]) {
+        if (size[0]===width && size[1]===height) continue;
+        [width,height]=size;
+        await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:true});
+        await wait(500);
+        await checkSummary();
+      }
+      await button('#btn-finale-home');
+      await until('return to title',()=>read("!!document.querySelector('#title-screen.active') && !document.querySelector('#finale-modal.active')"));
+      await title();
+      assert.deepEqual(await summary(),done,'Returning home changed the save');
+      await wait(600);
+      await capture('12-home');
+    }
     console.log('journey saved',done.totalSteps,done.totalInteractions,done.totalTimeMs);
   } catch (err) {
     console.error(checkpoint,await state());
