@@ -21,6 +21,40 @@ test('detours only replace complete actions and cannot silently go stale', async
   }
 });
 
+test('winning walks keep repeated supports even after long detours that rejoin an old state', async () => {
+  const { auditWalkOrder } = await import('./walk-order.mjs');
+  const world = {surfaces: new Map()};
+  function node(tile, support = tile) {
+    world.surfaces.set(tile, support);
+    return {world, tile, next: []};
+  }
+  function link(from, next, a = {to: next.tile}) {
+    from.next.push({a, next});
+    if (!next.parent && next !== root) Object.assign(next, {parent: from, action: a});
+    return next;
+  }
+  const root = node('start');
+  const near = link(root, node('near', 'raft'));
+  const far = link(near, node('far', 'raft'));
+  const pier = link(far, node('pier'));
+  const goal = link(pier, node('goal'));
+  link(far, near);
+  const moved = link(near, node('out', 'raft'), {control: 'send'});
+  link(link(moved, node('other-end', 'raft')), pier);
+  assert.deepEqual(auditWalkOrder(root, goal), {required: 4});
+
+  // More steps than the current solution. Reach the same pier late, with
+  // just one walk on the raft. A first-visit-only search would miss this.
+  const back = link(moved, node('bank'));
+  link(link(back, node('arch')), pier);
+  const result = auditWalkOrder(root, goal);
+  assert.equal(result.missing, 'raft');
+  assert.deepEqual(result.witness.map(a => a.to ?? a.control),
+    ['near', 'send', 'bank', 'arch', 'pier', 'goal']);
+  world.surfaces.delete('arch');
+  assert.throws(() => auditWalkOrder(root, goal), /Missing support/);
+});
+
 function fixture(grounded = false) {
   const b = new Builder();
   b.pal('stone', 0x888888);

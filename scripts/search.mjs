@@ -4,6 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { runInThisContext } from 'node:vm';
 import { milestones, returnStrokes, revisits } from './milestones.mjs';
+import { auditWalkOrder } from './walk-order.mjs';
 import assert from 'node:assert/strict';
 for (const file of ['three.min', 'tween.umd']) {
   runInThisContext(readFileSync(`libs/${file}.js`, 'utf8'));
@@ -301,7 +302,10 @@ function explore(id) {
   // the world coordinates but visits the same supporting surface.
   const shortestRoutes=countSequences('surfaces');
   const shortestWalks=countSequences('locations');
+  const order=auditWalkOrder(root,terminal[0]);
+  if(order.missing)shortcuts.push('Winning walk omits or reorders support '+order.missing);
   const report={id,shortestRoutes,minimumActions:length,shortestWalks,reordered,skipped,shortcuts,worlds:worlds.size,states:states.length,edges:states.reduce((s,n)=>s+n.next.length,0),
+    requiredSteps:order.required,alternateWalk:order.witness?.map(a=>symbol(a)+'@'+a.view),
     goals:terminal.length,dead:dead.length,bypass,requiredReturns,requiredRevisits,shortest:trace(terminal[0]),
     trap:trace(dead.find(n=>n.prev.some(p=>live.has(p)))||dead[0])};
   console.log(JSON.stringify(report));

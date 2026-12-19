@@ -102,10 +102,13 @@ macOS 上也可直接在访达（Finder）中双击 **`MonumentValley.command`**
 ```bash
 npm run check                        # 全模块语法与 package.json 校验
 npm run audit:states                 # 十章离散状态搜索，可追加章节号，如 npm run audit:states -- 4 8 9 10
+npm run audit:motion                 # 逐帧检查接驳、支撑、移动与遮挡，在支持 POSIX 语法的 shell 下运行
 npm test                             # 地形建模测试、10 章确定性路径回放与边界检查
 npm run smoke                        # Headless Chrome CDP 冒烟测试
 python3 -B scripts/heartbeat_test.py # 本地服务刷新防误退出测试
 ```
+
+PowerShell 可在单独进程设置 `$env:MV_AUDIT='1'` 后运行 `node scripts/replay.mjs`，等价于上述运动审计。Windows 上的心跳测试可用 `python -B scripts/heartbeat_test.py`。
 
 常规冒烟用回车揭幕，在首个落脚点检查音频设备运行状态和新点击音的时间。另有三组独立 Chrome 实测。每次使用新输出目录，串行运行。Windows 先把 `CHROME_PATH` 指向本机 chrome.exe，按 PowerShell 的 `$env:变量名='值'` 写法在各自进程设置环境变量。
 
@@ -195,4 +198,5 @@ MV_NATIVE_GL=1 MV_PLAYBENCH=dist/live-run npm run smoke
 - 第七至十章还从所有首次抵达指定位置的状态继续搜索，禁止再次调整指定机关。如果提前预置或后续绕行能越过下一处关键接缝，计入 `shortcuts`。详见 `scripts/milestones.mjs` 的 `returnStrokes`。
 - `shortestRoutes` 按步行落点所属的固定地块或活动机关去重。比如先走到渡台另一端再移动渡台，和先移动渡台再走到另一端，走过的地块相同，落脚时的世界坐标不同。最短路线数不为 1 时检查失败。
 - `shortestWalks` 在最少离散步数的取胜路径上，对人物步行落点的坐标序列去重。旋转视角、同一处站立时的操作顺序及对称桥端编号不单独计数。
+- `requiredSteps` 是从搜索找到的第一条最短解中提取的承重面访问次数，包含重复落脚。`scripts/walk-order.mjs` 在完整状态图中检查每条通关路径是否按顺序包含这些访问，允许额外折返。走更长的路回到同一状态时，如果此前匹配的落脚次数更少，就继续向后检查。发现省略或换序会输出 `alternateWalk` 复现步骤并让检查失败。指定两处落点间必须重新经过的地块还用 `revisits` 单独验证。
 - 模型仅检查停稳状态。连续拖动的中间帧、同时操作、真实巡逻节拍和屏幕遮挡另用运动审计与浏览器触控回放检查。
