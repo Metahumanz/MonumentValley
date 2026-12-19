@@ -138,6 +138,15 @@ class SoundEngine {
     }
   }
 
+  // resume() may resolve a full frame before statechange. Schedule a fresh
+  // input immediately, before preparing the noise bed and ambient voices.
+  _flushTap() {
+    if (!this.pendingTap || !this._canSchedule()) return;
+    const {distance, time} = this.pendingTap;
+    this.pendingTap = null;
+    if (!this.muted && performance.now() - time < 150) this._tapAttack(distance);
+  }
+
   init() {
     try {
       if (!this.ctx) {
@@ -148,18 +157,17 @@ class SoundEngine {
           if (this.readyContext !== this.ctx) this.setupAudioGraph();
           this.readyContext = null;
           this.ctx.addEventListener?.('statechange', () => {
+            this._flushTap();
             this._syncAmbient();
-            if (!this._canSchedule()) return;
-            const tap = this.pendingTap;
-            this.pendingTap = null;
-            if (tap && performance.now() - tap.time < 150) this.playPathTap(tap.distance);
           });
         }
       }
       if (this.ctx?.state === 'suspended' && !this.ctx.startRendering &&
           !this.resuming && window.navigator?.userActivation?.hasBeenActive !== false) {
         this.resuming = true;
-        this.ctx.resume().catch(() => {}).finally(() => { this.resuming = false; });
+        this.ctx.resume().then(() => this._flushTap(), () => {
+          this.pendingTap = null;
+        }).finally(() => { this.resuming = false; });
       }
       this._syncAmbient();
     } catch (_) {
@@ -298,6 +306,7 @@ class SoundEngine {
 
   toggleMute() {
     this.muted = !this.muted;
+    if (this.muted) this.pendingTap = null;
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.88, this.ctx.currentTime, 0.06);
     }
@@ -338,6 +347,10 @@ class SoundEngine {
       return;
     }
     this.pendingTap = null;
+    this._tapAttack(distance);
+  }
+
+  _tapAttack(distance) {
     const now = this.ctx.currentTime;
     if (now - this._lastTap < 0.065) return;
     this._lastTap = now;

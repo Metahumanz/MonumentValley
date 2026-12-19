@@ -759,3 +759,43 @@ test('suspended audio discards stale cues and starts only the latest chapter on 
     else globalThis.window = original;
   }
 });
+
+test('cold audio resumes before statechange, without old, cancelled or duplicate taps', async () => {
+  const { sound } = await import('../src/audio.js');
+  const original = globalThis.window;
+  try {
+    globalThis.window = { AudioContext:class {} };
+    for (const mode of ['fresh','old','mute','chapter','failed']) {
+      const audio = new sound.constructor();
+      let change, finish;
+      const ctx = {
+        state:'suspended', currentTime:0,
+        addEventListener(name, fn) { if (name === 'statechange') change = fn; },
+        resume() { return new Promise((resolve,reject) => { finish = mode==='failed' ? reject : resolve; }); }
+      };
+      audio.preparedContext = audio.readyContext = ctx;
+      audio._launchAmbient = () => { audio.ambientStarted = true; };
+      const taps = [];
+      audio._strike = hz => taps.push(hz);
+      audio.playPathTap(1);
+      audio.playPathTap(4);
+      assert.equal(audio.pendingTap.distance,4);
+      if (mode==='old') audio.pendingTap.time -= 151;
+      if (mode==='mute') { audio.toggleMute(); audio.toggleMute(); }
+      if (mode==='chapter') audio.startAmbient(300,'dorian');
+      if (mode!=='failed') ctx.state='running';
+      finish();
+      await Promise.resolve();
+      assert.equal(audio.pendingTap,null);
+      assert.equal(taps.length,mode==='fresh' ? 2 : 0, mode);
+      if (mode==='fresh') assert.equal(taps[0],audio.noteHz(2,2)*1.03);
+      ctx.state='running';
+      ctx.currentTime=.2;
+      change();
+      assert.equal(taps.length,mode==='fresh' ? 2 : 0, mode);
+    }
+  } finally {
+    if (original === undefined) delete globalThis.window;
+    else globalThis.window = original;
+  }
+});
