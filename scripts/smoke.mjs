@@ -411,6 +411,32 @@ async function run() {
     const audioBefore = await cdp.evalJs('window.gameInstance.levelFlow.sound.ctx?.state ?? null');
     assert(coldTap ? audioBefore !== 'running' : audioBefore === 'running',
       'Unexpected audio state before path click: '+audioBefore);
+    if (coldTap) await cdp.evalJs(`(()=>{
+      const s = window.gameInstance.levelFlow.sound;
+      const log = window.coldTrace = [];
+      let start;
+      const sample = tag => {
+        const c = s.ctx || s.preparedContext;
+        log.push([tag,Math.round(performance.now()-start),c?.state,c?.currentTime,
+          !!s.readyContext,!!s.resuming,!!s.pendingTap,s._lastTap]);
+      };
+      window.addEventListener('pointerdown',()=>{
+        start = performance.now();
+        sample('contact');
+      },{capture:true,once:true});
+      window.addEventListener('pointerdown',()=>{
+        sample('init');
+        s.ctx?.addEventListener('statechange',()=>sample('device'),{once:true});
+      },{once:true});
+      window.addEventListener('pointerup',()=>{
+        sample('tap');
+        const frame = () => {
+          sample('frame');
+          if (s.resuming && log.length<20) requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      },{once:true});
+    })()`);
 
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: walkTarget.x, y: walkTarget.y });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: walkTarget.x, y: walkTarget.y, button: 'left', clickCount: 1 });
@@ -434,6 +460,8 @@ async function run() {
       const s = window.gameInstance.levelFlow.sound;
       return { state:s.ctx?.state, clock:s.ctx?.currentTime, tap:s._lastTap };
     })()`);
+    if (coldTap) console.log('cold audio [event, elapsedMs, state, audioTime, prepared, resuming, pending, playedAt]',
+      JSON.stringify(await cdp.evalJs('window.coldTrace')));
     assert(Number.isFinite(audioTap.tap) && audioTap.tap !== lastTap && audioTap.state === 'running',
       'Path click should trigger the audio cue: ' + JSON.stringify(audioTap));
 

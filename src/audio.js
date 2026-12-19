@@ -149,13 +149,12 @@ class SoundEngine {
 
   init() {
     try {
+      const first = !this.ctx;
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (AudioCtx) {
           this.ctx = this.preparedContext ?? new AudioCtx();
           this.preparedContext = null;
-          if (this.readyContext !== this.ctx) this.setupAudioGraph();
-          this.readyContext = null;
           this.ctx.addEventListener?.('statechange', () => {
             this._flushTap();
             this._syncAmbient();
@@ -164,10 +163,16 @@ class SoundEngine {
       }
       if (this.ctx?.state === 'suspended' && !this.ctx.startRendering &&
           !this.resuming && window.navigator?.userActivation?.hasBeenActive !== false) {
+        // Ask the device to wake up before finishing any remaining impulse
+        // blocks. Both the resume promise and statechange run after this task.
         this.resuming = true;
         this.ctx.resume().then(() => this._flushTap(), () => {
           this.pendingTap = null;
         }).finally(() => { this.resuming = false; });
+      }
+      if (first && this.ctx) {
+        if (this.readyContext !== this.ctx) this.setupAudioGraph();
+        this.readyContext = null;
       }
       this._syncAmbient();
     } catch (_) {
@@ -273,7 +278,10 @@ class SoundEngine {
             const ctx = this.preparedContext = new AudioCtx();
             this.impulseBlocks = makeImpulse(ctx.sampleRate, ctx.createBuffer.bind(ctx));
           }
-          while (deadline.timeRemaining() > 2) {
+          // A busy renderer may never have an idle frame. On timeout,
+          // make a bounded amount of progress towards the same full IR.
+          const end = performance.now()+2;
+          while (deadline.timeRemaining() > 2 || (deadline.didTimeout && performance.now()<end)) {
             const result = this.impulseBlocks.next();
             if (result.done) {
               this.impulse = result.value;
@@ -284,12 +292,12 @@ class SoundEngine {
               return;
             }
           }
-          window.requestIdleCallback(warm);
+          window.requestIdleCallback(warm,{timeout:120});
         } catch {
           this.impulseBlocks = null;
         }
       };
-      window.requestIdleCallback(warm);
+      window.requestIdleCallback(warm,{timeout:120});
     }
     const unlock = () => {
       this.init();

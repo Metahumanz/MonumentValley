@@ -841,6 +841,50 @@ test('suspended audio discards stale cues and starts only the latest chapter on 
   }
 });
 
+test('audio prepares the full impulse even without idle frames, without starting sources', async () => {
+  const { sound } = await import('../src/audio.js');
+  const original = globalThis.window;
+  try {
+    const idle=[], events=[];
+    const audio=new sound.constructor();
+    class Device {
+      state='suspended';
+      sampleRate=48000;
+      resume() { events.push('resume'); return Promise.resolve(); }
+      createBuffer(channels,length,sampleRate) {
+        const data=Array.from({length:channels},()=>new Float32Array(length));
+        return {length,sampleRate,getChannelData:i=>data[i]};
+      }
+    }
+    globalThis.window = {
+      AudioContext:Device, addEventListener(){},
+      requestIdleCallback(fn,opts) { idle.push([fn,opts]); }
+    };
+    audio.setupAudioGraph=()=>events.push('graph');
+    audio._airBed=()=>events.push('bed');
+    audio.setupUnlockListeners();
+    for (let n=0; idle.length; n++) {
+      assert.ok(n<64);
+      const [warm,opts]=idle.shift();
+      assert.ok(opts.timeout>0);
+      warm({timeRemaining:()=>0,didTimeout:true});
+    }
+    assert.deepEqual(events,['graph','bed']);
+    assert.equal(audio.impulse.length,48000*3.2);
+    assert.equal(audio.ctx,null);
+    assert.equal(audio.ambientStarted,false);
+    audio.init();
+    assert.deepEqual(events,['graph','bed','resume']);
+    const cold=new sound.constructor();
+    cold.setupAudioGraph=()=>events.push('cold graph');
+    cold.init();
+    assert.deepEqual(events.slice(-2),['resume','cold graph']);
+  } finally {
+    if (original===undefined) delete globalThis.window;
+    else globalThis.window=original;
+  }
+});
+
 test('cold audio resumes before statechange, without old, cancelled or duplicate taps', async () => {
   const { sound } = await import('../src/audio.js');
   const original = globalThis.window;
