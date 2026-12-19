@@ -1,5 +1,6 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { readRoutes } from './routes.mjs';
+import assert from 'node:assert/strict';
 
 // MV_NATIVE_GL=1 MV_BENCH=report.json node scripts/smoke.mjs
 export async function benchmark(cdp, file) {
@@ -41,6 +42,54 @@ export async function benchmark(cdp, file) {
     console.log(JSON.stringify(row));
     writeFileSync(file,JSON.stringify({hardware,rows},null,2));
   }
+}
+
+// Optional real-time probe. Observe the actual start calls on the victory
+// oscillators and the first display frame on which each pipe extends.
+// This runs separately from the comparable performance sample.
+function listenForOrgan() {
+  const g=window.gameInstance, sound=g.levelFlow.sound;
+  const play=sound.playWin;
+  sound.playWin=function(...args) {
+    delete sound.playWin;
+    const ctx=this.ctx;
+    const pipes=[];
+    g.builder.group.traverseVisible(node=>{
+      if (node.name==='pipeHead') pipes.push({node,rest:node.position.y});
+    });
+    const notes=[], rises=[];
+    const start=performance.now();
+    const create=ctx.createOscillator;
+    ctx.createOscillator=function(...params) {
+      const osc=create.apply(this,params);
+      const startNote=osc.start;
+      osc.start=function(when) {
+        const result=startNote.call(this,when);
+        if (this.type==='sine') notes.push(when);
+        return result;
+      };
+      return osc;
+    };
+    try {
+      play.apply(this,args);
+    } finally {
+      delete ctx.createOscillator;
+    }
+    window.organTiming=new Promise(resolve=>{
+      const read=()=>{
+        const ms=performance.now()-start;
+        for (const [i,{node,rest}] of pipes.entries()) {
+          if (rises[i] || node.position.y<=rest+.00001) continue;
+          const point=node.getWorldPosition(new THREE.Vector3()).project(g.cameraRig.camera);
+          rises[i]={ms,clock:ctx.currentTime,ndc:point.toArray(),
+            deltaMs:(ctx.currentTime-notes[i])*1000};
+        }
+        if (ms<1400 && rises.filter(Boolean).length<pipes.length) requestAnimationFrame(read);
+        else resolve({notes,rises,count:pipes.length,baseLatency:ctx.baseLatency,outputLatency:ctx.outputLatency});
+      };
+      requestAnimationFrame(read);
+    });
+  };
 }
 
 // MV_NATIVE_GL=1 MV_PLAYBENCH=dist/run node scripts/smoke.mjs
@@ -126,6 +175,8 @@ export async function playBenchmark(cdp, dir) {
         };
       })()`);
     }
+    const trackOrgan = id===10 && process.env.MV_CADENCE;
+    if (trackOrgan) await cdp.evalJs(`(${listenForOrgan})()`);
     const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(routes[id-1])},true,false,false,true)`);
     if (!frames?.length || !frames.some(row=>row[2]==='victory')) throw Error('Incomplete chapter '+id);
     if (trace) {
@@ -141,6 +192,21 @@ export async function playBenchmark(cdp, dir) {
       writeFileSync(dir+'/'+key+'-trace.json',data);
     }
     save(key, frames);
+    if (trackOrgan) {
+      const score = await cdp.evalJs('window.organTiming');
+      assert.ok(score,'Missing victory audio');
+      save(key+'-organ',score);
+      const {notes,rises,count}=score;
+      assert.equal(count,10);
+      assert.equal(notes.length,count);
+      for (let i=0;i<count;i++) {
+        assert.ok(Math.abs(notes[i]-notes[0]-i*.11)<1e-6,'Unexpected harp onset '+i);
+        assert.ok(rises[i] && rises[i].ndc.every(n=>Math.abs(n)<1),'Missing or cropped pipe '+i);
+        assert.ok(!i || rises[i].ms>rises[i-1].ms,'Simultaneous or reversed pipes '+i);
+        assert.ok(Math.abs(rises[i].deltaMs)<110,'Missed beat '+i);
+      }
+      console.log('organ rise minus audio onset (ms)',rises.map(p=>p.deltaMs.toFixed(1)).join(' '));
+    }
     if (process.env.MV_FRAME_DETAIL || trace) {
       save(key+'-detail', await cdp.evalJs('window.restoreLoop(); window.frameDetail'));
     }
