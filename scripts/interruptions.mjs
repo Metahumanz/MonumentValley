@@ -19,6 +19,7 @@ export async function interruptInputs(cdp,dir) {
     {type,x,y,buttons,button:'left',clickCount:1});
   const press = (x,y) => mouse('mousePressed',x,y,1);
   const release = (x,y) => mouse('mouseReleased',x,y,0);
+  const touch = (type,p) => send('Input.dispatchTouchEvent',{type,touchPoints:p?[{...p,id:1}]:[]});
   const tap = async name => {
     const {x,y} = await read('g.worldToScreen(g.builder.graph.pos('+JSON.stringify(name)+'))');
     await press(x,y);
@@ -160,6 +161,26 @@ export async function interruptInputs(cdp,dir) {
     })()`);
     assert.ok(error.every(x=>x<.001),'Bad landing '+id+' '+error);
     console.log('chapter',id,'boundary input ignored, portrait fit error',error);
+    if (id===2) {
+      await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+      // At 390x844 these are the top lip, axle and outward face of the raised
+      // bridge. Its walkable side faces away, with an active door just left.
+      for (const [x,y] of [[169,523],[151,550],[168,532]]) {
+        await touch('touchStart',{x,y});
+        await poll('g.input.gesture?.pendingTap?.userData.tileId==="a2_db"');
+        await touch('touchEnd');
+        await idle();
+        assert.equal(await read('g.ida.currentTileId'),'a2_entry');
+      }
+      await shot('gate-closed');
+      const door = await read('g.worldToScreen(g.builder.graph.pos("a2_amber_a"))');
+      await touch('touchStart',door);
+      await touch('touchEnd');
+      await poll('g.ida.currentTileId==="a2_amber_b" && !g.ida.isMoving');
+      await shot('gate-door');
+      await send('Emulation.setTouchEmulationEnabled',{enabled:false});
+      console.log('closed bridge intercepted three taps, adjacent door crossed');
+    }
   }
 
   // Leave a carrier mid-flight. No delayed callback may land the old
@@ -184,7 +205,6 @@ export async function interruptInputs(cdp,dir) {
   await read('g.levelRuntime.onEnterNode("act_portal"),true');
   const ferry = 'g.builder.mechanisms.find(m=>m.id==="totem2_ferry")';
   await poll('g.activeAct===2 && !g.inputLocked && !'+ferry+'.locked');
-  const touch = (type,p) => send('Input.dispatchTouchEvent',{type,touchPoints:p?[{...p,id:1}]:[]});
   const berths = await read(ferry+'.stations.map(p=>g.worldToScreen(p))');
   async function tow(stops,expect,extra=0,cancel=false) {
     const from = await read(ferry+'.index');

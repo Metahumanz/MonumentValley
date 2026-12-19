@@ -489,6 +489,47 @@ test('a touch on a locked deck does not select a nearby unlocked handle', async 
   assert.equal(touch(104), grip);
 });
 
+test('the back of a raised drawbridge intercepts taps beside an active door', async () => {
+  const { Picker } = await import('../src/systems/Picker.js');
+  const { HingedBridge } = await import('../src/mechanisms.js');
+  const { b,t } = fixture();
+  t.cell(-2,0,0,{id:'from'});
+  t.cell(-1,0,0,{id:'door'});
+  t.cell(-1,2,-3,{id:'exit'});
+  t.build();
+  const bridge = new HingedBridge({builder:b,id:'gate',axis:'z',position:new THREE.Vector3()}).attach(b.group);
+  bridge.addTile(0,0,0,'deck',b.get('gold'));
+  b.graph.link('from','door');
+  b.graph.portal('door','exit');
+  b.graph.link('door','deck');
+  bridge.updateNodes();
+  b.group.updateMatrixWorld(true);
+  const camera = new THREE.OrthographicCamera(-4,4,4,-4,.1,30);
+  camera.position.set(6,6,6);
+  camera.lookAt(0,0,0);
+  camera.updateMatrixWorld();
+  const domElement = {getBoundingClientRect:()=>({width:192,height:192,left:0,top:0})};
+  const picker = new Picker({camera,domElement});
+  const hit = (p,isTouch) => {
+    const {x,y} = picker.worldToScreen(p);
+    picker.updatePointer(x,y);
+    return picker.pick({builder:b,idaTileId:'from',clientX:x,clientY:y,isTouch})?.picker.ref.userData.tileId;
+  };
+  assert.equal(b.graph.getPortalTarget('door'),'exit');
+  assert.ok(!b.graph.findPath('from','deck'));
+  for (const touch of [true,false]) {
+    for (const z of [-.3,0,.3]) assert.equal(hit(new THREE.Vector3(.2,-.15,z),touch),'deck');
+    assert.equal(hit(b.graph.pos('door'),touch),'door');
+  }
+  bridge.setAngle(0);
+  bridge.isOpen = true;
+  bridge.updateNodes();
+  b.graph.unblock('deck');
+  b.group.updateMatrixWorld(true);
+  assert.ok(b.graph.findPath('from','deck'));
+  assert.equal(hit(b.graph.pos('deck'),true),'deck');
+});
+
 test('a reachable landing wins tap priority beside and under a drag handle', async () => {
   const { Picker } = await import('../src/systems/Picker.js');
   const { b } = fixture();

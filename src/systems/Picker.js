@@ -203,7 +203,12 @@ export class Picker {
         let o = h.object;
         while (o && !this._pickerMap.has(o)) o = o.parent;
         const p = o ? this._pickerMap.get(o) : null;
-        if (p && !seen.has(p) && !isBackFacingWall(p)) {
+        // A folded bridge presents its underside to the camera. Its
+        // paving is blocked, but a direct hit on the solid leaf should
+        // give the blocked-tile response, not seek a nearby doorway.
+        const id = p?.ref?.userData.tileId;
+        const closedLeaf = id && builder.graph.blocked.has(id) && builder.graph.nodes.get(id)?.leafThickness;
+        if (p && !seen.has(p) && (closedLeaf || !isBackFacingWall(p))) {
           seen.add(p);
           candidates.push({ picker: p, distance: h.distance, point: h.point });
         }
