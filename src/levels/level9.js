@@ -485,7 +485,7 @@ export const level9 = {
     act2.group.add(compass2);
 
     /* ============================================================== ACT III */
-    const act3 = b.createAct(3, { visible: false, hiddenY: -12, frame: { floorY: -1.6, padding: 1.14 } });
+    const act3 = b.createAct(3, { visible: false, hiddenY: -12, frame: { floorY: -1.6, padding: 1.14, headroom: 1.04 } });
     const spire3 = b.terrain({ name: 'spire3', palette: 'marble', baseY: -5, act: 3 });
     const c3 = (x, y, z, opts = {}) => spire3.cell(x, y, z, opts);
 
@@ -541,6 +541,9 @@ export const level9 = {
     // 5. Floating View 3 Star Crown Sanctuary (-2, 7, -5) + (0, 0, -1) + 2*(+1, +1, -1) = (0, 9, -8)
     const a3SkyTable = new THREE.Group();
     act3.group.add(a3SkyTable);
+    // Measure the sanctuary at its highest stop, including when entering
+    // with the wing folded down or rotating before the platform has risen.
+    act3.frame.landed = [a3SkyTable];
     hangingSpire(a3SkyTable, 9);
     const a3CrownDais = b.terrain({ name: 'a3CrownDais', parent: a3SkyTable, support: 'z', palette: 'marble', grounded: false, act: 3 });
     const a3CrownOpt = a3CrownDais.cell(0, 9, -8, { id: 'a3_crown_opt' });
@@ -596,6 +599,35 @@ export const level9 = {
     }
     ridingShoe(a3Cube.group,'a3_cube_face');
     ridingShoe(upper,'a3_wu1');
+    // Second crank on the west wall. Its two brass bands match both
+    // drums. A common mechanism owns the detents and the load interlock.
+    const bearing = new THREE.Group();
+    bearing.position.set(-2.51,4.48,0);
+    bearing.rotation.y = -Math.PI/2;
+    act3.group.add(bearing);
+    for (const z of [.04,.19]) {
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(.23,.23,.08,16),gold.material);
+      ring.rotation.x = Math.PI/2;
+      ring.position.z = z;
+      bearing.add(ring);
+    }
+    const axle = new THREE.Mesh(new THREE.CylinderGeometry(.155,.155,.42,16),indigo.material);
+    axle.rotation.x = Math.PI/2;
+    axle.position.z = .2;
+    bearing.add(axle);
+    const crank = new THREE.Group();
+    crank.position.z = .42;
+    bearing.add(crank);
+    const westGrip = a3Cube.handle.clone();
+    crank.add(westGrip);
+    b.pickers.push({object:westGrip,kind:'handle',ref:westGrip,mechanism:a3Cube,act:3});
+    b.animators.push(()=>{
+      const view = ctx.getViewIndex();
+      crank.rotation.z = a3Cube.group.rotation.y;
+      westGrip.scale.copy(a3Cube.handle.scale);
+      westGrip.visible = a3Cube.handle.visible;
+      westGrip.userData.pickDisabled = view !== 1 && view !== 2;
+    });
     // An eccentric bearing brings the inlet drum clear of the wall on
     // the back half of its revolution, even with a rider on the far side.
     const stock = new THREE.Mesh(new THREE.BoxGeometry(.46,.092,1.53),indigo.material);

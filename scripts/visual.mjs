@@ -54,9 +54,10 @@ export async function captureViews(cdp, dir) {
           .replace('#core_arm ca_c -float_barge','#core_arm -float_barge #float_barge buoy_gate ca_c -float_barge #float_barge ca_w -float_barge');
         routes[8] = routes[8].replace('a3_north_pier #a3_star_wing @3 -a3_astro','a3_north_pier @3 -a3_astro #a3_star_wing -a3_star_wing #a3_star_wing').replace('-star_wing', '-star_wing #star_wing -star_wing');
         routes[8] = routes[8].replace('a3_cube_face #a3_cube','a3_cube_face -a3_cube -a3_cube -a3_cube')
-          .replace('a3_wall_seal #a3_cube #a3_cube','a3_wall_seal -a3_cube -a3_cube')
-          .replace('a3_wu1 #a3_cube','a3_wu1 -a3_cube -a3_cube -a3_cube')
-          .replace('a3_spire_roof -a3_cube','a3_spire_roof #a3_cube #a3_cube #a3_cube');
+          .replace('a3_wall_seal #a3_cube #a3_cube','a3_wall_seal -a3_cube:far -a3_cube')
+          .replace('a3_wu1 #a3_cube','a3_wu1 -a3_cube:far -a3_cube -a3_cube:far')
+          .replace('a3_spire_roof -a3_cube','a3_spire_roof #a3_cube #a3_cube:far #a3_cube')
+          .replace('#a3_star_wing goal','#a3_star_wing @0 @3 goal');
         routes[9]=routes[9].replace('#crown_bar #sun_wheel','#crown_bar crown_bar0 crown_bar1 -sun_wheel:far #sun_wheel #sun_wheel:far')
           .replace('ferry','#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
           .replace('far_top','-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a')
@@ -305,6 +306,9 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         report.attempts++;
         if (path?.length > 1 && hit !== a.id && (!a.normal || a.normal.dot(info.camDir) > 0)) {
           report.misses.push([key,a.id,hit,pick?.kind,pick?.mechanism?.id]);
+          if (id===9 && a.id==='a3_sw_2' && pick?.kind==='portal') {
+            throw Error('Bridge tap fell through to portal '+key);
+          }
         }
         if (path?.length > 1 && hit === a.id) roundTrip(path,key);
         if (a.normal?.y < .99) continue;

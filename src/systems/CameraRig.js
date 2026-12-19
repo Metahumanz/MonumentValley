@@ -144,6 +144,9 @@ function finishFrame({dir, right, up, minR, maxR, minU, maxU, minD, maxD}, aspec
   }
 
   const basePad = opts.padding || 1.22;
+  // Reserve space above a high landmark, keeping the full orbit grip
+  // clearance in the lower half of the measured frame.
+  maxU += opts.headroom || 0;
   const safeAspect = aspect > 0 ? aspect : 1;
   const pad = Math.min(basePad, safeAspect < 0.85 ? 1.06 : 1.075);
   const w = Math.max((maxR - minR) * pad, 7.2);
