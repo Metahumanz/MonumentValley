@@ -369,7 +369,7 @@ export class CameraRig {
     const o = { t: 0 };
     this._camTween = new TWEEN.Tween(o)
       .to({ t: 1 }, duration)
-      .easing(TWEEN.Easing.Cubic.InOut)
+      .easing(t => t*t*(3-2*t))
       .onUpdate(() => {
         this.cameraTarget.lerpVectors(fromTarget, toTarget, o.t);
         this.camera.zoom = THREE.MathUtils.lerp(fromZoom, toZoom, o.t);

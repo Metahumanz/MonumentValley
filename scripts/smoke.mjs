@@ -79,8 +79,7 @@ function launchChrome(chromePath, userDataDir) {
     '--window-size=1280,800',
     '--enable-webgl',
     '--use-gl=angle',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
+    ...(process.env.MV_NATIVE_GL ? [] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
     'about:blank'
   ];
   const proc = spawn(chromePath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -218,12 +217,25 @@ async function run() {
     await cdp.send('Page.enable');
     await cdp.send('Log.enable');
 
-    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/index.html` });
+    const home = `http://127.0.0.1:${port}/index.html`;
+    await cdp.send('Page.navigate', { url: home + '?preview' });
+    for (let i=0; i<60; i++) {
+      if (await cdp.evalJs("!!document.querySelector('#level-modal.active .level-card')")) break;
+      await delay(100);
+    }
+    const last = await cdp.evalJs(`(() => {
+      const cards = document.querySelectorAll('#level-modal.active .level-card:enabled');
+      if (cards.length !== 10) return -1;
+      cards[9].click();
+      return window.gameInstance.currentLevel?.id;
+    })()`);
+    assert(last === 10, 'Local preview must open chapter ten from a fresh profile');
+    await cdp.send('Page.navigate', { url: home + '?journey' });
 
     // Wait for gameInstance + initial backdrop level
     let ready = false;
     for (let i = 0; i < 60; i++) {
-      ready = await cdp.evalJs('Boolean(window.gameInstance && window.gameInstance.builder && window.gameInstance.renderer)');
+      ready = await cdp.evalJs('Boolean(location.search === "?journey" && window.gameInstance && window.gameInstance.builder && window.gameInstance.renderer)');
       if (ready) break;
       await delay(100);
     }
@@ -289,12 +301,14 @@ async function run() {
     const peaks = await cdp.evalJs(`(async () => {
       const live = window.gameInstance.levelFlow.sound;
       const peaks = [];
-      for (const cue of ['playPathTap','playDetent']) {
+      for (const cue of ['playPathTap','playDetent','playStep','playTotemMove','playActTransition','playCrowSquawk']) {
         for (const muted of [false, true]) {
           const sound = new live.constructor();
           const ctx = new OfflineAudioContext(1, 13230, 44100);
           sound.ctx = ctx;
-          sound.masterGain = ctx.destination;
+          // Crow calls use the wet bus exclusively. Exercise both buses.
+          sound.muted = false;
+          sound.setupAudioGraph();
           sound.pendingAmbient = null;
           sound.muted = muted;
           sound[cue](1);
@@ -304,7 +318,7 @@ async function run() {
       }
       return peaks;
     })()`);
-    assert(peaks.every((p,i) => i % 2 ? p === 0 : p > 0.03 && p < 1), 'Invalid cue peaks: ' + peaks);
+    assert(peaks.every((p,i) => i % 2 ? p === 0 : p > (i===10 ? .001 : .03) && p < 1), 'Invalid cue peaks: ' + peaks);
 
     // c. Load all 10 levels (1..10) and check geometry stability
     const geoCounts = [];

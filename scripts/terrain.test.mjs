@@ -88,10 +88,16 @@ test('straight paths cruise across tile and illusion joins at different frame ra
       });
       actor.walkPath(path);
       const start = actor._activeTweens[0]._startTime;
+      let last = -1;
       for (let ms = 0; ms < 1280; ms += 1000 / fps) {
         TWEEN.update(start + ms);
         const { y, z } = actor.group.position;
-        assert.ok(Math.abs(z - y - ms / 320) < 1e-6);
+        const along = z-y;
+        assert.ok(along >= last && along <= 4);
+        if (ms < 80) assert.ok(along <= ms/320 + 1e-6);
+        else if (ms > 1200) assert.ok(along >= ms/320 - 1e-6);
+        else assert.ok(Math.abs(along - ms/320) < 1e-6);
+        last = along;
       }
       TWEEN.update(start + 1281);
       assert.equal(actor.isMoving, false);
@@ -100,18 +106,28 @@ test('straight paths cruise across tile and illusion joins at different frame ra
   }
 });
 
-test('corners keep the same projected speed through irregular frame intervals', () => {
+test('corners transfer weight in place then resume walking through irregular frame intervals', () => {
   TWEEN.removeAll();
   const actor = new Ida();
   const path = [[0,0],[0,1],[1,1],[1,2]].map(([x,z], id) =>
     ({ id: String(id), position: new THREE.Vector3(x,0,z) }));
   actor.walkPath(path);
   const start = actor._activeTweens[0]._startTime;
-  for (const ms of [17, 211, 319, 320, 325, 489, 640, 642, 775, 958, 961]) {
-    TWEEN.update(start + ms);
-    const { x, z } = actor.group.position;
-    assert.ok(Math.abs(x + z - Math.min(3, ms / 320)) < 1e-6);
+  const turn = 52 + Math.PI/2 * 68;
+  for (const [i,begin] of [0,320,640+turn].entries()) {
+    const hold = i===0 ? 0 : turn;
+    for (const ms of [0,5,79,127,hold+90,hold+198,hold+305].sort((a,b)=>a-b)) {
+      TWEEN.update(start+begin+ms);
+      const { x, z } = actor.group.position;
+      assert.ok(Math.abs(i===1 ? z-1 : x-(i===0 ? 0 : 1)) < 1e-6);
+      if (ms < hold) {
+        assert.ok(Math.abs(x+z-i)<1e-6);
+        assert.ok(actor.legs.some(l=>l.foot.position.y===0));
+      }
+      if (ms>=hold+80 && ms<=hold+240) assert.ok(Math.abs(x+z-i-(ms-hold)/320)<1e-6);
+    }
   }
+  TWEEN.update(start+961+2*turn);
   assert.equal(actor.isMoving, false);
 });
 
@@ -217,6 +233,40 @@ test('a half-turn takes four alternating pivot steps with a fixed stance foot', 
 });
 
 const { Crow, Totem } = await import('../src/entities.js');
+
+test('celebration keeps the arrival heading instead of snapping to world forward', () => {
+  TWEEN.removeAll();
+  const actor = new Ida();
+  actor.group.rotation.y = Math.PI;
+  const heading = actor.group.quaternion.clone();
+  actor.celebrate();
+  assert.ok(actor.group.quaternion.angleTo(heading)<1e-6);
+  actor.stopImmediate();
+  TWEEN.removeAll();
+});
+
+test('wall strides plant the same sole through the support interval', () => {
+  TWEEN.removeAll();
+  const actor = new Ida();
+  const normal = new THREE.Vector3(0,0,1);
+  actor.orientOnSurface(normal,new THREE.Vector3(0,1,0));
+  const { b } = fixture();
+  for (const y of [0,1]) b.wallTile(0,y,0,normal,{id:String(y),pal:b.get('stone')});
+  b.graph.link('0','1');
+  b.graph.refresh();
+  actor.walkPath(['0','1'].map(id => b.graph.nodes.get(id)),null,null,b.graph);
+  const tween = actor._activeTweens[0];
+  const foot = actor.legs.find(l => l.side===-1).foot;
+  let planted;
+  for (const p of [.21,.27,.36,.45]) {
+    tween.update(tween._startTime+tween._duration*p);
+    const pos = foot.getWorldPosition(new THREE.Vector3());
+    if (planted) assert.ok(pos.distanceTo(planted)<1e-6);
+    planted = pos;
+  }
+  actor.stopImmediate();
+  TWEEN.removeAll();
+});
 
 test('patrolling crow turns before stepping and triggers arrival only on landing', () => {
   let arrivals = 0;

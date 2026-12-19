@@ -165,6 +165,7 @@ export function buildScenicVista(builder, {
   host.add(vista);
 
   const fadeables = [];
+  const fixedSkyline = [];
   // Distant orreries belong to the skyline. As they rotate into the
   // foreground, fade them with the other silhouettes before they mask a door.
   if (rotatable) host.traverse(group => {
@@ -222,7 +223,9 @@ export function buildScenicVista(builder, {
     });
     vista.add(landmark);
 
-    if (rotatable) {
+    if (!rotatable) {
+      for (const mat of [matMain,matTrim,matCrown]) fixedSkyline.push({mat,base:mat.opacity});
+    } else {
       fadeables.push({
         group: landmark,
         dirX: dx,
@@ -328,6 +331,7 @@ export function buildScenicVista(builder, {
     const alpha = mix ?? 1;
     discMat.opacity = discOpacity * alpha;
     haloMat.opacity = haloOpacity * alpha;
+    for (const {mat,base} of fixedSkyline) mat.opacity = base*alpha;
 
     const camDir = typeof getCamDir === 'function'
       ? getCamDir()

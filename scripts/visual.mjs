@@ -11,6 +11,15 @@ export async function captureViews(cdp, dir) {
   if (process.env.MV_ACTORS) return captureActors(cdp, dir);
   if (process.env.MV_WALK) return captureStride(cdp, dir);
   const pointer = !!process.env.MV_POINTER;
+  const movie = !!process.env.MV_MOVIE;
+  if (movie) {
+    await cdp.send('Runtime.addBinding',{name:'saveMovieFrame'});
+    cdp.on('Runtime.bindingCalled', ({name,payload}) => {
+      if (name !== 'saveMovieFrame') return;
+      const [chapter,index,jpeg] = JSON.parse(payload);
+      writeFileSync(join(dir,chapter+'-'+String(index).padStart(5,'0')+'.jpg'),Buffer.from(jpeg,'base64'));
+    });
+  }
   if (pointer && process.env.MV_VIEWPORT) {
     const [width,height] = process.env.MV_VIEWPORT.split('x').map(Number);
     await cdp.send('Emulation.setDeviceMetricsOverride', { width,height,deviceScaleFactor:1,mobile:true });
@@ -45,7 +54,12 @@ export async function captureViews(cdp, dir) {
         routes[7] = routes[7].replace('#roof_arm','-roof_arm').replace('#core_arm','-core_arm');
       }
       const probe = !!process.env.MV_EXPLORE;
-      const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(routes[id - 1])},${pointer},${probe})`);
+      const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(routes[id - 1])},${pointer},${probe},${movie})`);
+      if (movie) {
+        writeFileSync(join(dir,id+'.json'),JSON.stringify(await cdp.evalJs('window.movieLog')));
+        const pcm = await cdp.evalJs(`(${renderCues})()`);
+        writeFileSync(join(dir,id+'.pcm'),Buffer.from(pcm,'base64'));
+      }
       if (probe) {
         const report = await cdp.evalJs('window.floorReport');
         writeFileSync(join(dir, id+'.json'), JSON.stringify(report));
@@ -127,7 +141,35 @@ async function captureStride(cdp, dir) {
 
 // Serialize this function into the disposable browser so the same route runs
 // against the live renderer. Stop at each mechanism's first moving pose.
-async function motionFrames(id, route, pointer, probe) {
+// Synthesize the same game cues against the recorded frame clock.
+// Real time on a software renderer is unrelated to the simulated game time.
+async function renderCues() {
+  const audio = new window.gameInstance.levelFlow.sound.constructor();
+  const ctx = new OfflineAudioContext(1,window.movieLog.length*960,24000);
+  let seconds = 0;
+  audio.ctx = new Proxy(ctx, {
+    get(target,key) {
+      if (key==='currentTime') return seconds;
+      const value = target[key];
+      return typeof value==='function' ? value.bind(target) : value;
+    }
+  });
+  audio.init = () => {};
+  audio.setupAudioGraph();
+  for (const [t,method,args,root,scale] of window.movieCues) {
+    seconds=t;
+    audio.rootHz=root;
+    audio.scale=scale;
+    audio[method](...args);
+  }
+  const buffer = await ctx.startRendering();
+  const data = new Uint8Array(buffer.getChannelData(0).buffer);
+  let binary = '';
+  for (let i=0;i<data.length;i+=16384) binary+=String.fromCharCode(...data.subarray(i,i+16384));
+  return btoa(binary);
+}
+
+async function motionFrames(id, route, pointer, probe, movie) {
   const g = window.gameInstance;
   const { virtualClock } = await import('/scripts/motion.mjs');
   window.motionTick ||= virtualClock();
@@ -142,6 +184,25 @@ async function motionFrames(id, route, pointer, probe) {
     pointerId:1, pointerType:'touch', clientX:x, clientY:y, button:0,
     buttons:type==='up' ? 0 : 1, bubbles:true, cancelable:true
   }));
+  const log = window.movieLog = [];
+  const cues = window.movieCues = [];
+  if (movie) {
+    const sound = g.levelFlow.sound;
+    for (const cue of Object.getOwnPropertyNames(Object.getPrototypeOf(sound))) {
+      if (cue.startsWith('play')) sound[cue] = (...args) => {
+        cues.push([log.length/25,cue,args,sound.rootHz,sound.scale]);
+      };
+    }
+  }
+  function record(action,dt=.04) {
+    g._onFrame(time,dt);
+    const actor = g.ida.group;
+    const screen = g.worldToScreen(actor.position);
+    const up = new THREE.Vector3(0,1,0).applyQuaternion(actor.quaternion);
+    window.saveMovieFrame(JSON.stringify([id,log.length,canvas.toDataURL('image/jpeg',.91).split(',')[1]]));
+    log.push([action,g.ida.currentTileId,screen.x,screen.y,up.y,g.cameraRig.camera.zoom,
+      ...g.cameraRig.cameraTarget.toArray(),...actor.quaternion.toArray(),g.activeAct]);
+  }
   const sampled = new Set(), tried = new Set();
   function settleProbe() {
     for (let i=0; TWEEN.getAll().length; i++) {
@@ -334,6 +395,7 @@ async function motionFrames(id, route, pointer, probe) {
     for (let j=0;j<=8;j++) {
       finger('move',start.x+dx*(threshold+j/8),start.y+dy*(threshold+j/8));
       g.syncRider();
+      if (movie) { time+=.04; record(action); }
     }
     finger('up',start.x+dx*(threshold+1),start.y+dy*(threshold+1));
   }
@@ -341,6 +403,18 @@ async function motionFrames(id, route, pointer, probe) {
     if (/^[#-]/.test(action)) {
       const [name, station] = action.slice(1).split(':');
       const m = mechanisms.find(m => m.id === name);
+      if (movie && id===6) {
+        // Close the crossing only after the sentry has reached the pressure plate.
+        const ready = () => g.input.canOperateMechanism(m) &&
+          (action !== '-east_shuttle' || g.builder.graph.blocked.has('hold_plate')) &&
+          (action !== '-a2_lift_a' || !g.builder.graph.blocked.has('a2_lb_tile')) &&
+          (name !== 'a2_diverter' || m.stepIndex === 1 ||
+            g.builder.graph.blocked.has(m.stepIndex === 2 ? 'dv_c' : 'a2_south_hold'));
+        for (let i=0;i<200 && !ready();i++) {
+          window.motionTick(); window.motionTick(); time+=.04;
+          g.syncRider(); g.syncMechanismHandles(false); record('wait-'+name);
+        }
+      }
       if (!g.input.canOperateMechanism(m)) throw Error('Blocked control ' + action + ' at ' + g.ida.currentTileId);
       if (pointer) drag(m, action, station);
       else if (station !== undefined) m.goTo(Number(station));
@@ -352,7 +426,10 @@ async function motionFrames(id, route, pointer, probe) {
         const dx = (delta === 3 ? -1 : delta)*Math.PI/(2*.009);
         const x = dx > 0 ? 12 : canvas.clientWidth-12, y = 12;
         finger('down',x,y);
-        for (let i=1;i<=12;i++) finger('move',x+dx*i/12,y);
+        for (let i=1;i<=12;i++) {
+          finger('move',x+dx*i/12,y);
+          if (movie) { time+=.04; record(action); }
+        }
         finger('up',x+dx,y);
       } else g.orbitScene(delta === 3 ? -1 : delta);
     } else if (action) {
@@ -360,11 +437,16 @@ async function motionFrames(id, route, pointer, probe) {
       else g.tapTile(action);
     }
     for (let n = 0; TWEEN.getAll().length; n++) {
+      // Ambient patrols can overlap indefinitely. Once the traveller,
+      // mechanism and gate have settled, a background turn need not block input.
+      if (movie && id===6 && n>100 && !g.inputLocked && !g.ida.isMoving &&
+          !mechanisms.some(m=>m.inTransit || m.isBusy)) break;
       if (n > 2000) throw Error('Motion did not settle at ' + action);
       window.motionTick();
       time += 0.02;
       g.syncRider();
       g.syncMechanismHandles(false);
+      if (movie && n%2===1) record(action);
       const names = [];
       if ([2,5,9,10].includes(id) && g.inputLocked && /^act[12]?_portal$/.test(action)) {
         const tick = (age.get(action) || 0) + 1;
@@ -410,6 +492,7 @@ async function motionFrames(id, route, pointer, probe) {
         frames.push({ name: names.join('+'), png: g.renderer.domElement.toDataURL().split(',')[1] });
       }
     }
+    if (movie) record(action,0);
     if(probe && id===6 && (action==='sh_e'&&!seen.has('guard-away')||action==='hold_plate')){
       const waiting=action==='sh_e';
       const caption=waiting?'guard-away':'guard-wait';

@@ -302,21 +302,27 @@ export class Ida {
     return this.group.quaternion.clone();
   }
 
-  _poseSurfaceStride(p, cycles = 1, clearance = 0.075) {
-    const phase = p * cycles * 2;
-    const beat = Math.min(cycles * 2 - 1, Math.floor(phase));
-    const f = phase - beat;
-    const swing = Math.sin(Math.PI * f);
+  // Sample the sole contacts on the same path as the hips. During the
+  // support half of a stride the foot remains at a fixed world point.
+  _poseSurfaceStride(p, length, sample) {
+    const intervals = Math.max(2, Math.round(length/.32));
+    const phase = p * intervals;
+    const beat = Math.round(phase);
+    const f = beat === 0 ? phase*2 : beat === intervals ? 1+(phase-intervals)*2 : phase-beat+.5;
+    const swing = Math.sin(Math.PI*f);
     const side = beat % 2 ? -1 : 1;
-    const stride = THREE.MathUtils.lerp(-0.18, 0.18, smooth(f));
-    this.body.position.set(side * swing * 0.016, swing * 0.02, 0);
-    this.body.rotation.set(0.04 * swing, side * 0.07 * swing, -side * swing * 0.04);
-    this.drape(side * swing, swing * 0.9, swing);
-    this.cape.rotation.set(0.16 * swing, -side * 0.14 * swing, side * 0.04 * swing);
-    this.hatRig.rotation.x = -0.06 - 0.06 * swing;
+    const sole = i => THREE.MathUtils.clamp(i/intervals,0,1);
+    const inverse = this.group.quaternion.clone().invert();
+    this.body.position.set(side*swing*.016, swing*.02, 0);
+    this.body.rotation.set(.04*swing, side*.07*swing, -side*swing*.04);
+    this.drape(side*swing, swing*.9, swing);
+    this.cape.rotation.set(.16*swing, -side*.14*swing, side*.04*swing);
+    this.hatRig.rotation.x = -.06 - .06*swing;
     for (const leg of this.legs) {
       const planted = leg.side === side;
-      this.poseLeg(leg, planted ? -stride * 0.5 : stride, planted ? 0 : swing * clearance, planted ? 0 : swing);
+      const at = planted ? sole(beat) : THREE.MathUtils.lerp(sole(beat-1), sole(beat+1), smooth(f));
+      const offset = sample(at).sub(this.group.position).applyQuaternion(inverse).divideScalar(IDA_SCALE);
+      this.poseLeg(leg, offset.z, offset.y + (planted ? 0 : swing*.09), planted ? 0 : swing);
     }
   }
 
@@ -432,7 +438,7 @@ export class Ida {
     this.shadow.visible = true;
   }
 
-  stopImmediate() {
+  stopImmediate({ keepFacing = false } = {}) {
     for (const tw of this._activeTweens) {
       try { tw.stop(); } catch (_) {}
     }
@@ -444,9 +450,11 @@ export class Ida {
     this._greeting = false;
     this._celebrating = false;
     this.group.scale.setScalar(IDA_SCALE);
-    this.group.quaternion.identity();
-    this.surfaceNormal.set(0, 1, 0);
-    this._surfaceForward.set(0, 0, 1);
+    if (!keepFacing) {
+      this.group.quaternion.identity();
+      this.surfaceNormal.set(0, 1, 0);
+      this._surfaceForward.set(0, 0, 1);
+    }
     this.gown.scale.set(1, 1, 1);
     this.gown.position.y = 0.305;
     this.resetStride();
@@ -590,8 +598,8 @@ export class Ida {
       }
       this.hatRig.rotation.x = -0.06;
       if (this.surfaceNormal.y > 0.99) {
-        this.group.rotation.x = 0;
-        this.group.rotation.z = 0;
+        const forward = new THREE.Vector3(0,0,1).applyQuaternion(this.group.quaternion);
+        this.group.rotation.set(0,Math.atan2(forward.x,forward.z),0);
       }
       this.shadow.scale.set(1, 1, 1);
       this.shadow.material.opacity = 0.26;
@@ -663,14 +671,16 @@ export class Ida {
         const enterPt = from.clone().addScaledVector(intoA, 0.92);
         const emergeStart = to.clone().addScaledVector(intoB, 0.92);
 
-        this.orientOnSurface(nA, intoA);
+        const beforeDoor = this.group.quaternion.clone();
+        const entering = _basisQuat(nA, intoA.clone().normalize());
         const inObj = { t: 0 };
         const tIn = new TWEEN.Tween(inObj)
-          .to({ t: 1 }, 210)
-          .easing(TWEEN.Easing.Quadratic.In)
+          .to({ t: 1 }, 240 + beforeDoor.angleTo(entering)*60)
           .onUpdate(() => {
-            this.group.position.lerpVectors(from, enterPt, inObj.t);
-            this.group.scale.setScalar(THREE.MathUtils.lerp(IDA_SCALE, 0.14, inObj.t));
+            this.group.quaternion.copy(beforeDoor).slerp(entering,smooth(Math.min(1,inObj.t*1.8)));
+            const travel = inObj.t ** 2;
+            this.group.position.lerpVectors(from, enterPt, travel);
+            this.group.scale.setScalar(THREE.MathUtils.lerp(IDA_SCALE, 0.04, travel));
           })
           .onComplete(() => {
             this.group.position.copy(emergeStart);
@@ -682,7 +692,7 @@ export class Ida {
               .onUpdate(() => {
                 this.group.position.lerpVectors(emergeStart, to, outObj.t);
                 this.group.position.addScaledVector(nB, Math.sin(outObj.t * Math.PI) * 0.04);
-                this.group.scale.setScalar(THREE.MathUtils.lerp(0.14, IDA_SCALE, outObj.t));
+                this.group.scale.setScalar(THREE.MathUtils.lerp(0.04, IDA_SCALE, outObj.t));
               })
               .onComplete(() => {
                 this.group.position.copy(to);
@@ -727,38 +737,36 @@ export class Ida {
           : corner.clone().addScaledVector(nA, -cOff).addScaledVector(nB, -cOff);
         const pEnter = arcCenter.clone().addScaledVector(nA, isConcave ? -arcR : arcR);
         const pExit = arcCenter.clone().addScaledVector(nB, isConcave ? -arcR : arcR);
-
+        const entry = from.distanceTo(pEnter), arc = arcR*Math.PI/2;
+        const length = entry + arc + pExit.distanceTo(to);
+        const normalAt = d => THREE.MathUtils.clamp((d-entry)/arc,0,1);
+        const sample = p => {
+          const d = p*length;
+          if (d < entry) return from.clone().lerp(pEnter,d/entry);
+          if (d > entry+arc) return pExit.clone().lerp(to,(d-entry-arc)/(length-entry-arc));
+          const theta = normalAt(d)*Math.PI/2, r = isConcave ? -arcR : arcR;
+          return arcCenter.clone().addScaledVector(nA,r*Math.cos(theta)).addScaledVector(nB,r*Math.sin(theta));
+        };
         const prog = { t: 0 };
         let stepped = false;
         this.presenceRing.visible = false;
         this.shadow.visible = false;
+        const pivotMs = qStart.angleTo(qA)*85;
         const moveTw = new TWEEN.Tween(prog)
-          .to({ t: 1 }, 460)
+          .to({ t: 1 }, pivotMs + 490)
           .onUpdate(() => {
-            const p = prog.t;
-            if (p < 0.12) {
-              const u = p / 0.12;
-              this.group.position.lerpVectors(from, pEnter, u);
-              this.group.quaternion.copy(qStart).slerp(qA, smooth(u));
-            } else if (p <= 0.88) {
-              const u = (p - 0.12) / 0.76;
-              const theta = u * (Math.PI / 2);
-              const rad = isConcave ? -arcR : arcR;
-              this.group.position.copy(arcCenter)
-                .addScaledVector(nA, rad * Math.cos(theta))
-                .addScaledVector(nB, rad * Math.sin(theta));
-              this.group.quaternion.copy(qA).slerp(qB, smooth(u));
-              if (!stepped && u >= 0.5) {
-                stepped = true;
-                sound.playStep();
-              }
-            } else {
-              const u = (p - 0.88) / 0.12;
-              this.group.position.lerpVectors(pExit, to, u);
-              this.group.quaternion.copy(qB);
+            const elapsed = prog.t*(pivotMs+490);
+            if (elapsed < pivotMs) {
+              this.group.quaternion.copy(qStart).slerp(qA,smooth(elapsed/pivotMs));
+              return;
             }
-            this._poseSurfaceStride(p, 1, 0.068);
+            const p = (elapsed-pivotMs)/490;
+            this.group.position.copy(sample(p));
+            this.group.quaternion.copy(qA).slerp(qB,normalAt(p*length));
+            this._poseSurfaceStride(p,length,sample);
+            if (!stepped && p>=.5) { stepped = true; sound.playStep('wall'); }
           })
+
           .onComplete(() => {
             this.group.position.copy(to);
             this.group.quaternion.copy(qB);
@@ -792,22 +800,21 @@ export class Ida {
         const qStart = this.group.quaternion.clone();
         const qTarget = _basisQuat(nA, fwd);
         const dur = Math.max(220, dist * FLAT_MS);
+        const pivotMs = qStart.angleTo(qTarget)*85;
+        const sample = p => from.clone().lerp(to,p);
         const prog = { t: 0 };
         let stepped = false;
         this.presenceRing.visible = false;
         this.shadow.visible = false;
         const moveTw = new TWEEN.Tween(prog)
-          .to({ t: 1 }, dur)
+          .to({ t: 1 }, dur+pivotMs)
           .onUpdate(() => {
-            const p = prog.t;
-            this.group.position.lerpVectors(from, to, p);
-            const turnP = smooth(Math.min(1, p * 3.2));
-            this.group.quaternion.copy(qStart).slerp(qTarget, turnP);
-            this._poseSurfaceStride(p, Math.max(1, Math.round(dist)), 0.068);
-            if (!stepped && p >= 0.5) {
-              stepped = true;
-              sound.playStep();
-            }
+            const elapsed = prog.t*(dur+pivotMs);
+            const p = Math.max(0,(elapsed-pivotMs)/dur);
+            this.group.position.copy(sample(p));
+            this.group.quaternion.copy(qStart).slerp(qTarget, pivotMs ? smooth(Math.min(1,elapsed/pivotMs)) : 1);
+            this._poseSurfaceStride(p,dist,sample);
+            if (!stepped && p>=.5) { stepped = true; sound.playStep('wall'); }
           })
           .onComplete(() => {
             this.group.position.copy(to);
@@ -909,8 +916,9 @@ export class Ida {
       // Orthographic length in units of one visible horizontal tile.
       const depth = dx * signs.sx + dz * signs.sz + visDy;
       const projected = Math.sqrt(Math.max(0, 1.5 * (distance ** 2 + visDy ** 2) - .5 * depth ** 2));
-      const walkMs = Math.max(1, projected * FLAT_MS);
-      const turnMs = Math.abs(angle) > Math.PI * .75 ? 44 + Math.abs(angle) * 68 : 0;
+      // Keep adjacent risers at the same cadence from either camera side.
+      const walkMs = Math.max(onStairs ? Math.hypot(distance,visDy)*375 : 1, projected*FLAT_MS);
+      const turnMs = Math.abs(angle) > .18 ? 52 + Math.abs(angle)*68 : 0;
       const duration = turnMs + walkMs;
       const initialLook = this.headGroup.rotation.y;
       const lookAhead = nextDx || nextDz
@@ -930,7 +938,12 @@ export class Ida {
             this.pivot(yaw, angle, elapsed / turnMs, initialLook);
             return;
           }
-          const p = (elapsed - turnMs) / walkMs;
+          const u = (elapsed - turnMs) / walkMs;
+          // Ease only the start and stop of a run. Preserve unit velocity
+          // through interior seams and carry the same contact phase across.
+          const ease = t => t * (1 - .58*(1-4*t)**2);
+          const p = !continuing && u < .25 ? ease(u)
+            : !strideThrough && u > .75 ? 1-ease(1-u) : u;
           // Derive the leg phase from the hips passing each pair of contacts.
           // Short gather steps no longer consume the time of a full stride.
           let beat = 0;
@@ -969,7 +982,7 @@ export class Ida {
           const contact = Math.floor(phase);
           if (contact > lastContact && contact < beats) {
             lastContact = contact;
-            sound.playStep();
+            sound.playStep(onStairs ? 'stair' : 'stone');
           }
         })
         .onComplete(() => {
@@ -1000,7 +1013,7 @@ export class Ida {
   }
 
   celebrate() {
-    this.stopImmediate();
+    this.stopImmediate({ keepFacing: true });
     this._celebrating = true;
     sound.playWin();
     const t1 = new TWEEN.Tween(this.hatRig.position)
@@ -1150,14 +1163,14 @@ export class Totem {
       }
       // Damped lateral lag in the two articulated middle blocks only. Neither
       // the plinth nor the rider's contact plane changes height on braking.
-      goal.subVectors(last, ferry.group.position).multiplyScalar(0.008 / dt);
+      goal.subVectors(last, ferry.group.position).multiplyScalar(0.011 / dt);
       goal.y = 0;
       goal.clampLength(0, 0.05);
       last.copy(ferry.group.position);
       for (let left = dt; left > 0; left -= 0.008) {
         const h = Math.min(left, 0.008);
-        velocity.addScaledVector(goal, 490 * h).addScaledVector(drift, -490 * h);
-        velocity.multiplyScalar(Math.exp(-19 * h));
+        velocity.addScaledVector(goal, 310 * h).addScaledVector(drift, -310 * h);
+        velocity.multiplyScalar(Math.exp(-21 * h));
         drift.addScaledVector(velocity, h).clampLength(0, 0.055);
       }
       for (const i of [1, 2]) {
@@ -1176,8 +1189,8 @@ export class Totem {
     this._settle = new TWEEN.Tween(state).to({ t: 1 }, 370)
       .onUpdate(() => {
         const recoil = Math.sin(state.t * Math.PI * 2) * (1 - state.t) ** 2;
-        this.blocks[1].rotation.y = 0.105 * recoil;
-        this.blocks[2].rotation.y = -0.075 * recoil;
+        this.blocks[1].rotation.y = 0.066 * recoil;
+        this.blocks[2].rotation.y = -0.045 * recoil;
       })
       .onComplete(() => {
         this.blocks[1].rotation.y = this.blocks[2].rotation.y = 0;
@@ -1336,6 +1349,22 @@ export class Crow {
         const u = pivot ? Math.min(1, state.elapsed / pivot) : 1;
         this.group.rotation.y = yaw + turn * smooth(u);
         this.head.rotation.y = Math.sign(turn) * 0.52 * Math.sin(Math.PI * u);
+        if (u < 1) {
+          // Alternate planted claws while the head leads a reversal.
+          const beats = Math.abs(turn) > 2 ? 4 : 2;
+          const beat = Math.floor(u*beats), f = u*beats-beat;
+          const lift = Math.sin(Math.PI*f);
+          this.torso.position.set((beat%2 ? -1 : 1)*.023*lift, .018*lift, 0);
+          this.feet.forEach((foot,j) => {
+            const moving = beat%2 === j;
+            const steps = Math.floor((beat+1-j)/2) + (moving ? smooth(f) : 0);
+            const offset = turn*(steps*2/beats-smooth(u));
+            const x = (j ? 1 : -1)*.063;
+            foot.position.set(x*Math.cos(offset),moving ? .065*lift : 0,-x*Math.sin(offset));
+            foot.rotation.y = offset;
+          });
+          return;
+        }
         const phase = Math.max(0, (state.elapsed - pivot) / 138);
         const step = Math.min(beats - 1, Math.floor(phase));
         const f = phase - step, lift = Math.sin(Math.PI * f);
@@ -1348,6 +1377,8 @@ export class Crow {
         this.head.position.z = 0.054 * lift;
         this.head.position.y = 0.61 - 0.022 * lift;
         this.feet.forEach((foot, j) => {
+          foot.position.x = j ? .063 : -.063;
+          foot.rotation.y = 0;
           const support = j === step % 2;
           const contact = support ? plant(step) : THREE.MathUtils.lerp(plant(step - 1), plant(step + 1), smooth(f));
           foot.position.z = (contact - p) * distance;

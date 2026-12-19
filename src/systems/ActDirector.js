@@ -79,7 +79,7 @@ export class ActDirector {
     const arrival = next.group.getObjectByName('ScenicVista_' + toAct);
     const origin = horizon?.position.clone();
     // A shared skyline prevents a second moon rising with the incoming tower.
-    const fadeSky = orbit && horizon && arrival;
+    const fadeSky = horizon && arrival;
     const arrivalOrigin = arrival?.position.clone();
     if (horizon && arrival) arrival.visible = !!fadeSky;
     // The two palaces pass beside one another. Sinking them through the
@@ -199,7 +199,7 @@ export class ActDirector {
     this.callbacks.setInputLocked(true);
     this.input.hoveredPicker = null;
     if (this.effects.clearHighlight) this.effects.clearHighlight();
-    this.ida.stopImmediate();
+    this.ida.stopImmediate({ keepFacing: true });
     if (this.sound) this.sound.playActTransition();
 
     if (carrier && prev) {
@@ -254,7 +254,7 @@ export class ActDirector {
       // Keep the two models close enough to share the frame. Moving the
       // skyline with the outgoing model would sweep distant towers over Ida.
       const turning = passage === 'orrery';
-      const duration = turning ? 1600 : passage ? 1400 : 1020;
+      const duration = turning ? 1840 : passage ? 1560 : 1220;
       const rigDepth = new THREE.Vector3(-slideRight.z, 0, slideRight.x);
       const canal = passage === 'canal';
       const slideDist = canal ? 11 : passage ? 15 : Math.max(26, viewW * 1.18);
@@ -265,7 +265,8 @@ export class ActDirector {
       const horizon = prev?.group.getObjectByName('ScenicVista_' + fromAct);
       const incoming = next.group.getObjectByName('ScenicVista_' + toAct);
       const origin = horizon?.position.clone();
-      if (incoming) incoming.visible = false;
+      const incomingOrigin = incoming?.position.clone();
+      if (incoming) incoming.userData.flightOpacity = 0;
       const startAngle = Math.atan2(Math.sin(fromAngle),Math.cos(fromAngle));
 
       const prevSea = prev ? prev.group.children.find(c => c.userData && c.userData.isSea) : null;
@@ -309,7 +310,7 @@ export class ActDirector {
       const slideObj = { p: 0 };
       new TWEEN.Tween(slideObj)
         .to({ p: 1 }, duration)
-        .easing(TWEEN.Easing.Cubic.InOut)
+        .easing(t => t*t*(3-2*t))
         .onUpdate(() => {
           if (gen !== this.flow._levelGen) return;
           const p = slideObj.p;
@@ -333,7 +334,14 @@ export class ActDirector {
             prev.group.position.y = -1.25*p;
             next.group.position.y = -1.25*(1-p);
           }
-          if (horizon) horizon.position.copy(origin).sub(prev.group.position);
+          if (horizon) {
+            horizon.position.copy(origin).sub(prev.group.position);
+            horizon.userData.flightOpacity = 1-THREE.MathUtils.smoothstep(p,.12,.5);
+          }
+          if (incoming) {
+            incoming.position.copy(incomingOrigin).sub(next.group.position);
+            incoming.userData.flightOpacity = THREE.MathUtils.smoothstep(p,.5,.9);
+          }
 
           if (prevSea && prevSeaSaved) {
             prevSea.position.x = prevSeaSaved.x - (prev ? prev.group.position.x : 0);
@@ -354,7 +362,11 @@ export class ActDirector {
             prevSea.userData.waterMat.uniforms.uShallow.value.copy(prevSeaSaved.shallow);
           }
           if (horizon) horizon.position.copy(origin);
-          if (incoming) incoming.visible = true;
+          if (horizon) delete horizon.userData.flightOpacity;
+          if (incoming) {
+            incoming.position.copy(incomingOrigin);
+            delete incoming.userData.flightOpacity;
+          }
           if (passage) this.cameraRig.resetOrbit();
           if (nextSea) nextSea.visible = true;
           if (prev) {
@@ -392,7 +404,7 @@ export class ActDirector {
               })
               .onComplete(() => {
                 if (gen !== this.flow._levelGen) return;
-                this.ida.setPosition(finalPos.x, finalPos.y, finalPos.z);
+                this.ida.group.position.copy(finalPos);
                 this.ida.group.scale.setScalar(0.84);
                 if (entryDoor && entryDoor.object && entryDoor.object.userData && entryDoor.object.userData.setActive) {
                   entryDoor.object.userData.setActive(false, true);
@@ -416,15 +428,16 @@ export class ActDirector {
 
     const exitPos = this.ida.group.position.clone();
     const enterPt = exitPos.clone().addScaledVector(exitInto, 0.90);
-    this.ida.group.rotation.y = Math.atan2(exitInto.x, exitInto.z);
+    const heading = this.ida.group.quaternion.clone();
+    const into = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.atan2(exitInto.x,exitInto.z));
     const enterObj = { t: 0 };
     new TWEEN.Tween(enterObj)
-      .to({ t: 1 }, 240)
-      .easing(TWEEN.Easing.Quadratic.In)
+      .to({ t: 1 }, 240 + heading.angleTo(into)*60)
       .onUpdate(() => {
         if (gen !== this.flow._levelGen) return;
-        this.ida.group.position.lerpVectors(exitPos, enterPt, enterObj.t);
-        this.ida.group.scale.setScalar(THREE.MathUtils.lerp(0.84, 0.14, enterObj.t));
+        this.ida.group.quaternion.copy(heading).slerp(into, THREE.MathUtils.smoothstep(enterObj.t,0,.56));
+        this.ida.group.position.lerpVectors(exitPos, enterPt, enterObj.t**2);
+        this.ida.group.scale.setScalar(THREE.MathUtils.lerp(0.84, 0.04, enterObj.t**2));
       })
       .onComplete(startSlide)
       .start();

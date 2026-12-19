@@ -11,7 +11,7 @@ import { RunStats } from '../ui/RunStats.js';
 import { GameLoop } from './GameLoop.js';
 
 export class GameApp {
-  constructor({ container = null, screens = null, startOnTitle = false, viewport = globalThis, events = globalThis } = {}) {
+  constructor({ freeSelect = false, storage, container = null, screens = null, startOnTitle = false, viewport = globalThis, events = globalThis } = {}) {
     this.container = container;
     this.screens = screens;
     this._viewport = viewport;
@@ -21,7 +21,7 @@ export class GameApp {
     this.inputLocked = false;
     this._fallbackCurtainActive = false;
 
-    this.stats = new RunStats({ levels });
+    this.stats = new RunStats({ levels, freeSelect, storage });
 
     this._initStage();
     this.ida = new Ida();

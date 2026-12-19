@@ -277,15 +277,18 @@ class SoundEngine {
   }
 
   // Melodic wooden marimba / kalimba footstep tuned to the chapter's scale
-  playStep() {
+  playStep(surface = 'stone') {
     if (this.muted) return;
     this.init();
     if (!this.ctx) return;
 
+    const now = this.ctx.currentTime;
+    if (now - (this._lastFootfall ?? -1) < .085) return;
+    this._lastFootfall = now;
+    const weight = (this.stepCursor % 2 ? .86 : 1) * (surface === 'stair' ? .8 : 1);
     const deg = this.stepPattern[this.stepCursor % this.stepPattern.length];
     this.stepCursor++;
-    const freq = this.noteHz(deg, 1);
-    const now = this.ctx.currentTime;
+    const freq = this.noteHz(deg, 1) * (surface === 'wall' ? 1.5 : 1);
 
     // 1. Warm wooden body transient
     const body = this.ctx.createOscillator();
@@ -295,7 +298,7 @@ class SoundEngine {
     body.frequency.exponentialRampToValueAtTime(freq * 0.992, now + 0.16);
 
     bodyGain.gain.setValueAtTime(0.001, now);
-    bodyGain.gain.linearRampToValueAtTime(0.11, now + 0.008);
+    bodyGain.gain.linearRampToValueAtTime(.085 * weight, now + .008);
     bodyGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
 
     body.connect(bodyGain);
@@ -311,7 +314,7 @@ class SoundEngine {
     tine.frequency.setValueAtTime(freq * 2.0, now);
 
     tineGain.gain.setValueAtTime(0.001, now);
-    tineGain.gain.linearRampToValueAtTime(0.032, now + 0.004);
+    tineGain.gain.linearRampToValueAtTime((surface === 'wall' ? .029 : .018)*weight, now + .004);
     tineGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
 
     tine.connect(tineGain);
@@ -414,7 +417,7 @@ class SoundEngine {
     gong.frequency.exponentialRampToValueAtTime(root * 0.5, now + 0.75);
 
     gongGain.gain.setValueAtTime(0.001, now);
-    gongGain.gain.linearRampToValueAtTime(0.18, now + 0.015);
+    gongGain.gain.linearRampToValueAtTime(0.125, now + 0.015);
     gongGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95);
 
     gong.connect(gongGain);
@@ -474,6 +477,8 @@ class SoundEngine {
     if (!this.ctx) return;
 
     const now = this.ctx.currentTime;
+    if (now - (this._lastCall ?? -1) < .48) return;
+    this._lastCall = now;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     const filter = this.ctx.createBiquadFilter();
@@ -508,7 +513,7 @@ class SoundEngine {
 
     const now = this.ctx.currentTime;
     const f0 = this.noteHz(0, 0);
-    const f1 = this.noteHz(2, 0);
+    const f1 = f0 * .74;
 
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -542,7 +547,7 @@ class SoundEngine {
     gong.frequency.setValueAtTime(this.rootHz * 0.5, now);
     gong.frequency.exponentialRampToValueAtTime(this.rootHz * 0.25, now + 1.1);
     gongGain.gain.setValueAtTime(0.001, now);
-    gongGain.gain.linearRampToValueAtTime(0.18, now + 0.03);
+    gongGain.gain.linearRampToValueAtTime(0.125, now + 0.03);
     gongGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.4);
     gong.connect(gongGain);
     gongGain.connect(this.masterGain);
@@ -550,7 +555,7 @@ class SoundEngine {
     gong.stop(now + 1.45);
 
     [0, 2, 4, 7, 9].forEach((deg, idx) => {
-      const t0 = now + 0.06 + idx * 0.085;
+      const t0 = now + 0.09 + idx * 0.115;
       const freq = this.noteHz(deg, 1);
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
