@@ -54,7 +54,9 @@ export async function captureViews(cdp, dir) {
         routes[3]=routes[3].replace('@1 m3 @0','@1 m3 lift_a_top m3 @0');
       }
       if (id === 8 && process.env.MV_REVERSE) {
-        routes[7] = routes[7].replace('#roof_arm','-roof_arm').replace('#core_arm','-core_arm');
+        routes[7] = routes[7].replace('#roof_arm','-roof_arm').replace('#core_arm','-core_arm')
+          .replace('#float_barge #tower_latch -float_barge core_seal tide_toggle',
+            'dry_3 #float_barge #tower_latch core_seal tide_toggle -float_barge');
       }
       const probe = !!process.env.MV_EXPLORE;
       const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(routes[id - 1])},${pointer},${probe},${movie},false,${!!process.env.MV_MOUSE},${!!process.env.MV_STROKES})`);
@@ -627,7 +629,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     }
     const checkpoint = (pointer && (action === 'goal' || action === '' ||
       (id <= 4 && ['plate1','plate2','plate','a2_seal','bell_seal','prism_btn','lift_seal','east_seal','clutch_tile','@1','t1','m3','top_w','#top_arm'].includes(action)))) || (id === 8
-      ? ['high_seal','-gate_bridge','#gate_mid','quay_5','dry_3','-float_barge','#float_barge','#sluice','#core_arm'].includes(action)
+      ? ['high_seal','-gate_bridge','#gate_mid','quay_5','dry_3','-float_barge','#float_barge','#sluice','#core_arm','core_seal','core_lift_top','buoy_gate'].includes(action)
       : id === 9 ? ['a3_north_pier','#a3_star_wing','-a3_astro'].includes(action) : id === 10 && ['ferry','wind_seat','high_seal','near_top','far_top','bowl_a','clock_seat','sky_roof','choir_seal','east_pier','north_seal','wind_seal','crown_bar1','summit_top','@3'].includes(action));
     if (checkpoint) {
       g._onFrame(time, .02);

@@ -433,7 +433,7 @@ export const level8 = {
     g.portal(a2PortalA, a2PortalB);
     g.chain([a2PortalB, tideToggle, a2Stair[0]]);
     g.rule([a2Stair[0], ...eastBank], () => !tideHigh);
-    g.rule(['quay_5','dry_4','dry_3'], () => !tideHigh &&
+    g.rule(['quay_5','dry_4','dry_3'], () => !tideHigh && Math.abs(jack.position.y)<1e-6 &&
       (coreUnlocked || (!floatBarge.inTransit && floatBarge.index===0)));
     g.rule(['dry_3', 'dry_2', 'dry_1', 'dry_0'], () => !tideHigh && ruin.passable());
     g.rule(['dry_0', ...westBank, 'core_seal'], () => !tideHigh);
@@ -630,8 +630,8 @@ export const level8 = {
         const overlap = 1 - THREE.MathUtils.smoothstep(distance,.5,.67);
         plunger.position.y = -.94 - .21*draft*overlap;
         const contact = draft * (1-THREE.MathUtils.smoothstep(distance,.03,.5));
-        if (!i) {
-          jack.position.y = coreUnlocked ? 0 : -.86*(1-contact);
+        if (!i && !coreUnlocked) {
+          jack.position.y = -.86*(1-contact);
           jackDeck.syncNodes();
         }
         pin.position.y = end.y + .08 + .19*contact;
@@ -680,6 +680,13 @@ export const level8 = {
       if (coreUnlocked) return;
       coreUnlocked = true;
       syncGangway(1);
+      // The player can wait on the inner quay before shifting the barge
+      // to the middle stop. Raise the missing step before engaging the pawl.
+      if (jack.position.y<0) {
+        g.block('dry_4');
+        new TWEEN.Tween(jack.position).to({y:0},450).easing(TWEEN.Easing.Cubic.InOut)
+          .onComplete(()=>{jackDeck.syncNodes();g.unblock('dry_4');}).start();
+      }
       new TWEEN.Tween(gearBed.position).to({y:-1.2},520)
         .easing(TWEEN.Easing.Cubic.InOut).start();
       sound.playSwitch();

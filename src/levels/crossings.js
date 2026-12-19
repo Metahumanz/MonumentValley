@@ -12,15 +12,20 @@ function part(parent, geometry, material, x, y, z) {
   return m;
 }
 
-export function pull(b, act, id, [x,y,z], { travel = 0.92, pose, arrive, repeat = false }) {
+export function pull(b, act, id, [x,y,z], { travel = 0.92, pose, arrive, repeat = false, gripDepth = 0 }) {
   const parent = act ? b.acts.get(act).group : b.group;
   const lever = new Elevator({
     builder: b, id, act, position: new V(x,y,z), positions: [y,y-travel],
-    handleOffset: { x: 0, y: 0, z: 0 }, noRiderMove: true
+    handleOffset: { x: 0, y: 0, z: gripDepth, fixed:true }, noRiderMove: true
   }).attach(parent);
   lever.locked = true;
   lever.handle.userData.pullGrip = true;
   const brass = b.get('gold').material;
+  if (gripDepth) {
+    // A raised yoke keeps the descending grip outside the guide sleeve.
+    part(lever.group,new THREE.BoxGeometry(.11,.085,gripDepth+.15),brass,0,.085,(gripDepth-.09)/2);
+    part(lever.group,new THREE.BoxGeometry(.11,.21,.11),brass,0,0,gripDepth);
+  }
   const rail = part(parent, new THREE.CylinderGeometry(.028,.028,travel+.44,8),
     brass, x, y-travel/2-.06, z-.09);
   for (const sign of [-1,1]) {

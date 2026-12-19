@@ -147,7 +147,7 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
     tower.setOpen(true, 880);
   };
   const latch = pull(b, act, 'tower_latch', [0.86,1.24,z+1], {
-    repeat: true,
+    repeat: true, gripDepth:.34,
     pose: t => {
       tension = t;
       tower.setAngle(Math.PI/2 - t*.28);

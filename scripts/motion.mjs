@@ -54,6 +54,7 @@ export function trackStone(Terrain) {
 }
 
 export function inspector(g) {
+  const tracked = g.builder;
   const hits = new Map(), seen = new Set(), hidden = new Map();
   const docks = new Set(), gaps = new Map();
   let frames = 0, elapsed = 0;
@@ -99,6 +100,7 @@ export function inspector(g) {
   });
   const sample = () => {
     const { builder, activeAct } = g;
+    if (builder !== tracked) throw Error('Motion inspector cannot span different chapters');
     elapsed += 0.02;
     for (const animator of builder.animators) animator(elapsed);
     const active = o => !o.act || !activeAct || o.act === activeAct;
@@ -175,5 +177,5 @@ export function inspector(g) {
       }
     }
   };
-  return { sample, checkDock, report: () => ({frames, docks:docks.size, gaps:Object.fromEntries(gaps), moving:[...seen], hits:Object.fromEntries(hits), hidden:Object.fromEntries(hidden)}) };
+  return { sample, checkDock, report: () => ({frames, foundations:foundations.length, docks:docks.size, gaps:Object.fromEntries(gaps), moving:[...seen], hits:Object.fromEntries(hits), hidden:Object.fromEntries(hidden)}) };
 }

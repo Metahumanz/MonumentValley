@@ -678,6 +678,8 @@ const alternatives = [
   [6, routes[5].replace('#roost_flip', '-roost_flip').replace('#a2_belfry_flip', '-a2_belfry_flip')],
   [7, routes[6].replace('#totem_ferry:1 #totem_ferry:2 nw_tower', '#totem_ferry:1 #totem_ferry:2 -west_wall #west_wall nw_tower')],
   [8, routes[7].replace('#roof_arm','-roof_arm').replace('#core_arm','-core_arm').replace('#tide_arch #tide_arch #tide_arch', '-tide_arch')],
+  [8, routes[7].replace('#float_barge #tower_latch -float_barge core_seal tide_toggle',
+    'dry_3 #float_barge #tower_latch core_seal tide_toggle -float_barge')],
   [9, routes[8].replace('-orr_a a2_portal_floor', '#orr_a a2_portal_floor').replace('a2_top -orr_a','a2_top #orr_a')],
   [10, routes[9].replace('#reed_bar','-reed_bar').replace('#east_reed','-east_reed')
     .replace('sky_roof #west_reed choir_seal','sky_roof #west_reed west_reed0 #sun_wheel choir_seal')
@@ -807,6 +809,9 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
   const visited = new Set();
   const index = id - 1;
   const alternate = route !== routes[index];
+  // The inspector records references to individual foundations on creation.
+  // Install it only after the old chapter has been torn down.
+  game.loadLevel(id, { showCurtain: false });
   const scan = audit?.inspector(game);
   const settleRoute = () => {
     if (!scan) return settle();
@@ -825,7 +830,6 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
     }
     scan.checkDock();
   };
-  game.loadLevel(id, { showCurtain: false });
   settleRoute();
   const { mechanisms, graph: lvlGraph } = game.builder;
   const here = () => game.ida.currentTileId;
@@ -904,6 +908,61 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         }
       }
       assert.ok(lvlGraph.isNodeActive(lvlGraph.nodes.get(here())), 'stranded on ' + here());
+      if (id === 10) {
+        const control = key => mechanisms.find(m => m.id === key);
+        if (game.activeAct === 1) assert.equal(control('paper_fan').locked, !visited.has('high_seal'));
+        if (game.activeAct === 2) {
+          const axle=control('reed_bar'), far=control('far_lift');
+          const high=!!(axle.stepIndex%2);
+          assert.equal(control('near_lift').index + far.index, 1);
+          assert.equal(lvlGraph.blocked.has('landing'), !high);
+          assert.equal(lvlGraph.isLinked('far_top','landing'), high && far.index===1);
+          assert.equal(axle.isBlockedByRider('far_top',true,'landing'), true);
+          assert.equal(axle.isBlockedByRider('landing'), true);
+          if (token==='#far_lift') {
+            assert.equal(lvlGraph.findPath(here(),'bowl_a'), null);
+            assert.ok(lvlGraph.pos('landing').y < lvlGraph.pos('far_top').y-1);
+          }
+        }
+        if (game.activeAct === 3) {
+          assert.equal(control('east_hoist').index + control('summit').index, 1);
+          assert.equal(lvlGraph.blocked.has('reed_key_0'), !visited.has('north_seal'));
+          assert.equal(control('east_reed').locked, !visited.has('choir_seal'));
+          assert.equal(lvlGraph.blocked.has('gallery'), !!(control('west_reed').stepIndex%2));
+          assert.ok(control('west_reed').isBlockedByRider('gallery'));
+          if (here()==='choir_seal') {
+            assert.equal(!!lvlGraph.findPath(here(),'gallery'), control('west_reed').stepIndex%2===0);
+          }
+          assert.equal(lvlGraph.isLinked('clock_seat','lip'), control('sun_wheel').stepIndex===1);
+          for(const tile of ['lip','sky_roof']) {
+            assert.equal(lvlGraph.blocked.has(tile), control('sun_wheel').stepIndex!==1);
+            assert.ok(control('sun_wheel').isBlockedByRider(tile));
+          }
+          assert.ok(Math.abs(lvlGraph.pos('sky_roof').y-lvlGraph.pos('lip').y-.5)<1e-5);
+          assert.ok(control('sun_wheel').isBlockedByRider('north_seal'));
+        }
+      }
+      if(id===9 && game.activeAct===3){
+        const wing=mechanisms.find(m=>m.id==='a3_star_wing');
+        const rotor=mechanisms.find(m=>m.id==='a3_astro');
+        const aligned=!wing.isOpen && rotor.stepIndex%2===0;
+        assert.equal(lvlGraph.isLinked('a3_north_pier','a3_crown_opt'),aligned && game.cameraRig.viewIndex===3);
+        assert.equal(Math.abs(lvlGraph.pos('a3_crown_opt').y-9)<.01,aligned);
+      }
+      if (id === 8 && game.activeAct === 2) {
+        const control = name => mechanisms.find(m => m.id === name);
+        const station = control('float_barge').index;
+        const low = control('sluice').index === 1;
+        const intact = !control('fallen_tower').isOpen;
+        assert.equal(lvlGraph.isLinked('quay_5','dry_4'),low&&(station===0 || visited.has('core_seal')));
+        if(low) assert.equal(Math.abs(lvlGraph.pos('dry_4').y)<.01,station===0||visited.has('core_seal'));
+        assert.equal(control('tide_arch').locked, !(low && intact && station === 0));
+        assert.equal(control('tower_latch').locked, !(low && intact && station === 1 && control('tide_arch').stepIndex === 0));
+        assert.equal(control('core_arm').locked, !(visited.has('core_seal') && !low && station === 2));
+        const lift = mechanisms.find(m => m.id === 'core_lift');
+        if (token === 'tide_toggle' || token === 'core_seal') assert.ok(lift.locked);
+        if (here() === 'core_lift_top') assert.ok(!lift.locked);
+      }
       if (recovering) {
         assert.equal(game.ida.isMoving, false);
         if (here() === 'stone3' && !visited.has('west_seal')) {
@@ -912,7 +971,6 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         continue;
       }
       if (alternate) {
-
         assert.equal(game.ida.isMoving, false);
         continue;
       }
@@ -959,40 +1017,7 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         assert.ok(parked.locked && parked.index===2);
         assert.equal(lvlGraph.isLinked('lift_a_top','m1'),false);
       }
-      if (id === 10) {
-        const control = key => mechanisms.find(m => m.id === key);
-        if (game.activeAct === 1) assert.equal(control('paper_fan').locked, !visited.has('high_seal'));
-        if (game.activeAct === 2) {
-          const axle=control('reed_bar'), far=control('far_lift');
-          const high=!!(axle.stepIndex%2);
-          assert.equal(control('near_lift').index + far.index, 1);
-          assert.equal(lvlGraph.blocked.has('landing'), !high);
-          assert.equal(lvlGraph.isLinked('far_top','landing'), high && far.index===1);
-          assert.equal(axle.isBlockedByRider('far_top',true,'landing'), true);
-          assert.equal(axle.isBlockedByRider('landing'), true);
-          if (token==='#far_lift') {
-            assert.equal(lvlGraph.findPath(here(),'bowl_a'), null);
-            assert.ok(lvlGraph.pos('landing').y < lvlGraph.pos('far_top').y-1);
-          }
-        }
-        if (game.activeAct === 3) {
-          assert.equal(control('east_hoist').index + control('summit').index, 1);
-          assert.equal(lvlGraph.blocked.has('reed_key_0'), !visited.has('north_seal'));
-          assert.equal(control('east_reed').locked, !visited.has('choir_seal'));
-          assert.equal(lvlGraph.blocked.has('gallery'), !!(control('west_reed').stepIndex%2));
-          assert.ok(control('west_reed').isBlockedByRider('gallery'));
-          if (here()==='choir_seal') {
-            assert.equal(!!lvlGraph.findPath(here(),'gallery'), control('west_reed').stepIndex%2===0);
-          }
-          assert.equal(lvlGraph.isLinked('clock_seat','lip'), control('sun_wheel').stepIndex===1);
-          for(const tile of ['lip','sky_roof']) {
-            assert.equal(lvlGraph.blocked.has(tile), control('sun_wheel').stepIndex!==1);
-            assert.ok(control('sun_wheel').isBlockedByRider(tile));
-          }
-          assert.ok(Math.abs(lvlGraph.pos('sky_roof').y-lvlGraph.pos('lip').y-.5)<1e-5);
-          assert.ok(control('sun_wheel').isBlockedByRider('north_seal'));
-        }
-      }
+
       if (id === 6 && token === 'west5' && !recovering) {
         assert.ok(lvlGraph.blocked.has('pil_low_n'));
         assert.equal(mechanisms.find(m => m.id === 'roost_flip').locked, true);
@@ -1021,13 +1046,7 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         assert.equal(lvlGraph.isLinked('inner_c', 'totem2_top'), true);
         assert.equal(northWing.locked, !visited.has('west_shrine'));
       }
-      if(id===9 && game.activeAct===3){
-        const wing=mechanisms.find(m=>m.id==='a3_star_wing');
-        const rotor=mechanisms.find(m=>m.id==='a3_astro');
-        const aligned=!wing.isOpen && rotor.stepIndex%2===0;
-        assert.equal(lvlGraph.isLinked('a3_north_pier','a3_crown_opt'),aligned && game.cameraRig.viewIndex===3);
-        assert.equal(Math.abs(lvlGraph.pos('a3_crown_opt').y-9)<.01,aligned);
-      }
+
       if (id === 9 && token === 'wall_e_seal') {
         assert.equal(mechanisms.find(m => m.id === 'wall_clock').stepIndex, 1);
       }
@@ -1039,20 +1058,7 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         assert.ok(!mid.locked);
         assert.equal(mid.index + mechanisms.find(m => m.id === 'gate_bridge').index, 1);
       }
-      if (id === 8 && game.activeAct === 2) {
-        const control = name => mechanisms.find(m => m.id === name);
-        const station = control('float_barge').index;
-        const low = control('sluice').index === 1;
-        const intact = !control('fallen_tower').isOpen;
-        assert.equal(lvlGraph.isLinked('quay_5','dry_4'),low&&(station===0 || visited.has('core_seal')));
-        if(low) assert.equal(Math.abs(lvlGraph.pos('dry_4').y)<.01,station===0||visited.has('core_seal'));
-        assert.equal(control('tide_arch').locked, !(low && intact && station === 0));
-        assert.equal(control('tower_latch').locked, !(low && intact && station === 1 && control('tide_arch').stepIndex === 0));
-        assert.equal(control('core_arm').locked, !(visited.has('core_seal') && !low && station === 2));
-        const lift = mechanisms.find(m => m.id === 'core_lift');
-        if (token === 'tide_toggle' || token === 'core_seal') assert.ok(lift.locked);
-        if (here() === 'core_lift_top') assert.ok(!lift.locked);
-      }
+
       if (id === 8 && here() === 'fb_tile') {
         const lift = mechanisms.find(x => x.id === 'core_lift');
         assert.equal(lift.locked, true, 'the lift must wait for its rider');
@@ -1083,6 +1089,7 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
     if (scan) {
       const report = scan.report();
       console.log(id, JSON.stringify(report));
+      if (id===8) assert.ok(report.foundations>0,'tidal foundations were not inspected');
       assert.deepEqual(report.hits, {}, 'moving deck collision');
       assert.deepEqual(report.gaps, {}, 'misaligned docking edge');
       assert.deepEqual(report.hidden, {}, 'head or grip obscured during mechanism motion');
