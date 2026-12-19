@@ -1100,6 +1100,24 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         assert.equal(Math.abs(lvlGraph.pos('a3_crown_opt').y-9)<.01,aligned);
       }
       if (id===7 && game.activeAct===3) {
+        if (here()==='a3_entry') {
+          // From the landing the player should see both unoccupied pads,
+          // including the side of the west pad closest to the entry pier.
+          const court = game.builder.acts.get(3).group;
+          court.updateWorldMatrix(true,true);
+          const sockets=[], solids=[];
+          court.traverseVisible(o=>{
+            if (o.userData.isHoldPlate) sockets.push(o.userData.pad);
+            if (o.isMesh && o.material.visible) solids.push(o);
+          });
+          assert.equal(sockets.length,2);
+          for (const pad of sockets) for (const x of [-.2,0,.2]) {
+            const pos=pad.localToWorld(new THREE.Vector3(x,.04,0));
+            const dir=game.cameraRig.getCamDir();
+            const ray=new THREE.Raycaster(pos.clone().addScaledVector(dir,50),dir.negate(),0,49.95);
+            assert.equal(ray.intersectObjects(solids,false).length,0,'Obscured mooring '+pos.toArray());
+          }
+        }
         const west = mechanisms.find(m=>m.id==='a3_west_wing');
         const east = mechanisms.find(m=>m.id==='a3_east_wing');
         for (const [m,tile] of [[west,'a3_court_e'],[east,'a3_court_w']]) {

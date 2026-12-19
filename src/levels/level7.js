@@ -430,9 +430,12 @@ export const level7 = {
     const cube3 = b.terrain({ name: 'cube3', palette: 'ivory', baseY: -7, act: 3 });
     const pad3 = (x, y, z, pal = 'slate') => cube3.cell(x, y, z, { walkable: false, palette: pal });
 
-    // Land directly at the pier. An extra column at (1,3) occludes the
-    // entire body of the totem and the middle of its rail in projection.
-    cube3.cell(0, 0, 3, { id: 'a3_entry', palette: 'sand' });
+    // Leave the west socket visible under the landing. A bracket carries
+    // the projecting lip back to a round pier on the canal side.
+    const landing = b.terrain({name:'landing', palette:'sand', grounded:false, support:'z+', act:3});
+    landing.cell(0,0,3,{id:'a3_entry'});
+    b.decor(pillar({height:2.6,radius:.225,pal:sand}),
+      {x:0,y:-3.46,z:2.83,w:.62,h:2.6,d:.62,name:'landingPier',act:3});
     const canal3 = railBed(3,act3.group);
     for (let x = -2; x <= 2; x++) canal3.pad(x,2,x===-2?'rose':x===2?'gold':'slate');
 
