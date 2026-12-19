@@ -1,4 +1,5 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { readRoutes } from './routes.mjs';
 
 // MV_NATIVE_GL=1 MV_BENCH=report.json node scripts/smoke.mjs
 export async function benchmark(cdp, file) {
@@ -55,7 +56,7 @@ export async function playBenchmark(cdp, dir) {
   })()`);
   save('device', hardware);
   const chapters = (process.env.MV_CHAPTERS || '1,2,3,4,5,6,7,8,9,10').split(',').map(Number);
-  const routes = readFileSync('scripts/routes.txt','utf8').trim().split(/\r?\n/);
+  const routes = readRoutes();
   const { motionFrames } = await import('./visual.mjs');
   const totals = [];
   let traceDone;

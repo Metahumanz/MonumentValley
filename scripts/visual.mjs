@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { readRoutes, browserRoutes } from './routes.mjs';
 import { join } from 'node:path';
 
 // Run inside the smoke browser's disposable profile, with the normal RAF paused.
@@ -37,52 +38,10 @@ export async function captureViews(cdp, dir) {
     })`);
     writeFileSync(join(dir,'layout.json'),JSON.stringify(layout,null,2));
   }
+  const routes = process.env.MV_MOTION && browserRoutes(pointer && process.env.MV_DETOURS, process.env.MV_REVERSE);
   for (let id = 1; id <= 10; id++) {
     if (process.env.MV_CHAPTERS && !process.env.MV_CHAPTERS.split(',').includes(String(id))) continue;
     if (process.env.MV_MOTION) {
-      const routes = readFileSync('scripts/routes.txt', 'utf8').trim().split(/\r?\n/);
-      // Optional recovery runs exercise wrong turns, empty returns and the second grip.
-      if (pointer && process.env.MV_DETOURS) {
-        routes[0] = 'west_s start -corner_arm -corner_arm arm_c west_app plate1 ' + routes[0].split('plate1 ')[1];
-        routes[1] = '#dual_slider:upper -dual_slider:upper slide_low #dual_slider:upper -dual_slider low_w ' + routes[1];
-        routes[2] = 'arm_tip -palace_arm north_b arm_tip #palace_arm start ' + routes[2];
-        routes[0] = routes[0].replace('plate2 summit_lift_top', 'plate2 #summit_lift db_tile plate2 -summit_lift summit_lift_top');
-        routes[1] = routes[1].replace('-dual_slider act_portal', '-dual_slider slide_high #upper_arm sanc_1 slide_high -upper_arm act_portal');
-        routes[2] = routes[2].replace('north_lift_top', 'north_b #north_lift sum_db north_b -north_lift north_lift_top');
-        // Revisit the tips where a half-turn used to carry the rider past the hub.
-        routes[3]=routes[3].replace('#top_arm t1','#top_arm top_w top_c t1')
-          .replace('clutch_tile lift_a_top @1 m3 @0 #lift_b',
-            'clutch_tile #lift_b belf_1 @1 lift_b_top lift_a_top m3 @0 -lift_b #lift_b');
-        routes[4] = routes[4].replace('gb_c', 'gb_c #gear_b -gear_b');
-        routes[5] = routes[5].replace('#east_shuttle sh_e','#east_shuttle sh_e hold_plate sh_e').replace('west5', 'west5 #rook_pillar -rook_pillar');
-        routes[6] = routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall')
-          .replace('sw_corner -west_wing2 north_terrace',
-            'sw_corner s_batt_0 #totem2_ferry:1 #totem2_ferry:2 -west_wing2 north_terrace #totem2_ferry:1 #totem2_ferry:3')
-          .replace('-a3_west_wing #totem3_ferry:0 #totem3_ferry:2 -a3_east_wing',
-            '#totem3_ferry:0 #totem3_ferry:2 -a3_east_wing #totem3_ferry:0 #totem3_ferry:1 -a3_west_wing');
-        routes[7] = routes[7].replace('#tower_latch -float_barge core_seal','#tower_latch quay_5 -float_barge dry_3 #float_barge -float_barge core_seal').replace('high_seal #gate_mid','high_seal -gate_bridge #gate_bridge #gate_mid').replace('#tower_latch', '#float_barge -float_barge #tower_latch');
-        routes[7] = routes[7].replace('core_seal tide_toggle #float_barge #sluice',
-          'core_seal tide_toggle #sluice #float_barge #float_barge -float_barge #sluice #sluice')
-          .replace('#core_arm ca_c -float_barge','#core_arm -float_barge #float_barge buoy_gate ca_c -float_barge #float_barge ca_w -float_barge');
-        routes[8] = routes[8].replace('a3_north_pier #a3_star_wing @3 -a3_astro','a3_north_pier @3 -a3_astro #a3_star_wing -a3_star_wing #a3_star_wing').replace('-star_wing', '-star_wing #star_wing -star_wing');
-        routes[8] = routes[8].replace('a3_cube_face #a3_cube','a3_cube_face -a3_cube -a3_cube -a3_cube')
-          .replace('a3_wall_seal #a3_cube #a3_cube','a3_wall_seal -a3_cube:far -a3_cube')
-          .replace('a3_wu1 #a3_cube','a3_wu1 -a3_cube:far -a3_cube -a3_cube:far')
-          .replace('a3_spire_roof -a3_cube','a3_spire_roof #a3_cube #a3_cube:far #a3_cube')
-          .replace('#a3_star_wing goal','#a3_star_wing @0 @3 goal');
-        routes[9]=routes[9].replace('#crown_bar #sun_wheel','#crown_bar crown_bar0 crown_bar1 -sun_wheel:far #sun_wheel #sun_wheel:far')
-          .replace('ferry','#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
-          .replace('far_top','-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a')
-          .replace('choir_seal -west_reed #east_reed','choir_seal #east_reed -west_reed gallery choir_seal #west_reed -west_reed')
-          .replace('reed_key_0 #sun_wheel summit_top','reed_key_0 -sun_wheel @0 #sun_wheel:far #sun_wheel @1 north_seal reed_key_0 summit_top');
-        routes[3] = 'entry_opt #lift_a @1 -lift_a lift_a_top entry_opt ' + routes[3];
-        routes[3]=routes[3].replace('@1 m3 @0','@1 m3 lift_a_top m3 @0');
-      }
-      if (id === 8 && process.env.MV_REVERSE) {
-        routes[7] = routes[7].replace('#roof_arm','-roof_arm').replace('#core_arm','-core_arm')
-          .replace('#float_barge #tower_latch -float_barge core_seal tide_toggle #float_barge',
-            'dry_3 #float_barge #tower_latch core_seal tide_toggle');
-      }
       const probe = !!process.env.MV_EXPLORE;
       const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(routes[id - 1])},${pointer},${probe},${movie},false,${!!process.env.MV_MOUSE},${!!process.env.MV_STROKES})`);
       if (movie) {
@@ -877,7 +836,7 @@ async function captureFeedback(cdp, dir) {
 // Capture the actual low-tide repair and walk at 10 fps using the same
 // deterministic clock as the route audit. Stream frames to avoid large CDP replies.
 async function captureTide(cdp, dir) {
-  const route = readFileSync('scripts/routes.txt', 'utf8').trim().split(/\r?\n/)[7].split(' ');
+  const route = readRoutes()[7].split(' ');
   await cdp.evalJs(`(async () => {
     const g = window.gameInstance;
     window.tideTick = (await import('/scripts/motion.mjs')).virtualClock();

@@ -1,5 +1,6 @@
 // Headless deterministic 10-chapter replays. Only WebGL and the frame scheduler are stubbed.
 import { readFileSync } from 'node:fs';
+import { readRoutes, reroute } from './routes.mjs';
 import { runInThisContext } from 'node:vm';
 import assert from 'node:assert/strict';
 import { forkRoutes } from './forks.mjs';
@@ -26,7 +27,7 @@ const { GameApp } = await import('../src/app/GameApp.js');
 const { levels } = await import('../src/levels/registry.js');
 const { RunStats } = await import('../src/ui/RunStats.js');
 const { VIEW_SIGNS } = await import('../src/systems/CameraRig.js');
-const routes = readFileSync('scripts/routes.txt', 'utf8').trim().split(/\r?\n/);
+const routes = readRoutes();
 
 // Sequential unlock & post-completion free chapter selection persistence check
 const mapStorage = () => {
@@ -746,47 +747,67 @@ const tick = audit?.virtualClock();
 if (audit) audit.trackStone((await import('../src/core/builder.js')).Terrain);
 // Repeat the same touch, camera and motion checks with different dependencies.
 const alternatives = [
-  [4, routes[3].replace('m3 @0','m3 @3').replace('t1 @3 goal','t1 goal')],
-  [5, routes[4].replace("#gear_a #gear_a", "-gear_a -gear_a")],
-  [6, routes[5].replace('#roost_flip', '-roost_flip').replace('#a2_belfry_flip', '-a2_belfry_flip')],
-  [7, routes[6].replace('#totem_ferry:1 #totem_ferry:2 nw_tower', '#totem_ferry:1 #totem_ferry:2 -west_wall #west_wall nw_tower')],
-  [7, routes[6].replace('sw_corner -west_wing2 north_terrace',
-    'sw_corner s_batt_0 #totem2_ferry:1 #totem2_ferry:2 -west_wing2 north_terrace #totem2_ferry:1 #totem2_ferry:3')],
-  [8, routes[7].replace('#roof_arm','-roof_arm').replace('#core_arm','-core_arm').replace('#tide_arch #tide_arch #tide_arch', '-tide_arch')],
-  [8, routes[7].replace('#float_barge #tower_latch -float_barge core_seal tide_toggle #float_barge',
-    'dry_3 #float_barge #tower_latch core_seal tide_toggle')],
-  [9, routes[8].replace('-orr_a a2_portal_floor', '#orr_a a2_portal_floor').replace('a2_top -orr_a','a2_top #orr_a')],
-  [10, routes[9].replace('#reed_bar','-reed_bar').replace('#east_reed','-east_reed')
-    .replace('sky_roof #west_reed choir_seal','sky_roof #west_reed west_reed0 #sun_wheel choir_seal')
-    .replace('#crown_bar #sun_wheel @1','#crown_bar @1')]
+  [4, reroute(routes[3], ['m3 @0', 'm3 @3'], ['t1 @3 goal', 't1 goal'])],
+  [5, reroute(routes[4], ['#gear_a #gear_a', '-gear_a -gear_a'])],
+  [6, reroute(routes[5], ['#roost_flip', '-roost_flip'], ['#a2_belfry_flip', '-a2_belfry_flip'])],
+  [7, reroute(routes[6],
+    ['#totem_ferry:1 #totem_ferry:2 nw_tower', '#totem_ferry:1 #totem_ferry:2 -west_wall #west_wall nw_tower'])],
+  [7, reroute(routes[6],
+    ['sw_corner -west_wing2 north_terrace', 'sw_corner s_batt_0 #totem2_ferry:1 #totem2_ferry:2 -west_wing2 north_terrace #totem2_ferry:1 #totem2_ferry:3'])],
+  [8, reroute(routes[7],
+    ['#roof_arm', '-roof_arm'],
+    ['#core_arm', '-core_arm'],
+    ['#tide_arch #tide_arch #tide_arch', '-tide_arch'])],
+  [8, reroute(routes[7],
+    ['#float_barge #tower_latch -float_barge core_seal tide_toggle #float_barge', 'dry_3 #float_barge #tower_latch core_seal tide_toggle'])],
+  [9, reroute(routes[8],
+    ['-orr_a a2_portal_floor', '#orr_a a2_portal_floor'],
+    ['a2_top -orr_a', 'a2_top #orr_a'])],
+  [10, reroute(routes[9],
+    ['#reed_bar', '-reed_bar'],
+    ['#east_reed', '-east_reed'],
+    ['sky_roof #west_reed choir_seal', 'sky_roof #west_reed west_reed0 #sun_wheel choir_seal'],
+    ['#crown_bar #sun_wheel @1', '#crown_bar @1'])]
 ];
 // Try wrong stops, abandon a partial crossing or send the ferry away.
 // Every recovery continues from the disrupted state without restarting.
 const recovery = [
-  [1, routes[0].replace('plate1', 'plate1 -corner_arm #corner_arm')],
-  [2, routes[1].replace('plate', 'plate -dual_slider #dual_slider')],
-  [3, routes[2].replace('bell_seal', 'bell_seal #palace_arm -palace_arm')],
-  [4, routes[3].replace('clutch_tile', 'belf_1 -lift_a clutch_tile -lift_b')],
-  [5, routes[4].replace('gb_c', 'gb_c #gear_b -gear_b')],
-  [6, routes[5].replace('west5', 'west5 #rook_pillar -rook_pillar').replace('a2_m3 -a2_lift_a', 'a2_m3 -a2_lift_a #a2_lift_a -a2_lift_a')],
-  [7, routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall').replace('-north_wing', '-north_wing #north_wing -north_wing')],
-  [7, routes[6].replace('-a3_west_wing #totem3_ferry:0 #totem3_ferry:2 -a3_east_wing',
-    '#totem3_ferry:0 #totem3_ferry:2 -a3_east_wing #totem3_ferry:0 #totem3_ferry:1 -a3_west_wing')],
-  [8, routes[7].replace('#tower_latch', '#float_barge -float_barge #tower_latch').replace('core_seal', 'core_seal #float_barge -float_barge')],
-  [8, routes[7].replace('core_seal tide_toggle #float_barge #sluice',
-    'core_seal tide_toggle #sluice #float_barge #float_barge -float_barge #sluice #sluice')
-    .replace('#core_arm ca_c -float_barge','#core_arm -float_barge #float_barge buoy_gate ca_c -float_barge #float_barge ca_w -float_barge')],
-  [9, routes[8].replace('-star_wing', '-star_wing #star_wing -star_wing').replace('a2_roof_n', 'a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_roof_n')],
-  [9, routes[8].replace('a3_cube_face #a3_cube','a3_cube_face -a3_cube -a3_cube -a3_cube')
-    .replace('a3_wall_seal #a3_cube #a3_cube','a3_wall_seal -a3_cube -a3_cube')
-    .replace('a3_wu1 #a3_cube','a3_wu1 -a3_cube -a3_cube -a3_cube')
-    .replace('a3_spire_roof -a3_cube','a3_spire_roof #a3_cube #a3_cube #a3_cube')],
-  [10, routes[9].replace('ferry', '#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
-    .replace('far_top', '-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a')
-    .replace('choir_seal -west_reed #east_reed','choir_seal #east_reed -west_reed gallery choir_seal #west_reed -west_reed')
-    .replace('#crown_bar #sun_wheel @1','#crown_bar -sun_wheel @1 #sun_wheel #sun_wheel')
-    .replace('reed_key_0 #sun_wheel summit_top','reed_key_0 -sun_wheel @0 #sun_wheel #sun_wheel @1 north_seal reed_key_0 summit_top')
-    .replace('shuttle','#cloud_slide -cloud_slide shuttle')]
+  [1, reroute(routes[0], ['plate1', 'plate1 -corner_arm #corner_arm'])],
+  [2, reroute(routes[1], ['plate', 'plate -dual_slider #dual_slider'])],
+  [3, reroute(routes[2], ['bell_seal', 'bell_seal #palace_arm -palace_arm'])],
+  [4, reroute(routes[3], ['clutch_tile', 'belf_1 -lift_a clutch_tile -lift_b'])],
+  [5, reroute(routes[4], ['gb_c', 'gb_c #gear_b -gear_b'])],
+  [6, reroute(routes[5],
+    ['west5', 'west5 #rook_pillar -rook_pillar'],
+    ['a2_m3 -a2_lift_a', 'a2_m3 -a2_lift_a #a2_lift_a -a2_lift_a'])],
+  [7, reroute(routes[6],
+    ['#west_wall', '#west_wall -west_wall #west_wall'],
+    ['-north_wing', '-north_wing #north_wing -north_wing'])],
+  [7, reroute(routes[6],
+    ['-a3_west_wing #totem3_ferry:0 #totem3_ferry:2 -a3_east_wing', '#totem3_ferry:0 #totem3_ferry:2 -a3_east_wing #totem3_ferry:0 #totem3_ferry:1 -a3_west_wing'])],
+  [8, reroute(routes[7],
+    ['#tower_latch', '#float_barge -float_barge #tower_latch'],
+    ['core_seal', 'core_seal #float_barge -float_barge'])],
+  [8, reroute(routes[7],
+    ['core_seal tide_toggle #float_barge #sluice', 'core_seal tide_toggle #sluice #float_barge #float_barge -float_barge #sluice #sluice'],
+    ['#core_arm ca_c -float_barge', '#core_arm -float_barge #float_barge buoy_gate ca_c -float_barge #float_barge ca_w -float_barge'])],
+  [9, reroute(routes[8],
+    ['-star_wing', '-star_wing #star_wing -star_wing'],
+    ['a2_roof_n', 'a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_roof_n'])],
+  [9, reroute(routes[8],
+    ['a3_cube_face #a3_cube', 'a3_cube_face -a3_cube -a3_cube -a3_cube'],
+    ['a3_wall_seal #a3_cube #a3_cube', 'a3_wall_seal -a3_cube -a3_cube'],
+    ['a3_wu1 #a3_cube', 'a3_wu1 -a3_cube -a3_cube -a3_cube'],
+    ['a3_spire_roof -a3_cube', 'a3_spire_roof #a3_cube #a3_cube #a3_cube'])],
+  [10, reroute(routes[9],
+    ['ferry', '#wind_skiff -wind_skiff ferry'],
+    ['high_seal', 'high_seal #paper_fan -paper_fan'],
+    ['far_top', '-reed_bar #reed_bar far_top'],
+    ['bowl_a', 'landing far_top #reed_bar -reed_bar bowl_a'],
+    ['choir_seal -west_reed #east_reed', 'choir_seal #east_reed -west_reed gallery choir_seal #west_reed -west_reed'],
+    ['#crown_bar #sun_wheel @1', '#crown_bar -sun_wheel @1 #sun_wheel #sun_wheel'],
+    ['reed_key_0 #sun_wheel summit_top', 'reed_key_0 -sun_wheel @0 #sun_wheel #sun_wheel @1 north_seal reed_key_0 summit_top'],
+    ['shuttle', '#cloud_slide -cloud_slide shuttle'])]
 ];
 // A stop may split the map into islands. Within each island there must
 // be at most one simple path, including portal and auto-linked edges.

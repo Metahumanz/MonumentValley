@@ -6,6 +6,21 @@ import assert from 'node:assert/strict';
 runInThisContext(readFileSync('libs/three.min.js', 'utf8'));
 const { Builder, DIRS } = await import('../src/core/builder.js');
 
+test('detours only replace complete actions and cannot silently go stale', async () => {
+  const { browserRoutes, reroute } = await import('./routes.mjs');
+  assert.throws(()=>reroute('high_seal goal',['seal','clutch']), /Missing/);
+  assert.throws(()=>reroute('key turn key',['key','landing']), /Ambiguous/);
+  assert.throws(()=>reroute('key turn key',['turn','turn']), /Unchanged/);
+  const standard = browserRoutes(false,false);
+  for (const reverse of [false,true]) {
+    const detours = browserRoutes(true,reverse);
+    detours.forEach((route,k)=>assert.notEqual(route,standard[k]));
+    assert.match(detours[3], /lift_a_top m3 lift_a_top m3 @0/);
+    assert.ok(detours[7].includes(reverse ? '-core_arm' : '#core_arm'));
+    if (reverse) assert.notEqual(browserRoutes(false,true)[7],standard[7]);
+  }
+});
+
 function fixture(grounded = false) {
   const b = new Builder();
   b.pal('stone', 0x888888);
