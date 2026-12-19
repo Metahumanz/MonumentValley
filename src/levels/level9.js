@@ -71,11 +71,8 @@ export const level9 = {
     const roofM = col(0, 4, 0, { id: 'roof_m' });
     const roofN = col(0, 4, -1, { id: 'roof_n' });
     const roofN2 = col(0, 4, -2, { id: 'roof_n2' });
-    const roofNw = col(-1, 4, -2, { id: 'roof_nw', palette: 'violet' });
-    const roofW = col(-1, 4, -1, { id: 'roof_w', palette: 'violet' });
-    const roofW0 = col(-1, 4, 0, { id: 'roof_w0', palette: 'violet' });
-    const roofSw = col(-1, 4, 1, { id: 'roof_sw', palette: 'violet' });
     for (let z = -2; z <= 1; z++) {
+      col(-1, 3.55, z, { walkable: false, palette: 'violet' });
       col(-2, 4, z, { walkable: false, palette: 'indigo' });
     }
 
@@ -108,33 +105,34 @@ export const level9 = {
 
     // East Gallery (x = 0.5, normal +X): continuous curbed wall walk to pressure seal
     b.wallTile(0.5, 1.5, 0, X_POS, { id: 'wall_e1', pal: marble, inlayPal: marble, walkDir: new V(0, 0, -1), railPal: gold, act: 1 });
-    b.wallTile(0.5, 1.5, -1, X_POS, { id: 'wall_e2', pal: marble, inlayPal: marble, walkDir: new V(0, 0, -1), railPal: gold, act: 1 });
-    b.wallTile(0.5, 1.5, -2, X_POS, { id: 'wall_e_seal', pal: indigo, inlayPal: gold, walkDir: new V(0, 0, -1), railPal: gold, act: 1 });
-
-    // Sideways Escher pillar mounted above East wall lane (no sightline occlusion)
-    const wallPillarE = pillar({ height: 0.92, radius: 0.14, pal: indigo });
-    wallPillarE.quaternion.setFromUnitVectors(UP, X_POS);
-    b.decor(wallPillarE, { x: 0.5, y: 2.5, z: 0, w: 0.42, h: 0.92, d: 0.42, normal: X_POS, name: 'wallPillarE', soft: true, act: 1 });
-
-    const wallSealProp = pressurePlate({ color: 0xebc063, pal: marble });
-    wallSealProp.quaternion.setFromUnitVectors(UP, X_POS);
-    b.decor(wallSealProp, { x: 0.5, y: 1.5, z: -2, w: 0.86, h: 0.16, d: 0.86, normal: X_POS, name: 'wallSealProp', soft: true, act: 1 });
-
-    // Sideways lantern illuminating the East wall gallery
-    const wallLampE = lantern({ color: 0xffe4a0, post: 0.42 });
-    wallLampE.quaternion.setFromUnitVectors(UP, X_POS);
-    b.decor(wallLampE, { x: 0.5, y: 2.5, z: -1, w: 0.4, h: 0.85, d: 0.4, normal: X_POS, name: 'wallLampE', soft: true, act: 1 });
-
-    // Retracted Stepped Escher Stair Flight on East Wall (wall_e_up1..2) + curved top lip
-    const eastWallSteps = new THREE.Group();
-    eastWallSteps.position.x = -0.35;
-    act1.group.add(eastWallSteps);
-    const wallEUp1 = b.wallTile(0.5, 2.5, -2, X_POS, { id: 'wall_e_up1', pal: marble, inlayPal: marble, steps: true, walkDir: UP, railPal: gold, act: 1, parent: eastWallSteps });
-    const wallEUp2 = b.wallTile(0.5, 3.5, -2, X_POS, { id: 'wall_e_up2', pal: marble, inlayPal: marble, steps: true, walkDir: UP, railPal: gold, trimEnd: 0.16, act: 1, parent: eastWallSteps });
-    g.block('wall_e_up1');
-    g.block('wall_e_up2');
-    b.gravityCornerTrim(new V(0.5, 4.0, -2), X_POS, UP, gold, eastWallSteps, 1, {
-      kind: 'convex', radius: 0.21, stonePal: marble, clickTileId: 'roof_n2'
+    // Ride the minute hand from the horizontal gallery to the lip of the
+    // roof. Its walking normal stays perpendicular to the facade.
+    const clock = new Rotator({
+      builder:b, id:'wall_clock', act:1, position:new V(.5,2.5,-1),
+      axis:'x', steps:4, initialStep:0, carryGravity:true, noRiderMove:false,
+      dial:true, dialPos:new V(.27,0,0), dialColor:0x423774, trimColor:0xffc664
+    }).attach(act1.group);
+    const face = new THREE.Mesh(new THREE.CylinderGeometry(1.43,1.43,.006,48).rotateZ(Math.PI/2), indigo.material);
+    face.position.copy(clock.group.position);
+    face.position.x+=.004;
+    act1.group.add(face);
+    const bezel = gearRing({radius:1.31,teeth:16,color:0xb58b57});
+    bezel.rotation.z = Math.PI/2;
+    bezel.scale.y=.09;
+    bezel.position.x=.008;
+    face.add(bezel);
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(.004,.98,.14),gold.material);
+    hand.position.set(.018,-.45,0);
+    clock.group.add(hand);
+    const clockPanel=clock.addTile(.029,-1,0,'wall_e2',marble,{normal:X_POS,thickness:.13,w:.83,d:.83});
+    clockPanel.scale.y=.04;
+    clock.updateNodes();
+    b.wallTile(.5,3.5,-2,X_POS,{id:'wall_e_seal',pal:marble,inlayPal:gold,walkDir:UP,railPal:gold,trimEnd:.16,act:1});
+    const wallSealProp = pressurePlate({color:0xebc063,pal:marble});
+    wallSealProp.quaternion.setFromUnitVectors(UP,X_POS);
+    b.decor(wallSealProp,{x:.5,y:3.5,z:-2,w:.8,h:.16,d:.8,normal:X_POS,name:'wallSealProp',soft:true,act:1});
+    b.gravityCornerTrim(new V(.5,4,-2),X_POS,UP,gold,act1.group,1,{
+      kind:'convex', radius:.21,stonePal:marble,clickTileId:'roof_n2'
     });
 
     // West Cloister Vertical Gallery (-3.5, y, 2, normal -X) visible in View 1
@@ -189,7 +187,9 @@ export const level9 = {
 
     g.chain([start, sWalk1, sWalk2]);
     g.link(sWalk2, 'wall_s1');
-    g.chain(['wall_e1', 'wall_e2', 'wall_e_seal', 'wall_e_up1', 'wall_e_up2', roofN2, roofN, roofM, spireRoof]);
+    g.rule(['wall_e1','wall_e2'], () => clock.stepIndex === 0);
+    g.rule(['wall_e2','wall_e_seal'], () => clock.stepIndex === 1);
+    g.chain(['wall_e_seal',roofN2,roofN,roofM,spireRoof]);
     g.chain([westOpt, westRoof, 'west_wall1', 'west_wall_seal']);
     g.chain(['sw_1', 'sw_2', 'sw_3']);
 
@@ -257,13 +257,13 @@ export const level9 = {
     const c2 = (x, y, z, opts = {}) => citadel.cell(x, y, z, opts);
 
     // 1. South-East Entry Cloister (y = 1) -> Sun Astrolabe -> Escher Floor Portal
-    const a2Entry = c2(4, 1, 2, { id: 'a2_entry', palette: 'violet' });
-    c2(5, 1, 2, { walkable: false, palette: 'indigo' });
-    c2(2, 0, 2, { walkable: false, palette: 'indigo' }); // orr_a pier
+    const a2Entry = c2(7, 1, 2, { id: 'a2_entry', palette: 'violet' });
+    c2(8, 1, 2, { walkable: false, palette: 'indigo' });
+    c2(5, 0, 2, { walkable: false, palette: 'indigo' }); // orr_a pier
 
-    const a2Mid = c2(0, 1, 2, { id: 'a2_mid', palette: 'violet' });
-    const a2Mid2 = c2(0, 1, 1, { id: 'a2_mid2' });
-    const a2PortalFloor = c2(0, 1, 0, { id: 'a2_portal_floor' });
+    const a2Mid = c2(3, 1, 2, { id: 'a2_mid', palette: 'violet' });
+    const a2Mid2 = c2(3, 1, 1, { id: 'a2_mid2' });
+    const a2PortalFloor = c2(3, 1, 0, { id: 'a2_portal_floor' });
     c2(-1, 1, -1, { walkable: false, palette: 'indigo' }); // prismRelay plinth
 
     // 2. Massive 2-Block-Thick Stepped Marble Citadel (x = -3..-2, z = -1..2, y = 1..5)
@@ -295,9 +295,9 @@ export const level9 = {
     starDais.cell(1, 7, -9, { walkable: false, palette: 'violet' });
     starDais.cell(0, 7, -10, { walkable: false, palette: 'indigo' });
 
-    // Coupled Concentric Astrolabes (`orr_a` at (2,1,2), `orr_b` at (-2,5,-3))
+    // Coupled Concentric Astrolabes (`orr_a` at (5,1,2), `orr_b` at (-2,5,-3))
     const orrA = new Rotator({
-      builder: b, id: 'orr_a', position: new V(2, 1, 2),
+      builder: b, id: 'orr_a', position: new V(5, 1, 2),
       axis: 'y', steps: 4, initialStep: 1,
       dial: true, dialPos: new V(0.55, -0.45, 0.55),
       dialColor: 0x352b5e, trimColor: 0xebc063,
@@ -314,7 +314,7 @@ export const level9 = {
 
     const orrB = new Rotator({
       builder: b, id: 'orr_b', position: new V(-2, 5, -3),
-      axis: 'y', steps: 4, initialStep: 2,
+      axis: 'y', steps: 4, initialStep: 0,
       dial: true, dialPos: new V(0.55, -0.45, 0.55),
       dialColor: 0x352b5e, trimColor: 0xebc063,
       noRiderMove: true,
@@ -349,7 +349,9 @@ export const level9 = {
       return mesh;
     });
 
+    // A quarter turn of the sun drives a half turn of the moon. Only the clutch permits odd moon stops.
     let orrCoupled = true;
+    orrB.locked = true;
     const skyAligned = () => !orrA.inTransit && !orrB.inTransit && orrA.stepIndex === 3 && orrB.stepIndex === 1;
     const syncSkyDais = () => {
       const sun = (1 - Math.sin(orrA.group.rotation.y)) / 2;
@@ -362,7 +364,7 @@ export const level9 = {
     orrA.onChange = orrB.onChange = syncSkyDais;
     orrA.supportsTile = id => id === starOpt || id === a2PortalCell;
     orrB.supportsTile = id => id === starOpt || id === a2PortalCell;
-    coupleRotators(orrA, orrB, { ratio: -1, isEnabled: () => orrCoupled });
+    coupleRotators(orrA, orrB, { ratio: -2, isEnabled: () => orrCoupled });
 
     g.chain(['oa_w', 'oa_c', 'oa_e']);
     g.chain(['ob_w', 'ob_c', 'ob_e']);
@@ -375,7 +377,7 @@ export const level9 = {
     g.rule([a2Entry, 'oa_w'], () => orrA.stepIndex === 2);
     g.rule(['oa_e', a2Mid], () => orrA.stepIndex === 2);
 
-    // Escher Gravity Portal: floor archway (0,1,0) <-> sheer vertical Citadel wall archway (-1.5,2.5,1)
+    // Escher Gravity Portal: floor archway (3,1,0) <-> sheer vertical Citadel wall archway (-1.5,2.5,1)
     g.portal(a2PortalFloor, 'a2_portal_wall');
 
     g.rule([a2RoofN, 'ob_w'], () => orrB.stepIndex === 1);
@@ -388,7 +390,7 @@ export const level9 = {
 
     // Act II Decor: Portals, Sideways Archways & Citadel Architecture
     const doorFloor = portalDoor({ color: 0xebc063, pal: ink, back: 'z-' });
-    b.decor(doorFloor, { x: 0, y: 1, z: 0, w: 0.8, h: 0.95, d: 0.8, name: 'door_floor', soft: true, act: 2 });
+    b.decor(doorFloor, { x: 3, y: 1, z: 0, w: 0.8, h: 0.95, d: 0.8, name: 'door_floor', soft: true, act: 2 });
 
     const doorWall = portalDoor({ color: 0xebc063, pal: ink, back: 'z+' });
     doorWall.quaternion.setFromUnitVectors(UP, X_POS);
@@ -410,7 +412,7 @@ export const level9 = {
     b.decor(a2RelayProp, { x: -1, y: 1, z: -1, w: 0.72, h: 1.0, d: 0.72, name: 'a2RelayProp', act: 2 });
 
     const collarOA = couplingCollar({ color: 0xebc063, pal: ink });
-    b.decor(collarOA, { x: 2, y: 0.56, z: 2, w: 1.1, h: 0.25, d: 1.1, name: 'collarOA', soft: true, noFrame: true, act: 2 });
+    b.decor(collarOA, { x: 5, y: 0.56, z: 2, w: 1.1, h: 0.25, d: 1.1, name: 'collarOA', soft: true, noFrame: true, act: 2 });
 
     b.decor(dome({ radius: 0.44, height: 1.15, bodyPal: indigo, gold: 0xffe0a0 }),
       { x: -3, y: 5, z: 2, w: 0.88, h: 1.65, d: 0.88, name: 'citadelDomeS', act: 2 });
@@ -419,7 +421,7 @@ export const level9 = {
     b.decor(lantern({ color: 0xffe4a0, post: 0.46 }),
       { x: -2, y: 5, z: 2, w: 0.4, h: 0.9, d: 0.4, name: 'citadelLampS', act: 2 });
     b.decor(dome({ radius: 0.42, height: 1.08, bodyPal: violet, gold: 0xffe0a0 }),
-      { x: 5, y: 1, z: 2, w: 0.86, h: 1.55, d: 0.86, name: 'a2StartDome', act: 2 });
+      { x: 8, y: 1, z: 2, w: 0.86, h: 1.55, d: 0.86, name: 'a2StartDome', act: 2 });
 
     b.decor(opticalMarker(), { x: -2, y: 5, z: -5, w: 0.8, h: 0.02, d: 0.8, name: 'l9Opt2_a', soft: true, act: 2 });
     b.decor(opticalMarker(), { x: 0, y: 7, z: -8, w: 0.8, h: 0.02, d: 0.8, parent: skyTable, name: 'l9Opt2_b', soft: true, act: 2 });
@@ -663,24 +665,8 @@ export const level9 = {
       wallStepsOut = true;
       sound.playSwitch();
       new TWEEN.Tween(wallSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-      ctx?.spawnPulse?.(new V(0.55, 1.5, -2), 0xebc063);
-      new TWEEN.Tween(eastWallSteps.position)
-        .to({ x: 0 }, 560)
-        .easing(TWEEN.Easing.Cubic.Out)
-        .onUpdate(() => {
-          wallEUp1.sync(false);
-          wallEUp2.sync(false);
-        })
-        .onComplete(() => {
-          eastWallSteps.position.x = 0;
-          wallEUp1.sync(false);
-          wallEUp2.sync(false);
-          g.unblock('wall_e_up1');
-          g.unblock('wall_e_up2');
-          g.refresh();
-          sound.playRotateSnap();
-        })
-        .start();
+      ctx?.spawnPulse?.(new V(.55,3.5,-2),0xebc063);
+      clock.locked = true;
     };
 
     const unlockStarWing = () => {
@@ -694,8 +680,10 @@ export const level9 = {
       ctx?.shiftAtmosphere?.({ skyTop: '#33245e', skyBottom: '#8872b8', haze: '#614e94', hazeAmount: 0.18 });
     };
 
-    const toggleClutch = () => {
-      orrCoupled = !orrCoupled;
+    const releaseClutch = () => {
+      if (!orrCoupled) return;
+      orrCoupled = false;
+      orrB.locked = orrCoupled;
       sound.playSwitch();
       wallClutchProp.userData.setState(!orrCoupled);
       ringOA.userData.setCoupled(orrCoupled);
@@ -766,7 +754,7 @@ export const level9 = {
         if (id === 'wall_e_seal') deployUpperWallSteps();
         else if (id === 'west_wall_seal') unlockStarWing();
         else if (id === 'act_portal') enterInner();
-        else if (id === 'a2_wall_clutch') toggleClutch();
+        else if (id === 'a2_wall_clutch') releaseClutch();
         else if (id === 'act2_portal') enterAct3();
         else if (id === 'a3_wall_seal') unlockA3Wing();
       }

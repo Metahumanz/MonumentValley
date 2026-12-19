@@ -6,7 +6,7 @@
 //     to let Crow #1 pace onto the amber hold-plate, then pull the shuttle back
 //     West while ferrying Ida across to physically trap Crow #1 on the plate.
 //     Lift the arch-tower so Crow #2 paces onto high_hold, then drop the tower
-//     to cut off its retreat—unlocking roost_flip—or take the west back-stair fork.
+//     to cut off its retreat and reopen the low crossing.
 //   • Act II (钟楼高阁 · Upper Belfry): Patrolling Belfry Crow A paces the west
 //     hub while Belfry Crow B rides the coupled slave counterweight tower.
 //     Ride Lift A up to drop the slave cage and let Crow B step onto Seal #2,
@@ -17,7 +17,7 @@
 
 import {
   dome, minaret, lantern, pressurePlate, holdPlate, goalAltar,
-  banner, water, couplingCollar, lotusBeacon, armillaryRing, floatingObelisk, slidingArchTower
+  banner, water, couplingCollar, lotusBeacon, slidingArchTower
 } from '../core/props.js';
 import { Rotator, Elevator, coupleElevators } from '../mechanisms.js';
 import { Crow } from '../entities.js';
@@ -73,7 +73,7 @@ export const level6 = {
     // Start plaza
     rock.cell(5, 0, 1, { id: 'start' });
     rock.cell(4, 0, 1, { id: 'plaza_a' });
-    rock.cell(4, 0, 0, { id: 'plaza_b' });
+    ledge(4, -1, 0);
     rock.cell(5, 0, 0, { id: 'plaza_c' });
     ledge(5, 0, -1);
     ledge(4, 0, -1);
@@ -99,20 +99,7 @@ export const level6 = {
     ledge(-2, -2, 4); // submerged socket floor beneath rook_pillar
     ledge(-2, -2, 3);
     rock.cell(-2, 0, 2, { id: 'west2' });
-    ledge(-4, -1, 5);
-    ledge(-4, -1, 2);
-
-    // Grounded High Crow #2 Perch & West Back-Stair Bypass (y = 2 down to y = 0)
     const highHold = rock.cell(-3, 2, 3, { id: 'high_hold', palette: 'gold' });
-    const landing = rock.cell(-3, 2, 4, { id: 'perch_landing', palette: 'amber' });
-    const perchWest = rock.cell(-4, 2, 4, { id: 'perch_west', palette: 'plum' });
-    const stairs = rock.stairs(-4, 2, 3, 'z-', 2, { id: 'perch_stairs', palette: 'plum' });
-    const foot = rock.cell(-3, 0, 1, { id: 'perch_foot' });
-    // Parapet wall separating high_hold (-3,2,3) from perch_landing (-3,2,4)
-    const highParapet = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.34, 0.14), night.material);
-    highParapet.position.set(-3, 2.17, 3.45);
-    act1.group.add(highParapet);
-
     // Sunken Amber Gate at (-2, 0, 1) — rises while hold_plate is pressed
     const gateGroup = new THREE.Group();
     gateGroup.position.y = -3.2;
@@ -180,9 +167,9 @@ export const level6 = {
       noRiderMove: true,
       act: 1
     }).attach(act1.group);
-    const rfTileS = roostFlip.addTile(0, 0.28, 1, 'rf_s', amber, { hitboxOnly: true, w: 0.84, d: 0.84 });
-    const rfTileC = roostFlip.addTile(0, 0.28, 0, 'rf_c', gold, { hitboxOnly: true, w: 0.84, d: 0.84 });
-    const rfTileN = roostFlip.addTile(0, 0.28, -1, 'rf_n', amber, { hitboxOnly: true, w: 0.84, d: 0.84 });
+    roostFlip.addTile(0, 0.28, 1, 'rf_s', amber, { hitboxOnly: true, flipDeck: true, w: .84, d: .84 });
+    roostFlip.addTile(0, 0.28, 0, 'rf_c', gold, { hitboxOnly: true, flipDeck: true, w: .84, d: .84 });
+    roostFlip.addTile(0, 0.28, -1, 'rf_n', amber, { hitboxOnly: true, flipDeck: true, w: .84, d: .84 });
     roostFlip.group.add(new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.56, 2.84), plum.material));
     for (const tz of [-1, 0, 1]) {
       for (const sideY of [0.285, -0.285]) {
@@ -198,14 +185,7 @@ export const level6 = {
       new THREE.CylinderGeometry(0.14, 0.14, 1.06, 12).rotateZ(Math.PI / 2),
       gold.material
     ));
-    const syncRoostFlip = () => {
-      const signY = Math.cos(roostFlip.group.rotation.x) >= 0 ? 0.28 : -0.28;
-      for (const t of [rfTileS, rfTileC, rfTileN]) t.position.y = signY;
-      for (const t of roostFlip.tiles) t.local.y = signY;
-      roostFlip.updateNodes();
-    };
-    roostFlip.onChange = syncRoostFlip;
-    syncRoostFlip();
+    roostFlip.updateNodes();
     roostFlip.locked = true;
 
     let gateUp = false;
@@ -213,9 +193,7 @@ export const level6 = {
     let idaOnHoldPlate = false;
     let idaOnGateStone = false;
 
-    g.chain(['plaza_c', 'start', 'plaza_a', 'plaza_b', 'east0']);
-    g.link('plaza_c', 'plaza_b');
-    g.link('plaza_a', 'east1');
+    g.chain(['plaza_c', 'start', 'plaza_a', 'east1']);
     g.chain(east.map((_, i) => 'east' + i));
     g.chain(['east3', 'gal_step', 'gal_a', 'gal_step2', 'plate']);
     g.chain(['sh_w', 'sh_e']);
@@ -223,7 +201,6 @@ export const level6 = {
     g.chain(['rf_s', 'rf_c', 'rf_n']);
     g.chain(['roost_step', 'roost_a']);
     g.block(highHold);
-    g.chain([landing, perchWest, ...stairs, foot]);
 
     g.rule(['east5', 'sh_e'], () => eastShuttle.index === 1);
     g.rule(['sh_w', 'west5'], () => eastShuttle.index === 0);
@@ -231,10 +208,8 @@ export const level6 = {
 
     g.rule(['west5', 'pil_low_s'], () => rookPillar.index === 0);
     g.rule(['pil_low_n', 'west2'], () => rookPillar.index === 0);
-    g.rule(['pil_low_s', landing], () => rookPillar.index === 1);
 
     g.rule(['west2', gateStone, 'roost_step'], () => gateUp);
-    g.rule([foot, gateStone], () => gateUp);
     // Physical alignment governs roost_flip walkability; handle lock gates turning without Crow #2
     g.rule(['roost_a', 'rf_s'], () => roostFlip.stepIndex === 0);
     g.rule(['rf_n', actPortal], () => roostFlip.stepIndex === 0);
@@ -293,11 +268,6 @@ export const level6 = {
       b.decor(lotusBeacon({ color: col, petalColor: 0x764f77, scale: 0.92 }),
         { x: lx, y: -2.68, z: lz, w: 0.7, h: 0.35, d: 0.7, name: `l6Lotus_${i}`, soft: true, noFrame: true, act: 1 });
     });
-
-    b.decor(armillaryRing({ radius: 1.45, color: 0xffd489, accent: 0x9d95cc }),
-      { x: -4, y: 4.4, z: -8.5, w: 3.0, h: 3.0, d: 3.0, name: 'twilightArmillary', soft: true, noFrame: true, act: 1 });
-    b.decor(floatingObelisk({ height: 1.5, pal: plum, gemColor: 0xffb454 }),
-      { x: 6.4, y: 1.8, z: -2.2, w: 0.8, h: 1.8, d: 0.8, name: 'eastObelisk', soft: true, noFrame: true, act: 1 });
 
     /* ============================================================= ACT II */
     const act2 = b.createAct(2, { visible: false, hiddenY: -12, frame: { floorY: -0.6 } });
@@ -401,9 +371,9 @@ export const level6 = {
       noRiderMove: true,
       act: 2
     }).attach(act2.group);
-    const bfTileS = a2Flip.addTile(0, 0.28, 1, 'a2_bf_s', amber, { hitboxOnly: true, w: 0.84, d: 0.84 });
-    const bfTileC = a2Flip.addTile(0, 0.28, 0, 'a2_bf_c', gold, { hitboxOnly: true, w: 0.84, d: 0.84 });
-    const bfTileN = a2Flip.addTile(0, 0.28, -1, 'a2_bf_n', amber, { hitboxOnly: true, w: 0.84, d: 0.84 });
+    a2Flip.addTile(0, 0.28, 1, 'a2_bf_s', amber, { hitboxOnly: true, flipDeck: true, w: .84, d: .84 });
+    a2Flip.addTile(0, 0.28, 0, 'a2_bf_c', gold, { hitboxOnly: true, flipDeck: true, w: .84, d: .84 });
+    a2Flip.addTile(0, 0.28, -1, 'a2_bf_n', amber, { hitboxOnly: true, flipDeck: true, w: .84, d: .84 });
     a2Flip.group.add(new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.56, 2.84), plum.material));
     for (const tz of [-1, 0, 1]) {
       for (const sideY of [0.285, -0.285]) {
@@ -419,14 +389,7 @@ export const level6 = {
       new THREE.CylinderGeometry(0.14, 0.14, 1.06, 12).rotateZ(Math.PI / 2),
       gold.material
     ));
-    const syncA2Flip = () => {
-      const signY = Math.cos(a2Flip.group.rotation.x) >= 0 ? 0.28 : -0.28;
-      for (const t of [bfTileS, bfTileC, bfTileN]) t.position.y = signY;
-      for (const t of a2Flip.tiles) t.local.y = signY;
-      a2Flip.updateNodes();
-    };
-    a2Flip.onChange = syncA2Flip;
-    syncA2Flip();
+    a2Flip.updateNodes();
     a2Flip.locked = true;
 
     let idaOnA2SouthHold = false;
@@ -500,7 +463,7 @@ export const level6 = {
     act2.group.add(water2);
 
     /* ============================================================ RUNTIME */
-    const carrier = passageDeck(act1.group, 'lift', plum, -2, 1, -5);
+    const carrier = passageDeck(act1.group, 'rook', plum, -2, 1, -5);
     let transitioned = false;
 
     const isIdaAt = ids => ids.includes(ctx?.ida?.currentTileId) || ids.includes(ctx?.ida?.nextTileId);
@@ -606,8 +569,9 @@ export const level6 = {
       const crow2BusyPil = crow2.cell === 'pil_low_n' || crow2.target === 'pil_low_n';
       setBlocked('pil_low_n', crow2BusyPil);
       highHoldProp.userData.setPressed(crow2OnHigh);
-      roostFlip.setLocked(!crow2OnHigh);
-      if (crow2OnHigh && !crow2UnlockedOnce) {
+      const trapped = crow2OnHigh && !rookPillar.inTransit && rookPillar.index === 0;
+      if (roostFlip.locked === trapped) roostFlip.locked = !trapped;
+      if (trapped && !crow2UnlockedOnce) {
         crow2UnlockedOnce = true;
         sentryCrow.squawk();
         ctx?.spawnPulse?.(new THREE.Vector3(-3, 2.06, 3), 0xffc078);
@@ -655,19 +619,27 @@ export const level6 = {
       }
     });
 
+    rookPillar.locked = true;
     syncAct1();
     eastShuttle.supportsTile = () => crow1.moving;
     rookPillar.supportsTile = () => crow2.moving;
 
     eastShuttle.onChange = () => {
-      if (!eastShuttle.inTransit) crow1.triggerNow();
+      if (eastShuttle.inTransit) return;
+      crow1.triggerNow();
+      if (eastShuttle.index === 0 && crow1.cell === 'hold_plate' && !crow1.moving) {
+        rookPillar.locked = false;
+      }
     };
 
     rookPillar.onChange = () => {
       if (crow2.cell === 'pil_low_n' && !crow2.moving) {
         sentryCrow.group.position.set(-2, rookPillar.group.position.y + 0.02, 3);
       }
-      if (!rookPillar.inTransit) crow2.triggerNow();
+      if (!rookPillar.inTransit) {
+        crow2.triggerNow();
+        syncAct1();
+      }
     };
 
     const syncA2State = () => {
@@ -693,7 +665,11 @@ export const level6 = {
       sealLampA.userData.setLit(sig1);
       sealLampB.userData.setLit(sig2);
 
-      const ready = sig1 && sig2;
+      // A passing crow lights its lamp, but only a disconnected return
+      // path engages the next control. The player cannot replace a crow.
+      const westTrapped = crowBOnHold && !a2LiftA.inTransit && a2LiftA.index === 0;
+      if (westTrapped && a2Diverter.locked) a2Diverter.locked = false;
+      const ready = westTrapped && crowAOnSouth && isDivEW();
       const wasLocked = a2Flip.locked;
       if (a2Flip.locked !== !ready) {
         a2Flip.setLocked(!ready);
@@ -776,6 +752,7 @@ export const level6 = {
       }
     });
 
+    a2Diverter.locked = true;
     syncA2State();
 
     const prevA2A = a2LiftA.onChange;

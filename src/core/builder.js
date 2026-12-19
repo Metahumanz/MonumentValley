@@ -6,7 +6,9 @@ import { carvedWall, facadeMaterial } from './facade.js';
 import { WalkGraph } from './graph.js';
 
 const EPS = 0.035;
-const PICK_MATERIAL = new THREE.MeshBasicMaterial({ visible: false });
+// A ray through the shared diagonal can miss both triangles on the entry
+// face. Accept the exit face of the same invisible box before a deeper deck.
+const PICK_MATERIAL = new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide });
 PICK_MATERIAL.userData.shared = true;
 
 export class Builder {

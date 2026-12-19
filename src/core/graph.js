@@ -2,6 +2,7 @@
 
 export class WalkGraph {
   constructor() {
+    this.revision = 0;
     this.nodes = new Map();   // id -> { id, position, neighbors:Set, stairDir:string|null, act:number }
     this.rules = [];          // { ids:[...], when:()=>bool, bidirectional:bool }
     this._ruledPairs = new Set();
@@ -140,6 +141,7 @@ export class WalkGraph {
   }
 
   refresh() {
+    this.revision++;
     // 1. Remove previous auto-linked physical edges
     for (const [a, b] of this._autoEdges) {
       this.unlink(a, b, true);

@@ -185,7 +185,7 @@ export class InputController {
           gesture.mechanism = mech;
           const wp = new THREE.Vector3();
           if (kind === 'handle' && mech.handle) {
-            mech.handle.getWorldPosition(wp);
+            (hit.picker.object || mech.handle).getWorldPosition(wp);
           } else {
             mech.group.getWorldPosition(wp);
           }
@@ -196,7 +196,7 @@ export class InputController {
       } else {
         this.state = PointerState.PRESSED;
       }
-      gesture.pendingTap = kind === 'both' ? hit.picker.ref : null;
+      gesture.pendingTap = kind === 'both' ? hit.picker.ref : hit.tap || null;
     } else if (hit && (kind === 'tile' || kind === 'portal')) {
       gesture.pendingTap = hit.picker.ref;
       gesture.orbitScene = ctx.rotatable && !ctx.ida?._isCrossingIllusion && !ctx.isOrbiting;
@@ -408,10 +408,9 @@ export class InputController {
     const ctx = this.getContext();
 
     if (prevState === PointerState.BLOCKED_PRESS || d.blockedMechanism) {
-      const isHandle = d.picker && d.picker.kind === 'handle';
       if (!d.moved && d.blockedMechanism) {
         const tapId = d.pendingTap && d.pendingTap.userData && d.pendingTap.userData.tileId;
-        if (isHandle || !tapId || tapId === (ctx.ida && ctx.ida.currentTileId)) {
+        if (!tapId || tapId === (ctx.ida && ctx.ida.currentTileId)) {
           d.blockedMechanism.shakeDenied();
           return;
         }
@@ -421,11 +420,10 @@ export class InputController {
     }
 
     if (d.mechanism) {
-      const isHandle = d.picker && d.picker.kind === 'handle';
       d.mechanism.setHandleState?.('idle');
       if (prevState !== PointerState.DRAG_MECH && !d.moved) {
-        // Click-triggers on mechanisms are disabled; only allow walking onto a reachable 'both' tile.
-        if (!isHandle && d.pendingTap) {
+        // A tap walks. A drag exclusively operates the mechanism.
+        if (d.pendingTap) {
           const tileId = d.pendingTap.userData && d.pendingTap.userData.tileId;
           if (tileId && (!ctx.ida || tileId !== ctx.ida.currentTileId)) {
             this.callbacks.onTapTile?.(tileId);

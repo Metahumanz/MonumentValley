@@ -329,10 +329,16 @@ export function buildScenicVista(builder, {
   celestial.position.set(cx - celRadius * Math.SQRT1_2, waterY + 8.6, cz - celRadius * Math.SQRT1_2);
   vista.add(celestial);
 
+  const discOpacity = discMat.opacity, haloOpacity = haloMat.opacity;
   // ---- Animator: orient mist/celestial toward camera & fade foreground clusters ----
   builder.animators.push((t) => {
     if (!vista.visible) return;
-    if (act && builder.graph && builder.graph.activeAct && builder.graph.activeAct !== act) return;
+    const mix = vista.userData.flightOpacity;
+    if (mix == null && act && builder.graph?.activeAct && builder.graph.activeAct !== act) return;
+    const alpha = mix ?? 1;
+    discMat.opacity = discOpacity * alpha;
+    haloMat.opacity = haloOpacity * alpha;
+    reefMat.opacity = .29 * alpha;
 
     const camDir = typeof getCamDir === 'function'
       ? getCamDir()
@@ -351,7 +357,7 @@ export function buildScenicVista(builder, {
           item.group.visible = fade > 0.02;
           if (item.group.visible) {
             for (const entry of item.mats) {
-              entry.mat.opacity = entry.baseOp * fade;
+              entry.mat.opacity = entry.baseOp * fade * alpha;
             }
           }
         }
@@ -364,7 +370,7 @@ export function buildScenicVista(builder, {
       const phase = (windTime * 0.107 + (rr - rPlay) / 9.3) % 1;
       const scale = 1 + (phase - 0.5) * 2.8 / rr;
       ring.scale.set(scale, 1, scale);
-      ring.material.opacity = 0.28 * Math.sin(Math.PI * phase) ** 2;
+      ring.material.opacity = alpha * 0.28 * Math.sin(Math.PI * phase) ** 2;
     }
     const driftRightX = camZ;
     const driftRightZ = -camX;
@@ -383,7 +389,7 @@ export function buildScenicVista(builder, {
       const shift = Math.sin(windTime * 0.17 + b.phase) * 1.25;
       b.mesh.scale.x = 1 + 0.12 * Math.sin(windTime * 0.23 + b.phase);
       const density = 0.83 + 0.17 * Math.sin(windTime * 0.29 + b.phase);
-      b.mat.opacity = b.baseOp * visibility * density;
+      b.mat.opacity = b.baseOp * visibility * density * alpha;
       b.mesh.position.set(
         b.baseX + driftRightX * shift,
         b.baseY + Math.cos(t * 0.18 + b.phase) * 0.08,

@@ -133,7 +133,7 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle 
   const cU = (minU + maxU) / 2;
   const cD = isFinite(minD) ? (minD + maxD) / 2 : 0;
   const target = right.clone().multiplyScalar(cR).addScaledVector(up, cU).addScaledVector(dir, cD);
-  return { target, zoom: zoom <= 0 ? FRUSTUM : FRUSTUM / zoom };
+  return { target, zoom: zoom <= 0 ? FRUSTUM : FRUSTUM / zoom, width: w / safeAspect, height: h };
 }
 
 export class CameraRig {
@@ -227,7 +227,9 @@ export class CameraRig {
         const up = new THREE.Vector3().crossVectors(dir, right).normalize();
         const extraR = 2 * Math.abs(d.dot(right)) / Math.max(0.25, this.aspect);
         const extraU = 2 * Math.abs(d.dot(up));
-        unifiedZoom = Math.max(unifiedZoom, f.zoom + Math.max(extraR, extraU));
+        // Account for the drag margin only on the axis where it occurs.
+        // A wide scene can still have unused space above and below it.
+        unifiedZoom = Math.max(unifiedZoom, (f.width ?? f.zoom) + extraR, (f.height ?? f.zoom) + extraU);
       }
       // Free orbit has no fixed water-ring centre. Keep the projected sweep
       // of each handle inside the side edges between quarter-turn views.

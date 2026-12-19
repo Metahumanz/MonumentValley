@@ -61,8 +61,9 @@ export const level7 = {
 
     // ---- 3. Inner Courtyard & Shrine Sanctuary (y = 0)
     cube.cell(-1, 0, 0, { id: 'inner_w', palette: 'sand' });
-    cube.cell(-5, 0, 0, { id: 'shrine_seal', palette: 'sand' });
-    pad(-6, 0, 0, 'ivory');
+    cube.cell(-5, 0, 0, { id: 'shrine_seal_landing', palette: 'ivory' });
+    cube.cell(-6, 0, 0, { id: 'shrine_seal', palette: 'sand' });
+    pad(-7, 0, 0, 'ivory');
 
     // ---- 4. Upper Cube Corner Towers & East Battlements (y = 3)
     cube.cell(1, 3, -1, { id: 'e_roof_s', palette: 'ivory' });
@@ -123,7 +124,7 @@ export const level7 = {
       position: new THREE.Vector3(-1.5, 0, 0),
       axis: 'z', closedAngle: 0, openAngle: Math.PI / 2,
       initialOpen: false,
-      handlePos: new THREE.Vector3(0.12, 1.55, 1.64),
+      handlePos: new THREE.Vector3(0.12, .42, 1.64),
       handleFace: 'fixed',
       hideBarrel: true,
       dialColor: 0x433b4e, trimColor: 0xe6b655,
@@ -148,7 +149,8 @@ export const level7 = {
     g.rule(['inner_w', 'totem_top'], () => ferry.index === 0);
     g.rule(['totem_top', 'blift_top'], () => ferry.index === 0 && boxLift.index === 0);
     g.rule(['inner_w', 'fw_1'], () => westWall.isOpen && !westWall.inTransit);
-    g.rule(['fw_3', 'shrine_seal'], () => westWall.isOpen && !westWall.inTransit);
+    g.link('shrine_seal_landing', 'shrine_seal');
+    g.rule(['fw_3', 'shrine_seal_landing'], () => westWall.isOpen && !westWall.inTransit);
     g.rule(['blift_top', 'e_roof_s'], () => boxLift.index === 1);
     g.rule(['ne_tower', 'n_bridge_0'], () => northBridgeUp);
     g.rule(['n_bridge_1', 'nw_tower'], () => northBridgeUp);
@@ -183,10 +185,10 @@ export const level7 = {
     b.decor(lantern({ color: 0xffe0a0, post: 0.48 }),
       { x: -1, y: 0, z: 4, w: 0.4, h: 0.9, d: 0.4, name: 'nwLamp', act: 1 });
     b.decor(dome({ radius: 0.44, height: 1.15, bodyPal: rose, gold: 0xffe0a0 }),
-      { x: -6, y: 0, z: 0, w: 0.88, h: 1.65, d: 0.88, name: 'shrineDome', act: 1 });
+      { x: -7, y: 0, z: 0, w: 0.88, h: 1.65, d: 0.88, name: 'shrineDome', act: 1 });
 
     const shrineSealProp = pressurePlate({ color: 0xe6b655, pal: gold });
-    b.decor(shrineSealProp, { x: -5, y: 0, z: 0, w: 0.86, h: 0.2, d: 0.86, name: 'shrineSealProp', soft: true, act: 1 });
+    b.decor(shrineSealProp, { x: -6, y: 0, z: 0, w: 0.86, h: 0.2, d: 0.86, name: 'shrineSealProp', soft: true, act: 1 });
 
     const seSocketProp = holdPlate({ color: 0xc96b5c, pal: gold });
     b.decor(seSocketProp, { x: 2, y: -3.0, z: 2, w: 0.86, h: 0.2, d: 0.86, name: 'seSocketProp', soft: true, act: 1 });
@@ -228,8 +230,9 @@ export const level7 = {
     // Hollow Box Courtyard & East Lift
     cube2.cell(0, 0, 0, { id: 'inner_c', palette: 'sand' });
     pad2(2, -3.0, 0, 'slate'); // east_lift socket
-    cube2.cell(-4, 0, 0, { id: 'west_shrine', palette: 'sand' });
-    pad2(-5, 0, 0, 'ivory');
+    cube2.cell(-4, 0, 0, { id: 'west_shrine_landing', palette: 'ivory' });
+    cube2.cell(-5, 0, 0, { id: 'west_shrine', palette: 'sand' });
+    pad2(-6, 0, 0, 'ivory');
 
     // Upper Citadel Battlements (y = 3): Staggered Vaulted Arches bypassing inner_c sightline
     const southArchN = b.terrain({ name: 'southArchN', palette: 'ivory', grounded: false, support: 'x', act: 2 });
@@ -333,7 +336,8 @@ export const level7 = {
     g.rule(['inner_c', 'totem2_top'], () => ferry2.index === 3);
     g.rule(['totem2_top', 'elift_top'], () => ferry2.index === 3 && eastLift.index === 0);
     g.rule(['inner_c', 'fw2_1'], () => westWing2.isOpen && !westWing2.inTransit);
-    g.rule(['fw2_3', 'west_shrine'], () => westWing2.isOpen && !westWing2.inTransit);
+    g.link('west_shrine_landing', 'west_shrine');
+    g.rule(['fw2_3', 'west_shrine_landing'], () => westWing2.isOpen && !westWing2.inTransit);
     g.rule(['elift_top', 'e_top1'], () => eastLift.index === 1);
     g.rule(['sw_corner', 'rw2_3'], () => !westWing2.isOpen && !westWing2.inTransit);
     g.rule(['rw2_1', 'nw_corner'], () => !westWing2.isOpen && !westWing2.inTransit);
@@ -349,7 +353,7 @@ export const level7 = {
     b.decor(innerSocket2, { x: 1, y: -3.0, z: 0, w: 0.86, h: 0.2, d: 0.86, name: 'innerSocket2', soft: true, noFrame: true, act: 2 });
 
     const westShrineProp = pressurePlate({ color: 0xe6b655, pal: gold });
-    b.decor(westShrineProp, { x: -4, y: 0, z: 0, w: 0.86, h: 0.2, d: 0.86, name: 'westShrineProp', soft: true, act: 2 });
+    b.decor(westShrineProp, { x: -5, y: 0, z: 0, w: 0.86, h: 0.2, d: 0.86, name: 'westShrineProp', soft: true, act: 2 });
 
     const a2ExitArch = arch({ span: 0.90, spring: 0.62, thick: 0.12, depth: 0.22, pal: gold });
     b.decor(a2ExitArch, { x: 0, y: 3, z: -6, w: 0.90, h: 1.25, d: 0.24, name: 'a2ExitArch', soft: true, act: 2 });
@@ -378,7 +382,7 @@ export const level7 = {
     b.decor(dome({ radius: 0.42, height: 1.12, bodyPal: rose, gold: 0xffe0a0 }),
       { x: 6, y: 0, z: 2, w: 0.86, h: 1.6, d: 0.86, name: 'a2StartDome', act: 2 });
     b.decor(dome({ radius: 0.42, height: 1.12, bodyPal: ivory, gold: 0xffe0a0 }),
-      { x: -5, y: 0, z: 0, w: 0.86, h: 1.6, d: 0.86, name: 'westShrineDome', act: 2 });
+      { x: -6, y: 0, z: 0, w: 0.86, h: 1.6, d: 0.86, name: 'westShrineDome', act: 2 });
     b.decor(dome({ radius: 0.42, height: 1.12, bodyPal: slate, gold: 0xffe0a0 }),
       { x: -2, y: 3, z: -2, w: 0.86, h: 1.6, d: 0.86, name: 'swCornerDome', act: 2 });
     b.decor(lantern({ color: 0xffe0a0, post: 0.48 }),
@@ -647,7 +651,7 @@ export const level7 = {
       boxLift.locked = false;
       sound.playSwitch();
       new TWEEN.Tween(shrineSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-      ctx?.spawnPulse?.(new THREE.Vector3(-5, 0.06, 0), 0xe6b655);
+      ctx?.spawnPulse?.(new THREE.Vector3(-6, 0.06, 0), 0xe6b655);
       ctx?.spawnPulse?.(new THREE.Vector3(1, 0.06, 0), 0xe6b655);
     };
 
@@ -725,7 +729,7 @@ export const level7 = {
       eastLift.locked = false;
       sound.playSwitch();
       new TWEEN.Tween(westShrineProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-      ctx?.spawnPulse?.(new THREE.Vector3(-4, 0.06, 0), 0xe6b655);
+      ctx?.spawnPulse?.(new THREE.Vector3(-5, 0.06, 0), 0xe6b655);
       ctx?.spawnPulse?.(new THREE.Vector3(2, 0.06, 0), 0xe6b655);
       syncAct2Sockets();
     };
@@ -774,7 +778,7 @@ export const level7 = {
     let a3CenterUnlocked = false;
     const syncAct3Sockets = () => {
       const atWest = !ferry3.inTransit && ferry3.index === 1;
-      const atEast = !ferry3.inTransit && ferry3.index === 2;
+      const atEast = a3WestPressed && !ferry3.inTransit && ferry3.index === 2;
       a3WestSocket.userData.setPressed(atWest);
       a3EastSocket.userData.setPressed(atEast);
 
@@ -800,6 +804,7 @@ export const level7 = {
     const activateWestShrine3 = () => {
       if (a3WestPressed) return;
       a3WestPressed = true;
+      syncAct3Sockets();
       sound.playSwitch();
       new TWEEN.Tween(a3WestShrineProp.userData.pad.position).to({ y: 0.02 }, 180).start();
       ctx?.spawnPulse?.(new THREE.Vector3(-5, 0.06, -1), 0xc96b5c);

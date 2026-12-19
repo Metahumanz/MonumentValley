@@ -362,3 +362,111 @@ test('magnetic rails preserve the selected stop on descending and unequal segmen
     assert.equal(nearestStop(stops,second(.71),1,0),2);
   }
 });
+
+test('a touch on a locked deck does not select a nearby unlocked handle', async () => {
+  const { Picker } = await import('../src/systems/Picker.js');
+  const { b } = fixture();
+  const camera = new THREE.OrthographicCamera(-2, 2, 2, -2, .1, 10);
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  const domElement = { getBoundingClientRect: () => ({ width: 160, height: 160, left: 0, top: 0 }) };
+  const picker = new Picker({ camera, domElement });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(.86, .86, .86));
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(.1, .2, .1));
+  grip.position.x = .7;
+  grip.updateMatrixWorld();
+  b.pickers.push({ object: deck, ref: deck, kind: 'both', mechanism: { locked: true } },
+    { object: grip, ref: grip, kind: 'handle', mechanism: { locked: false } });
+  const touch = x => {
+    picker.updatePointer(x, 80);
+    return picker.pick({ builder: b, clientX: x, clientY: 80, isTouch: true }).picker.object;
+  };
+  assert.equal(touch(80), deck);
+  assert.equal(touch(95), deck);
+  assert.equal(touch(104), grip);
+});
+
+test('a reachable landing wins tap priority beside and under a drag handle', async () => {
+  const { Picker } = await import('../src/systems/Picker.js');
+  const { b } = fixture();
+  const camera = new THREE.OrthographicCamera(-2, 2, 2, -2, .1, 10);
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  const domElement = { getBoundingClientRect: () => ({ width: 160, height: 160, left: 0, top: 0 }) };
+  const picker = new Picker({ camera, domElement });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(.86, .86, .86));
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(.1, .2, .1));
+  grip.position.x = .7;
+  grip.updateMatrixWorld();
+  b.graph.addNode('from', new THREE.Vector3(-1, 0, 0));
+  b.graph.addNode('landing', new THREE.Vector3());
+  b.graph.link('from', 'landing');
+  deck.userData.tileId = 'landing';
+  deck.scale.x = .15;
+  deck.position.x = .35;
+  deck.updateMatrixWorld();
+  b.pickers.push({ object: deck, ref: deck, kind: 'tile' },
+    { object: grip, ref: grip, kind: 'handle', mechanism: { locked: false } });
+  const touch = x => {
+    picker.updatePointer(x, 80);
+    return picker.pick({ builder: b, idaTileId: 'from', clientX: x, clientY: 80, isTouch: true });
+  };
+  assert.equal(touch(80).picker.object, deck);
+  assert.equal(touch(108).picker.object, grip);
+  deck.position.x = 0;
+  deck.updateMatrixWorld();
+  grip.position.set(0, 0, .6);
+  grip.updateMatrixWorld();
+  const overlap = touch(80);
+  assert.equal(overlap.picker.object, grip);
+  assert.equal(overlap.tap, deck);
+  // A ring has no triangles at the point where a thumb naturally lands.
+  grip.geometry = new THREE.TorusGeometry(.31,.045,8,16);
+  const centre = touch(80);
+  assert.equal(centre.picker.object, grip);
+  assert.equal(centre.tap, deck);
+  b.pickers.at(-1).mechanism.locked = true;
+  assert.equal(touch(80).picker.object, deck);
+});
+
+test('a roof and lower bridge sharing a screen centre pick the nearer landing', async () => {
+  const { Picker } = await import('../src/systems/Picker.js');
+  const { b, t } = fixture();
+  t.cell(1,4,-3,{id:'bridge'});
+  t.cell(-2,7,0,{id:'roof'});
+  t.cell(-2,7,-1,{id:'from'});
+  t.build();
+  b.graph.link('from','roof');
+  b.graph.link('from','bridge');
+  b.group.updateMatrixWorld(true);
+  const camera = new THREE.OrthographicCamera(-6,6,6,-6,.1,150);
+  const domElement = { getBoundingClientRect: () => ({ width:360,height:360,left:0,top:0 }) };
+  const picker = new Picker({ camera, domElement });
+  const centre = b.graph.pos('roof');
+  for (const sign of [1,-1]) {
+    camera.position.copy(centre).addScaledVector(new THREE.Vector3(-1,1,1),sign*40);
+    camera.lookAt(centre);
+    camera.updateMatrixWorld();
+    picker.updatePointer(180,180);
+    const hit = picker.pick({builder:b,idaTileId:'from',clientX:180,clientY:180,isTouch:true});
+    assert.equal(hit.picker.ref.userData.tileId,sign === 1 ? 'roof' : 'bridge');
+  }
+});
+
+test('projection parapets yield to real edges and traversable seams', async () => {
+  const { parapetsForView } = await import('../src/core/parapets.js');
+  const { b } = fixture();
+  const g = b.graph;
+  const view = { sx: 1, sz: 1 };
+  g.addNode('upper', new THREE.Vector3(2,2,2));
+  g.addNode('lower', new THREE.Vector3(1,0,0));
+  const rails = () => parapetsForView(g,view).map(e => [e.node.id,e.dx,e.dz]);
+  assert.deepEqual(rails(), [['upper',1,0]]);
+  assert.equal(g.findPath('upper','lower'), null);
+  assert.deepEqual(parapetsForView(g,{sx:-1,sz:1}), []);
+  g.addNode('landing', new THREE.Vector3(3,2,2));
+  g.link('upper','landing');
+  assert.equal(rails()[0][0], 'lower');
+  g.link('upper','lower');
+  assert.deepEqual(rails(), []);
+});

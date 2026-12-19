@@ -361,10 +361,13 @@ class MechanismBase {
     const localNormal = opts.normal ? opts.normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
     let object;
     if (opts.hitboxOnly) {
-      const geom = new THREE.BoxGeometry(opts.w || 0.86, 0.12, opts.d || 0.86);
-      geom.translate(0, -0.06 - (opts.hitDrop || 0), 0);
+      // A reversible deck can be grabbed on its narrow edge as well as its paving.
+      const height = opts.flipDeck ? 2 * y : .12;
+      const geom = new THREE.BoxGeometry(opts.w || 0.86, height, opts.d || 0.86);
+      geom.translate(0, -height / 2 - (opts.hitDrop || 0), 0);
       object = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ visible: false }));
       object.userData.rideable = rideable;
+      if (opts.flipDeck) object.userData.flipDeck = true;
       object.userData.walkable = true;
     } else {
       object = girder({
@@ -389,6 +392,7 @@ class MechanismBase {
       object,
       local: new THREE.Vector3(x, y, z),
       localNormal,
+      halfDeck: opts.flipDeck ? y : 0,
       gimbal: !!opts.gimbal
     });
     const worldPos = new THREE.Vector3(x, y, z).add(this.group.position);
@@ -404,6 +408,13 @@ class MechanismBase {
 
   updateNodes() {
     for (const t of this.tiles) {
+      if (t.halfDeck) {
+        // Publish the upper face and its outward normal together, before graph refresh.
+        const sign = Math.cos(this.group.rotation[this.axis]) >= 0 ? 1 : -1;
+        t.local.y = t.object.position.y = sign * t.halfDeck;
+        t.localNormal.set(0, sign, 0);
+        t.object.rotation[this.axis] = sign < 0 ? Math.PI : 0;
+      }
       if (t.gimbal && this.axis) {
         t.object.rotation[this.axis] = -this.group.rotation[this.axis];
       }
@@ -529,13 +540,13 @@ export class Rotator extends MechanismBase {
       const lockCap = new THREE.Group();
       const capDrum = new THREE.Mesh(
         new THREE.CylinderGeometry(radius * 0.42, radius * 0.46, 0.09, 8),
-        new THREE.MeshBasicMaterial({ color: 0x3b4454 })
+        new THREE.MeshBasicMaterial({ color: opts.lockColor ?? 0x3b4454 })
       );
       capDrum.rotation.x = Math.PI / 2;
       lockCap.add(capDrum);
       const capRing = new THREE.Mesh(
         new THREE.RingGeometry(radius * 0.24, radius * 0.34, 8),
-        new THREE.MeshBasicMaterial({ color: 0x6f7f94, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({ color: opts.lockTrim ?? 0x6f7f94, side: THREE.DoubleSide })
       );
       capRing.position.z = 0.052;
       lockCap.add(capRing);
@@ -733,7 +744,7 @@ export class Elevator extends MechanismBase {
       if (off.rotY) h.rotation.y = off.rotY;
       this._handleBaseOffset = { x: ox, y: oy, z: oz, rotY: off.rotY || 0 };
       const radXZ = Math.hypot(ox, oz);
-      this._compactHandle = opts.gripStyle !== 'dots' && !off.fixed && this.axis === 'y' && radXZ > 0.1 && radXZ < 0.8;
+      this._compactHandle = (opts.orientGrip || opts.gripStyle !== 'dots') && !off.fixed && this.axis === 'y' && radXZ > 0.1 && radXZ < 0.8;
       this.group.add(h);
       this.handle = h;
       if (opts.gripStyle !== 'dots') this._mountGrip();
@@ -743,13 +754,13 @@ export class Elevator extends MechanismBase {
       const lockCap = new THREE.Group();
       const sealPlate = new THREE.Mesh(
         new THREE.BoxGeometry(0.32, 0.20, 0.10),
-        new THREE.MeshBasicMaterial({ color: 0x3b4454 })
+        new THREE.MeshBasicMaterial({ color: opts.lockColor ?? 0x3b4454 })
       );
       sealPlate.position.y = sealY;
       lockCap.add(sealPlate);
       const sealSlot = new THREE.Mesh(
         new THREE.BoxGeometry(0.18, 0.05, 0.12),
-        new THREE.MeshBasicMaterial({ color: 0x6f7f94 })
+        new THREE.MeshBasicMaterial({ color: opts.lockTrim ?? 0x6f7f94 })
       );
       sealSlot.position.y = sealY;
       lockCap.add(sealSlot);
@@ -1341,6 +1352,14 @@ export class HingedBridge extends MechanismBase {
     this.isOpen = !!opts.initialOpen;
     this.locked = !opts.handle;
     this.landing = this.group.position.clone();
+    if (opts.bearing) {
+      // Mount on the centre of the rotating slab, clear of the walking face.
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(.105, .105, .96, 8), opts.bearing.material);
+      axle.position.y = -.2;
+      if (this.axis === 'x') axle.rotation.z = Math.PI / 2;
+      else axle.rotation.x = Math.PI / 2;
+      this.group.add(axle);
+    }
     this.setAngle(this.isOpen ? this.openAngle : this.closedAngle);
   }
 

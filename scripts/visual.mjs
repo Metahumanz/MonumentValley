@@ -1,5 +1,4 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { forkRoutes } from './forks.mjs';
 import { join } from 'node:path';
 
 // Run inside the smoke browser's disposable profile, with the normal RAF paused.
@@ -11,14 +10,44 @@ export async function captureViews(cdp, dir) {
   if (process.env.MV_FACING) return captureFacing(cdp, dir);
   if (process.env.MV_ACTORS) return captureActors(cdp, dir);
   if (process.env.MV_WALK) return captureStride(cdp, dir);
-  await cdp.evalJs('window.gameInstance._handleResize(960, 540); true');
+  const pointer = !!process.env.MV_POINTER;
+  if (pointer && process.env.MV_VIEWPORT) {
+    const [width,height] = process.env.MV_VIEWPORT.split('x').map(Number);
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width,height,deviceScaleFactor:1,mobile:true });
+    await cdp.evalJs('window.gameInstance._handleResize(' + width + ',' + height + '); true');
+  } else if (!pointer) {
+    await cdp.evalJs('window.gameInstance._handleResize(960,540); true');
+  }
   for (let id = 1; id <= 10; id++) {
     if (process.env.MV_CHAPTERS && !process.env.MV_CHAPTERS.split(',').includes(String(id))) continue;
     if (process.env.MV_MOTION) {
-      const routes = readFileSync('scripts/routes.txt', 'utf8').trim().split('\n');
-      const fork = process.env.MV_FORKS && forkRoutes(routes).find(f => f[0] === id);
-      const route = fork ? fork[1] : routes[id - 1];
-      const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(route)},${JSON.stringify(fork?.[2])})`);
+      const routes = readFileSync('scripts/routes.txt', 'utf8').trim().split(/\r?\n/);
+      // Optional recovery runs exercise wrong turns, empty returns and the second grip.
+      if (pointer && process.env.MV_DETOURS) {
+        routes[0] = 'west_s start -corner_arm -corner_arm arm_c west_app plate1 ' + routes[0].split('plate1 ')[1];
+        routes[1] = '#dual_slider:upper -dual_slider:upper slide_low #dual_slider:upper -dual_slider low_w ' + routes[1];
+        routes[2] = 'arm_tip -palace_arm north_b arm_tip #palace_arm start ' + routes[2];
+        routes[0] = routes[0].replace('plate2 summit_lift_top', 'plate2 #summit_lift db_tile plate2 -summit_lift summit_lift_top');
+        routes[1] = routes[1].replace('-dual_slider act_portal', '-dual_slider slide_high #upper_arm sanc_1 slide_high -upper_arm act_portal');
+        routes[2] = routes[2].replace('north_lift_top', 'north_b #north_lift sum_db north_b -north_lift north_lift_top');
+        routes[4] = routes[4].replace('gb_c', 'gb_c #gear_b -gear_b');
+        routes[5] = routes[5].replace('west5', 'west5 #rook_pillar -rook_pillar');
+        routes[6] = routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall');
+        routes[7] = routes[7].replace('high_seal #gate_mid','high_seal -gate_bridge #gate_bridge #gate_mid').replace('#tower_latch', '#float_barge -float_barge #tower_latch');
+        routes[8] = routes[8].replace('-star_wing', '-star_wing #star_wing -star_wing');
+        routes[9]=routes[9].replace('ferry','#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan');
+        routes[3] = 'entry_opt #lift_a @1 -lift_a lift_a_top entry_opt ' + routes[3];
+        routes[3]=routes[3].replace('@1 m3 @0','@1 m3 lift_a_top m3 @0');
+      }
+      if (id === 8 && process.env.MV_REVERSE) {
+        routes[7] = routes[7].replace('#roof_arm','-roof_arm').replace('#core_arm','-core_arm');
+      }
+      const probe = !!process.env.MV_EXPLORE;
+      const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(routes[id - 1])},${pointer},${probe})`);
+      if (probe) {
+        const report = await cdp.evalJs('window.floorReport');
+        writeFileSync(join(dir, id+'.json'), JSON.stringify(report));
+      }
       for (const { name, png } of frames) {
         writeFileSync(join(dir, `${String(id).padStart(2,'0')}-${name}.png`), Buffer.from(png,'base64'));
       }
@@ -96,7 +125,7 @@ async function captureStride(cdp, dir) {
 
 // Serialize this function into the disposable browser so the same route runs
 // against the live renderer. Stop at each mechanism's first moving pose.
-async function motionFrames(id, route, landmark) {
+async function motionFrames(id, route, pointer, probe) {
   const g = window.gameInstance;
   const { virtualClock } = await import('/scripts/motion.mjs');
   window.motionTick ||= virtualClock();
@@ -105,12 +134,229 @@ async function motionFrames(id, route, landmark) {
   const frames = [], seen = new Set(), age = new Map();
   const { mechanisms } = g.builder;
   let time = 0;
+  // Send the same canvas events as a finger, including pickup and release.
+  const canvas = g.renderer.domElement;
+  const finger = (type, x, y) => canvas.dispatchEvent(new PointerEvent('pointer'+type, {
+    pointerId:1, pointerType:'touch', clientX:x, clientY:y, button:0,
+    buttons:type==='up' ? 0 : 1, bubbles:true, cancelable:true
+  }));
+  const sampled = new Set(), tried = new Set();
+  function settleProbe() {
+    for (let i=0; TWEEN.getAll().length; i++) {
+      if (i > 1000) throw Error('Probe did not settle');
+      window.motionTick();
+      g.syncRider();
+      g.syncMechanismHandles(false);
+    }
+  }
+  function roundTrip(path, key) {
+    // Only explore reversible paths. Activation and portal walks are tested
+    // separately because they change the reachable component or the act.
+    const graph = g.builder.graph;
+    const safe = node => !/seal|prism|clutch|portal|shrine|plate|hold|gate_stone|unlock|goal|roof_key|tide_toggle|bowl_[ab]/.test(node)
+      && !graph.getPortalTarget(node);
+    if (!path.every(safe)) return;
+    const token = [g.activeAct,g.cameraRig.viewIndex,path.at(-1)].join('/');
+    if (tried.has(token)) return;
+    tried.add(token);
+    const endpoints = [path.at(-1),path[0]];
+    const points = endpoints.map(tile => g.worldToScreen(graph.pos(tile)));
+    for (const [i,p] of points.entries()) {
+      finger('down',p.x,p.y);
+      const tap = g.input.gesture?.pendingTap?.userData.tileId;
+      finger('cancel',p.x,p.y);
+      if (tap !== endpoints[i]) return;
+    }
+    for (const [i,p] of points.entries()) {
+      finger('down',p.x,p.y);
+      finger('up',p.x,p.y);
+      settleProbe();
+      if (g.ida.currentTileId !== endpoints[i]) throw Error('Excursion '+key+' '+endpoints+' stopped on '+g.ida.currentTileId);
+    }
+    report.walks.push([key,...endpoints]);
+  }
+  const report = window.floorReport = { stops: [], walks: [], attempts: 0, blocked: 0, grips: [], alternateGrips: [], misses: [], contacts: [], edgeTaps: [] };
+  if (probe) g.renderer.setPixelRatio(1);
+  function inspect(action) {
+    const rig = g.cameraRig, graph = g.builder.graph;
+    const origin = g.ida.currentTileId;
+    const turns = g.levelFlow.isRotatable() ? 4 : 1;
+    for (let k=0; k<turns; k++) {
+      const key = [g.activeAct,rig.viewIndex,action,origin].join('/');
+      report.stops.push(key);
+      const info = {camDir: rig.getCamDir(), orbitAngle: rig.orbitAngle};
+      for (const m of mechanisms) if (m.group.parent?.visible !== false) m.update?.(info);
+      g.syncMechanismHandles(false);
+      g.builder.group.updateMatrixWorld(true);
+      rig.camera.updateMatrixWorld(true);
+      const stamp = [g.activeAct,rig.viewIndex].join('-');
+      if (!sampled.has(stamp)) {
+        sampled.add(stamp);
+        g._onFrame(time,0);
+        frames.push({ name:'view-'+stamp, png:canvas.toDataURL().split(',')[1] });
+      }
+      const missedBefore = report.misses.length;
+      const gripsBefore = report.grips.length;
+      const {sx,sz} = rig.getViewSigns();
+      const nodes = [...graph.nodes.values()].filter(n => graph.isNodeActive(n));
+      let newEdge=false;
+      for (const a of nodes) {
+        const p = g.worldToScreen(a.position);
+        const path = graph.findPath(origin,a.id);
+        finger('down',p.x,p.y);
+        const hit = g.input.gesture?.pendingTap?.userData.tileId;
+        const pick = g.input.gesture?.picker;
+        // Release on disconnected surfaces too. Never commit a mispicked
+        // destination, which may be a one-way switch or an act boundary.
+        if (!path && hit === a.id && a.id !== origin) {
+          finger('up',p.x,p.y);
+          if (g.ida.isMoving || g.ida.currentTileId !== origin) throw Error('Unexpected walk '+key+' '+a.id);
+          report.blocked++;
+        } else finger('cancel',p.x,p.y);
+        report.attempts++;
+        if (path?.length > 1 && hit !== a.id && (!a.normal || a.normal.dot(info.camDir) > 0)) {
+          report.misses.push([key,a.id,hit,pick?.kind,pick?.mechanism?.id]);
+        }
+        if (path?.length > 1 && hit === a.id) roundTrip(path,key);
+        if (a.normal?.y < .99) continue;
+        for (const b of nodes) {
+          if (a===b || b.normal?.y < .99 || graph.isLinked(a.id,b.id)) continue;
+          const d = a.position.clone().sub(b.position);
+          const x = Math.abs(d.x-d.y*sx), z = Math.abs(d.z-d.y*sz);
+          if (Math.min(x,z)>.01 || Math.abs(x+z-1)>.01) continue;
+          report.contacts.push([key,a.id,b.id,d.y]);
+          const edge = [stamp,a.id,b.id,d.y.toFixed(2)].join(':');
+          if (sampled.has(edge)) continue;
+          sampled.add(edge);
+          newEdge=true;
+          // Probe inside the apparent neighbour along the shared screen edge.
+          // A walkable foreground overlap is tested by the excursion pass.
+          const dx=d.x-d.y*sx, dz=d.z-d.y*sz;
+          for(const t of [-.26,0,.26]){
+            const q=g.worldToScreen(b.position.clone().add(
+              new THREE.Vector3(.30*dx-t*dz,0,.30*dz+t*dx)));
+            finger('down',q.x,q.y);
+            const actual=g.input.gesture?.pendingTap?.userData.tileId;
+            const release=!!actual && !graph.findPath(origin,actual);
+            finger(release?'up':'cancel',q.x,q.y);
+            if (g.ida.isMoving || g.ida.currentTileId!==origin) throw Error('Unexpected edge walk '+edge);
+            report.edgeTaps.push([key,a.id,b.id,t,actual,release]);
+          }
+        }
+      }
+
+      for (const m of mechanisms) {
+        if ((m.act && m.act !== g.activeAct) || !g.input.canOperateMechanism(m) || m.locked) continue;
+        const grip = m.handle || (m.stations && m.tiles[0]?.object);
+        if (!grip || !grip.visible) continue;
+        const p = g.worldToScreen(grip.getWorldPosition(new THREE.Vector3()));
+        finger('down',p.x,p.y);
+        const target = g.input.gesture?.mechanism?.id;
+        report.grips.push([key,m.id,target]);
+        finger('cancel',p.x,p.y);
+        if (target === m.id) continue;
+        // Check the sides of the grip, any second handle, and draggable decks.
+        for (const item of g.builder.pickers) {
+          if (item.mechanism !== m || !g.input.picker.isPickerActive(item,g.activeAct)) continue;
+          const c = g.worldToScreen(item.object.getWorldPosition(new THREE.Vector3()));
+          let found = false;
+          for (const [x,y] of [[0,0],[6,0],[-6,0],[0,6],[0,-6]]) {
+            finger('down',c.x+x,c.y+y);
+            found = g.input.gesture?.mechanism === m;
+            finger('cancel',c.x+x,c.y+y);
+            if (found) break;
+          }
+          if (!found) continue;
+          report.alternateGrips.push([key,m.id,item.kind]);
+          break;
+        }
+      }
+      const lostGrip = report.grips.slice(gripsBefore).some(([,wanted,hit]) =>
+        wanted !== hit && !report.alternateGrips.some(([at,m]) => at === key && m === wanted));
+      if (newEdge || lostGrip || report.misses.length > missedBefore) {
+        g._onFrame(time,0);
+        frames.push({ name:'overlap-'+report.stops.length+'-'+stamp, png:canvas.toDataURL().split(',')[1] });
+      }
+      if (turns > 1) {
+        g.orbitScene(1);
+        settleProbe();
+      }
+    }
+    g._onFrame(time,0);
+  }
+  function walk(tile) {
+    g._onFrame(time,0);
+    const graph = g.builder.graph;
+    const center = graph.pos(tile);
+    const {x,y} = g.worldToScreen(center);
+    const picker = g.input.picker;
+    for (let radius=0; radius<=40; radius+=4) {
+      for (let i=0; i<(radius?16:1); i++) {
+        const a = Math.PI*i/8;
+        const u = x+radius*Math.cos(a), v = y+radius*Math.sin(a);
+        picker.updatePointer(u,v);
+        const hit = picker.pick({builder:g.builder,activeAct:g.activeAct,idaTileId:g.ida.currentTileId,
+          clientX:u,clientY:v,isTouch:true});
+        if (hit?.picker.ref?.userData.tileId !== tile) continue;
+        finger('down',u,v);
+        finger('up',u,v);
+        return;
+      }
+    }
+    throw Error('No tappable point on '+tile+' from '+g.ida.currentTileId);
+  }
+  function drag(m, action, station) {
+    g._onFrame(time,0);
+    const rotate = m.dragMode === 'rotate';
+    const upper = station === 'upper';
+    if (upper) station = undefined;
+    const grip = upper ? g.builder.pickers.find(p => p.kind === 'handle' && p.mechanism === m && p.object !== m.handle).object :
+      m.stations && !m.handle ? m.tiles[0].object : m.handle;
+    const from = grip.getWorldPosition(new THREE.Vector3());
+    const start = g.worldToScreen(from);
+    const sign = action[0] === '-' ? -1 : 1;
+    let dx = sign * (g.cameraRig.getCamDir()[m.axis] < 0 ? -1 : 1) * 68*m.snapAngle*.9;
+    let dy = 0;
+    if (!rotate) {
+      const stops = m.stations || m.positions;
+      const end = station !== undefined ? Number(station) : stops.length === 2 ? 1-m.index : m.index+sign;
+      const delta = m.stations ? stops[end].clone().sub(stops[m.index]) :
+        m.worldAxis.multiplyScalar(stops[end]-stops[m.index]);
+      const dest = g.worldToScreen(from.add(delta));
+      dx = dest.x-start.x;
+      dy = dest.y-start.y;
+    }
+    finger('down',start.x,start.y);
+    if (g.input.gesture?.mechanism !== m) throw Error('Pickup '+action+' at '+JSON.stringify(start));
+    const threshold = 14 / Math.hypot(dx,dy);
+    for (let j=0;j<=8;j++) {
+      finger('move',start.x+dx*(threshold+j/8),start.y+dy*(threshold+j/8));
+      g.syncRider();
+    }
+    finger('up',start.x+dx*(threshold+1),start.y+dy*(threshold+1));
+  }
   for (const action of ['', ...route.split(' ')]) {
-    if (/^[#-]/.test(action)) mechanisms.find(m => m.id === action.slice(1)).step(action[0] === '-' ? -1 : 1);
+    if (/^[#-]/.test(action)) {
+      const [name, station] = action.slice(1).split(':');
+      const m = mechanisms.find(m => m.id === name);
+      if (!g.input.canOperateMechanism(m)) throw Error('Blocked control ' + action + ' at ' + g.ida.currentTileId);
+      if (pointer) drag(m, action, station);
+      else if (station !== undefined) m.goTo(Number(station));
+      else m.step(action[0] === '-' ? -1 : 1);
+    }
     else if (action.startsWith('@')) {
       const delta = (+action.slice(1) - g.cameraRig.viewIndex + 4) % 4;
-      g.orbitScene(delta === 3 ? -1 : delta);
-    } else if (action) g.tapTile(action);
+      if (pointer && delta) {
+        const dx = (delta === 3 ? -1 : delta)*Math.PI/(2*.009);
+        const x = dx > 0 ? 12 : canvas.clientWidth-12, y = 12;
+        finger('down',x,y);
+        for (let i=1;i<=12;i++) finger('move',x+dx*i/12,y);
+        finger('up',x+dx,y);
+      } else g.orbitScene(delta === 3 ? -1 : delta);
+    } else if (action) {
+      if (pointer) walk(action);
+      else g.tapTile(action);
+    }
     for (let n = 0; TWEEN.getAll().length; n++) {
       if (n > 2000) throw Error('Motion did not settle at ' + action);
       window.motionTick();
@@ -118,9 +364,25 @@ async function motionFrames(id, route, landmark) {
       g.syncRider();
       g.syncMechanismHandles(false);
       const names = [];
-      if (landmark && g.ida.currentTileId === landmark && !seen.has(landmark)) {
-        seen.add(landmark);
-        names.push('fork');
+      if ([2,5,9,10].includes(id) && g.inputLocked && /^act[12]?_portal$/.test(action)) {
+        const tick = (age.get(action) || 0) + 1;
+        age.set(action,tick);
+        if (tick % 12 === 1) names.push(action + '-' + String(tick).padStart(2,'0'));
+      }
+      if (id===9 && action==='#wall_clock' && n%6===0) names.push('clock-'+n);
+      if (id === 8 && action === 'act_portal' && g.builder.group.children.some(o => o.name === 'raft')) {
+        const tick = (age.get('raft') || 0) + 1;
+        age.set('raft', tick);
+        if (tick % 10 === 1) names.push('cross-' + String(tick).padStart(2,'0'));
+      }
+      if (id === 8 && ['high_seal','core_lift_top'].includes(action)) {
+        const key = action === 'high_seal' ? 'roof_arm' : 'core_arm';
+        const arm = mechanisms.find(m => m.id === key);
+        const center = arm.group.position;
+        if (!seen.has(key) && g.ida.group.position.distanceTo(center) < .34) {
+          names.push('walk-' + key);
+          seen.add(key);
+        }
       }
       for (const m of mechanisms) {
         if (!m.inTransit || seen.has(m)) continue;
@@ -137,15 +399,30 @@ async function motionFrames(id, route, landmark) {
         frames.push({ name: names.join('+'), png: g.renderer.domElement.toDataURL().split(',')[1] });
       }
     }
+    if (probe && action !== 'goal') inspect(action);
+    if (pointer && (id <= 4 || (id === 10 && ['wind_seat','high_seal','far_top','clock_seat','sky_roof','east_pier'].includes(action))) && /^[a-z]/.test(action) && action !== 'act_portal' && g.ida.currentTileId !== action) {
+      throw Error('Tap on ' + action + ' ended at ' + g.ida.currentTileId);
+    }
+    if (pointer && action.startsWith('@') && g.cameraRig.viewIndex !== Number(action.slice(1))) {
+      throw Error('Orbit did not settle at ' + action + ' in chapter ' + id);
+    }
+    if (pointer && ['db_tile','sanc_1','sum_db','a2_db'].includes(action)) {
+      g._onFrame(time,.02);
+      frames.push({ name: 'return-' + action, png: g.renderer.domElement.toDataURL().split(',')[1] });
+    }
+    const checkpoint = (pointer && (action === 'goal' || action === '' ||
+      (id <= 4 && ['plate1','plate2','plate','a2_seal','bell_seal','prism_btn','lift_seal','east_seal','clutch_tile','@1','t1','m3'].includes(action)))) || (id === 8
+      ? ['high_seal','-gate_bridge','#gate_mid','-float_barge','#float_barge','#sluice','#core_arm'].includes(action)
+      : id === 10 && ['ferry','wind_seat','high_seal','near_top','far_top','bowl_a','clock_seat','sky_roof','choir_seal','east_pier','north_seal','wind_seal','crown_bar1','summit_top','@3'].includes(action));
+    if (checkpoint) {
+      g._onFrame(time, .02);
+      const name = !action ? 'start' : action === 'goal' ? 'finish' : 'step-' + String(frames.length).padStart(2,'0') + '-' + action.replace('#','up-').replace('@','view-');
+      frames.push({ name, png:g.renderer.domElement.toDataURL().split(',')[1] });
+    }
     if (id === 8 && (action === 'tide_toggle' || action === '#tide_arch')) {
       g._onFrame(time, 0.02);
       const index = frames.filter(f => f.name.startsWith('mural-')).length;
       frames.push({ name: 'mural-' + index, png: g.renderer.domElement.toDataURL().split(',')[1] });
-    }
-    if (id === 6 && action === '#roost_arm') {
-      g._onFrame(time, 0.02);
-      const name = mechanisms.find(m => m.id === 'roost_arm').stepIndex % 2 ? 'broken' : 'rejoined';
-      frames.push({ name, png: g.renderer.domElement.toDataURL().split(',')[1] });
     }
   }
   if (g.ida.currentTileId !== g.levelRuntime.goalNodeId) throw Error('Route failed in ' + id);
@@ -180,11 +457,9 @@ async function captureActors(cdp, dir) {
       } else if (${id} === 6) {
         g.tapTile('plate');
         settle();
-        g.builder.mechanisms.find(m=>m.id==='roost_arm').step();
-        settle();
-        g.builder.mechanisms.find(m=>m.id==='crow_bell').step();
-        window.subject = g.builder.group.children.find(o=>o.name==='Crow' && o.position.z===8);
-        for(let i=0;i<1000 && window.subject.position.z===8;i++) tick();
+        g.builder.mechanisms.find(m=>m.id==='east_shuttle').step();
+        window.subject = g.builder.acts.get(1).group.children.find(o=>o.name==='Crow' && o.position.z===6);
+        for(let i=0;i<1000 && window.subject.position.z===6;i++) tick();
       } else {
         g.tapTile('totem_top');
         settle();
@@ -289,7 +564,7 @@ async function captureFeedback(cdp, dir) {
 // Capture the actual low-tide repair and walk at 10 fps using the same
 // deterministic clock as the route audit. Stream frames to avoid large CDP replies.
 async function captureTide(cdp, dir) {
-  const route = readFileSync('scripts/routes.txt', 'utf8').trim().split('\n')[7].split(' ');
+  const route = readFileSync('scripts/routes.txt', 'utf8').trim().split(/\r?\n/)[7].split(' ');
   await cdp.evalJs(`(async () => {
     const g = window.gameInstance;
     window.tideTick = (await import('/scripts/motion.mjs')).virtualClock();

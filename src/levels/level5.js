@@ -16,7 +16,6 @@ import {
 } from '../core/props.js';
 import { orbitControl } from '../core/orbitControls.js';
 import { Rotator, coupleRotators } from '../mechanisms.js';
-import { risingWalk } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level5 = {
@@ -237,8 +236,7 @@ export const level5 = {
     gearB.group.add(ringB);
     gearB.updateNodes();
 
-    // Complementary rising platforms driven continuously by gear_a's phase:
-    // even steps (0/2) raise gear_balcony at (6,2,-3); odd steps (1/3) raise a2_opt at (7,2,-4).
+    // Only the odd phase raises the north optical landing.
     const makeDeck = (name, id, x, y, z, palName) => {
       const drop = 1.6;
       const parent = new THREE.Group();
@@ -266,20 +264,18 @@ export const level5 = {
       return { id, move };
     };
 
-    const balcony = makeDeck('gear_balcony', 'gear_balcony_0', 6, 2, -3, 'moss');
     const optDeck = makeDeck('opt_deck', 'a2_opt', 7, 2, -4, 'moss');
-    const rim = balcony.id;
     const optId = optDeck.id;
     let gearsCoupled = true;
+    gearB.locked = true;
     const syncDecks = () => {
       const evenPhase = (1 + Math.cos(2 * gearA.group.rotation.y)) / 2;
       const settled = !gearA.inTransit;
-      balcony.move(evenPhase, settled);
       optDeck.move(1 - evenPhase, settled);
     };
     syncDecks();
-    gearA.supportsTile = id => id === rim || id === optId;
-    gearB.supportsTile = id => gearsCoupled && (id === rim || id === optId);
+    gearA.supportsTile = id => id === optId;
+    gearB.supportsTile = id => gearsCoupled && id === optId;
     gearA.onChange = syncDecks;
     coupleRotators(gearA, gearB, { ratio: -1, isEnabled: () => gearsCoupled });
 
@@ -301,10 +297,7 @@ export const level5 = {
     g.rule(['gb_w', a2Clutch], () => gearB.stepIndex === 3);
 
     // Pure geometric/optical links to a2_top (7, 2, -3) at View 3 (270°)
-    g.link(rim, a2Top);
     g.link(optId, a2Top);
-    g.rule(['gb_w', rim], () => gearB.stepIndex === 1 && ctx.getViewIndex() === 3);
-    g.rule(['gb_e', rim], () => gearB.stepIndex === 3 && ctx.getViewIndex() === 3);
     g.rule(['gb_e', optId], () => gearB.stepIndex === 0 && ctx.getViewIndex() === 3);
     g.rule(['gb_w', optId], () => gearB.stepIndex === 2 && ctx.getViewIndex() === 3);
 
@@ -379,6 +372,7 @@ export const level5 = {
       transitioned = true;
       if (ctx) {
         ctx.transitionAct({
+          passage: 'orrery',
           fromAct: 1,
           toAct: 2,
           entryNodeId: 'a2_entry',
@@ -396,7 +390,9 @@ export const level5 = {
     };
 
     const activateClutch = () => {
-      gearsCoupled = !gearsCoupled;
+      if (!gearsCoupled) return;
+      gearsCoupled = false;
+      gearB.locked = gearsCoupled;
       clutchProp.userData.setState(!gearsCoupled);
       ringA.userData.setCoupled(gearsCoupled);
       ringB.userData.setCoupled(gearsCoupled);

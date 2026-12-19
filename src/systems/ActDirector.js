@@ -53,7 +53,7 @@ export class ActDirector {
     builder.group.attach(carrier);
     const fromCam = rig.cameraTarget.clone();
     const fromZoom = rig.camera.zoom;
-    const angle = rig.orbitAngle;
+    const angle = Math.atan2(Math.sin(rig.orbitAngle), Math.cos(rig.orbitAngle));
     const right = rig.getCamRight();
     const raft = carrier.name === 'raft';
     const orbit = carrier.name === 'orbit';
@@ -74,22 +74,77 @@ export class ActDirector {
     const frame = rig.computeStableFrame(builder, toAct, frameOpts, 0);
     const toZoom = FRUSTUM / frame.zoom;
     rig.shiftAtmosphere(atmosphere, this.flow.currentLevel);
+    const launch = carrier.launch;
+    const horizon = prev.group.getObjectByName('ScenicVista_' + this.flow.activeAct);
+    const arrival = next.group.getObjectByName('ScenicVista_' + toAct);
+    const origin = horizon?.position.clone();
+    // A shared skyline prevents a second moon rising with the incoming tower.
+    const fadeSky = orbit && horizon && arrival;
+    const arrivalOrigin = arrival?.position.clone();
+    if (horizon && arrival) arrival.visible = !!fadeSky;
+    // The two palaces pass beside one another. Sinking them through the
+    // water left flags and domes floating after their walls had disappeared.
+    const edge = Math.max(16, FRUSTUM*rig.getAspect() / (2*Math.min(fromZoom,toZoom)) + 12);
+    const travel = u => 14*u + (edge-14)*THREE.MathUtils.smoothstep(u,.56,1);
     const pose = t => {
-      const flight = THREE.MathUtils.smoothstep(t, .10, .90);
+      const flight = THREE.MathUtils.smoothstep(t, raft ? .20 : .10, .90);
       const lift = Math.sin(Math.PI * t) ** 2;
       const depart = THREE.MathUtils.smoothstep(t, .12, .88);
       const arrive = 1 - depart;
-      prev.group.position.copy(right).multiplyScalar(-(raft ? 13 : 7.5)*depart);
-      next.group.position.copy(right).multiplyScalar((raft ? 13 : 7.5)*arrive);
-      prev.group.position.y = -(raft ? 2.4 : 9.5)*depart;
-      next.group.position.y = -(raft ? 2.4 : 9.5)*arrive;
+      if (raft) {
+        // Leave the west edge of the first harbour. Approach the second
+        // from the open north side, clear of the gate and the stair.
+        const out = THREE.MathUtils.smoothstep(t,.20,.92);
+        const into = THREE.MathUtils.smoothstep(t,.12,.73);
+        prev.group.position.set(30*out,0,0);
+        const approach = THREE.MathUtils.smoothstep(t,.73,.87);
+        next.group.position.set((start.x-end.x)*(1-flight)-18*(1-into), 0, 2.9*(1-approach));
+      } else if (!orbit) {
+        prev.group.position.copy(right).multiplyScalar(-travel(depart));
+        next.group.position.copy(right).multiplyScalar(travel(arrive));
+        prev.group.position.y = -3.5*depart;
+        next.group.position.y = -3.5*arrive;
+      } else {
+        rig.orbitAngle = angle * (1-flight);
+        const lateral = rig.getCamRight();
+        prev.group.position.copy(lateral).multiplyScalar(-travel(depart));
+        next.group.position.copy(lateral).multiplyScalar(travel(arrive));
+        prev.group.position.y = -9.5*depart;
+        next.group.position.y = -9.5*arrive;
+      }
       if (sea) {
         for (const { color, from, to } of blend) color.copy(from).lerp(to, flight);
         sea.position.copy(waterOrigin).sub(prev.group.position);
         if (nextSea) sea.position.y += (nextSea.position.y-waterOrigin.y)*flight;
       }
+      if (horizon) horizon.position.copy(origin).sub(prev.group.position);
+      if (fadeSky) {
+        // Switch skies during the flight, never on the final docking frame.
+        horizon.userData.flightOpacity = 1 - THREE.MathUtils.smoothstep(t,.25,.51);
+        arrival.userData.flightOpacity = THREE.MathUtils.smoothstep(t,.51,.80);
+        arrival.position.copy(arrivalOrigin).sub(next.group.position);
+      }
       carrier.position.lerpVectors(start, end, flight);
-      carrier.position.y += .022 + lift * (raft ? .32 : orbit ? 1.8 : 2.5);
+      if (raft) {
+        carrier.userData.spread?.(THREE.MathUtils.smoothstep(t,.30,.42) *
+          (1-THREE.MathUtils.smoothstep(t,.59,.69)));
+        const lower = THREE.MathUtils.smoothstep(t,0,.20);
+        launch.position.y = (waterOrigin.y + .22 - start.y)*lower;
+        const dock = THREE.MathUtils.smoothstep(t,.87,1);
+        const rise = end.y - nextSea.position.y - .22;
+        carrier.harbour.position.y = -rise * (1-dock);
+        const waterline = THREE.MathUtils.lerp(waterOrigin.y, nextSea.position.y, flight);
+        next.group.position.y = waterline - nextSea.position.y;
+        if (horizon) horizon.position.y += waterline - waterOrigin.y;
+        carrier.position.y = THREE.MathUtils.lerp(start.y, waterline+.22, lower)
+          + rise*dock + .022;
+        carrier.position.z = THREE.MathUtils.lerp(start.z, end.z, THREE.MathUtils.smoothstep(t,.32,.64));
+      } else {
+        carrier.position.y += .022 + lift * (orbit ? 1.8 : 2.5);
+        // Clearance on both sides before unfolding, including taller door jambs.
+        carrier.userData.spread?.(THREE.MathUtils.smoothstep(t,.21,.39) *
+          (1 - THREE.MathUtils.smoothstep(t,.61,.79)));
+      }
       if (orbit) {
         carrier.position.addScaledVector(right, 1.35*Math.sin(2*Math.PI*flight));
         carrier.rotation.y = 2*Math.PI*flight;
@@ -102,13 +157,21 @@ export class ActDirector {
       rig._syncCameraPose();
     };
     pose(0);
-    new TWEEN.Tween({ t:0 }).to({ t:1 }, orbit ? 2000 : 1700)
+    new TWEEN.Tween({ t:0 }).to({ t:1 }, raft ? 3200 : orbit ? 2650 : 1700)
       .onUpdate(({t}) => { if (gen === this.flow._levelGen) pose(t); })
       .onComplete(() => {
         if (gen !== this.flow._levelGen) return;
         if (sea) sea.position.copy(waterOrigin);
         for (const { color, from } of blend) color.copy(from);
-        next.group.add(carrier);
+        if (launch) launch.position.y = 0;
+        if (arrival) arrival.visible = true;
+        if (horizon) horizon.position.copy(origin);
+        if (fadeSky) {
+          arrival.position.copy(arrivalOrigin);
+          delete arrival.userData.flightOpacity;
+          delete horizon.userData.flightOpacity;
+        }
+        (carrier.berth || next.group).add(carrier);
         rig.resetOrbit();
         this.setActImmediate(toAct);
         rig.cameraZoom = frame.zoom;
@@ -124,7 +187,7 @@ export class ActDirector {
   transitionAct({
     fromAct, toAct, entryNodeId,
     skyTop, skyBottom, haze, hazeAmount, ambientFreq, ambientMode,
-    frameOpts = {}, onComplete = null, carrier = null
+    frameOpts = {}, onComplete = null, carrier = null, passage = null
   }) {
     const builder = this.flow.builder;
     if (!builder || !builder.acts) return;
@@ -178,6 +241,7 @@ export class ActDirector {
       for (const m of next.mechanisms) m.updateNodes();
       curBuilder.graph.refresh();
 
+      const fromAngle = this.cameraRig.orbitAngle;
       this.cameraRig.resetOrbit();
       const slideRight = this.cameraRig.getCamRight();
       const { target: targetCam, zoom: targetZoom } = this.cameraRig.computeStableFrame(curBuilder, this.flow.activeAct, frameOpts);
@@ -187,7 +251,22 @@ export class ActDirector {
       const curZoom = this.cameraRig.camera.zoom || 1;
       const destZoom = FRUSTUM / (targetZoom || FRUSTUM);
       const viewW = Math.max((FRUSTUM * aspect) / curZoom, (FRUSTUM * aspect) / destZoom);
-      const slideDist = Math.max(26, viewW * 1.18);
+      // Keep the two models close enough to share the frame. Moving the
+      // skyline with the outgoing model would sweep distant towers over Ida.
+      const turning = passage === 'orrery';
+      const duration = turning ? 1600 : passage ? 1400 : 1020;
+      const rigDepth = new THREE.Vector3(-slideRight.z, 0, slideRight.x);
+      const canal = passage === 'canal';
+      const slideDist = canal ? 11 : passage ? 15 : Math.max(26, viewW * 1.18);
+      // Leave the shared middle of the passage intact. On wide screens a
+      // fixed slide leaves an entire tower visible when its group is hidden.
+      const runout = passage ? Math.max(0, viewW * .5 + 13 - slideDist) : 0;
+      const offset = t => slideDist*t + runout*THREE.MathUtils.smoothstep(t, .56, 1);
+      const horizon = prev?.group.getObjectByName('ScenicVista_' + fromAct);
+      const incoming = next.group.getObjectByName('ScenicVista_' + toAct);
+      const origin = horizon?.position.clone();
+      if (incoming) incoming.visible = false;
+      const startAngle = Math.atan2(Math.sin(fromAngle),Math.cos(fromAngle));
 
       const prevSea = prev ? prev.group.children.find(c => c.userData && c.userData.isSea) : null;
       const nextSea = next.group.children.find(c => c.userData && c.userData.isSea);
@@ -206,7 +285,7 @@ export class ActDirector {
 
       if (prevSea && nextSea) nextSea.visible = false;
 
-      next.group.position.copy(slideRight).multiplyScalar(slideDist);
+      next.group.position.copy(slideRight).multiplyScalar(offset(1));
       next.group.updateMatrixWorld(true);
 
       const entryPos = curBuilder.graph.pos(entryNodeId);
@@ -221,24 +300,46 @@ export class ActDirector {
       }
 
       this.cameraRig.shiftAtmosphere({ skyTop, skyBottom, haze, hazeAmount, ambientFreq, ambientMode }, this.flow.currentLevel);
-      this.cameraRig.flyCameraTo(targetCam, targetZoom, 1020);
+      this.cameraRig.flyCameraTo(targetCam, targetZoom, duration);
+      if (passage) {
+        this.cameraRig.orbitAngle = startAngle;
+        this.cameraRig._syncCameraPose();
+      }
 
       const slideObj = { p: 0 };
       new TWEEN.Tween(slideObj)
-        .to({ p: 1 }, 1020)
+        .to({ p: 1 }, duration)
         .easing(TWEEN.Easing.Cubic.InOut)
         .onUpdate(() => {
           if (gen !== this.flow._levelGen) return;
-          if (prev) {
-            prev.group.position.copy(slideRight).multiplyScalar(-slideDist * slideObj.p);
+          const p = slideObj.p;
+          if (passage) {
+            const rig = this.cameraRig;
+            rig.orbitAngle = startAngle*(1-p) + (turning ? .46*Math.sin(Math.PI*p) : 0);
+            rig._syncCameraPose();
+            slideRight.copy(rig.getCamRight());
           }
-          next.group.position.copy(slideRight).multiplyScalar(slideDist * (1 - slideObj.p));
+          if (prev) prev.group.position.copy(slideRight).multiplyScalar(-offset(p));
+          next.group.position.copy(slideRight).multiplyScalar(offset(1-p));
+          if (canal) {
+            // Follow the quay around a bend while both doorways share the waterline.
+            const depth = 3 * Math.sin(Math.PI * p);
+            prev.group.position.addScaledVector(rigDepth, depth * p);
+            next.group.position.addScaledVector(rigDepth, -depth * (1-p));
+          } else if (passage === 'balance') {
+            // The old court descends as the counterweight court emerges.
+            // Preserve the upper storeys and door silhouettes above water
+            // for as long as the two courts share the frame.
+            prev.group.position.y = -1.25*p;
+            next.group.position.y = -1.25*(1-p);
+          }
+          if (horizon) horizon.position.copy(origin).sub(prev.group.position);
 
           if (prevSea && prevSeaSaved) {
             prevSea.position.x = prevSeaSaved.x - (prev ? prev.group.position.x : 0);
             prevSea.position.z = prevSeaSaved.z - (prev ? prev.group.position.z : 0);
             if (nextSeaTarget) {
-              prevSea.position.y = THREE.MathUtils.lerp(prevSeaSaved.y, nextSeaTarget.y, slideObj.p);
+              prevSea.position.y = THREE.MathUtils.lerp(prevSeaSaved.y, nextSeaTarget.y, p) - (prev?.group.position.y || 0);
               prevSea.userData.waterMat.uniforms.uDeep.value.copy(prevSeaSaved.deep).lerp(nextSeaTarget.deep, slideObj.p);
               prevSea.userData.waterMat.uniforms.uShallow.value.copy(prevSeaSaved.shallow).lerp(nextSeaTarget.shallow, slideObj.p);
             }
@@ -252,6 +353,9 @@ export class ActDirector {
             prevSea.userData.waterMat.uniforms.uDeep.value.copy(prevSeaSaved.deep);
             prevSea.userData.waterMat.uniforms.uShallow.value.copy(prevSeaSaved.shallow);
           }
+          if (horizon) horizon.position.copy(origin);
+          if (incoming) incoming.visible = true;
+          if (passage) this.cameraRig.resetOrbit();
           if (nextSea) nextSea.visible = true;
           if (prev) {
             prev.group.visible = false;

@@ -2,7 +2,6 @@
 import { Elevator } from '../mechanisms.js';
 import { girder, gearRing, archNiche } from '../core/props.js';
 import { facet } from '../core/materials.js';
-import { sound } from '../audio.js';
 
 const V = THREE.Vector3;
 const glow = color => new THREE.MeshBasicMaterial({ color });
@@ -27,6 +26,7 @@ export function pull(b, act, id, [x,y,z], { travel = 0.92, pose, arrive, repeat 
   for (const sign of [-1,1]) {
     part(rail, new THREE.CylinderGeometry(.11,.11,.07,8), brass, 0,sign*(travel/2+.22),0);
   }
+  lever.rail = rail;
   let last = 0;
   lever.onChange = () => {
     const amount = THREE.MathUtils.clamp((y-lever.group.position.y)/travel,0,1);
@@ -39,26 +39,18 @@ export function pull(b, act, id, [x,y,z], { travel = 0.92, pose, arrive, repeat 
   return lever;
 }
 
-export function bell(b, act, position, call, id = 'crow_bell') {
-  const parent = act ? b.acts.get(act).group : b.group;
-  const [x,y,z] = position;
-  const brass = b.get('gold').material;
-  const bell = part(parent, new THREE.CylinderGeometry(.105,.25,.32,12), brass,x,y+.43,z);
-  part(bell,new THREE.CylinderGeometry(.26,.27,.055,12),brass,0,-.16,0);
-  part(bell,new THREE.SphereGeometry(.078,8,6),brass,0,-.235,0);
-  const lever = pull(b, act, id, position, {
-    repeat: true,
-    pose: t => { bell.rotation.z = .54 * Math.sin(Math.PI * t); },
-    arrive: stop => {
-      // Only the downstroke rings. The rope returns even if the bird cannot cross.
-      if (stop === 0) return;
-      sound.playBell();
-      lever.step(-1);
-      call();
-    }
-  });
-  b.pickers.push({ object: bell, kind: 'handle', ref: bell, mechanism: lever, act });
-  return lever;
+// A fixed fork clears the sides of a reversible span and stays below
+// the radius swept by both paved faces.
+export function bridgeFork(parent, arm, stone, trim) {
+  const fork = new THREE.Group();
+  fork.position.copy(arm.group.position);
+  if (arm.axis === 'x') fork.rotation.y = Math.PI/2;
+  parent.add(fork);
+  part(fork, new THREE.BoxGeometry(.58,.15,1.27), stone.material, 0,-1.645,0);
+  for (const side of [-1,1]) {
+    part(fork, new THREE.BoxGeometry(.27,1.59,.14), stone.material, 0,-.78,side*.53);
+    part(fork, new THREE.BoxGeometry(.1,1.35,.15), trim.material, 0,-.83,side*.53);
+  }
 }
 
 // A counterweight carries masonry rather than a separate player-operated lift.
@@ -102,7 +94,7 @@ export function passageDeck(parent, mode, palette, x, y, z) {
   deck.position.set(x, y+.022, z);
   parent.add(deck);
   const trim = glow(0xffda78);
-  part(deck, new THREE.RingGeometry(.21,.29, orbit ? 32 : 4).rotateX(-Math.PI/2), trim, 0,.012,0);
+  if (!raft) part(deck, new THREE.RingGeometry(.21,.29, orbit ? 32 : 4).rotateX(-Math.PI/2), trim, 0,.012,0);
   if (orbit) {
     part(deck, new THREE.CylinderGeometry(.56,.44,.16,8), palette.material, 0, -.54, 0);
     const outerGear = gearRing({ radius:.62, teeth:12, color:0xffcc72 });
@@ -114,16 +106,70 @@ export function passageDeck(parent, mode, palette, x, y, z) {
     innerRing.position.y = -.36;
     deck.add(outerGear, innerRing);
   } else if (raft) {
+    // The deck stays within the launch cradle. The two float arms extend
+    // only once clear of the lock, then retract before entering the berth.
+    const wood = glow(0xe2bc88);
+    for (let i=-2;i<=2;i++) part(deck, new THREE.BoxGeometry(.144,.02,.87), wood, i*.16,.002,0);
+    const outriggers = [];
     for (const side of [-1, 1]) {
       part(deck, new THREE.BoxGeometry(.06,.055,.92), trim, .41*side,.012,0);
-      part(deck, new THREE.CylinderGeometry(.105,.105,1.02,8).rotateX(Math.PI/2),
-        palette.material, .33*side, -.20, 0);
-      part(deck, new THREE.ConeGeometry(.105,.20,8).rotateX(-Math.PI/2), trim, .33*side, -.20, -.60);
-      part(deck, new THREE.ConeGeometry(.105,.20,8).rotateX(Math.PI/2), trim, .33*side, -.20, .60);
+      const float = new THREE.Group();
+      deck.add(float);
+      for (const z of [-.29,.29]) {
+        part(float, new THREE.BoxGeometry(.36,.052,.07), palette.material, -side*.17,-.10,z);
+      }
+      part(float, new THREE.CylinderGeometry(.105,.105,.78,8).rotateX(Math.PI/2),
+        palette.material, 0, -.17, 0);
+      for (const end of [-1,1]) {
+        part(float, new THREE.ConeGeometry(.105,.16,8).rotateX(end*Math.PI/2), trim, 0,-.17,end*.47);
+        part(float, new THREE.CylinderGeometry(.11,.11,.052,8).rotateX(Math.PI/2), trim, 0,-.17,end*.31);
+      }
+      outriggers.push({float,side});
     }
+    deck.userData.spread = amount => {
+      for (const {float,side} of outriggers) {
+        float.position.x = side*(.33 + .32*amount);
+        float.scale.z = .82 + .45*amount;
+      }
+    };
+    deck.userData.spread(0);
     part(deck, new THREE.BoxGeometry(.62,.08,.76), palette.material, 0, -.26, 0);
   } else {
-    // 'lift': stepped stone temple plinth beneath deck + subtle corner trim collars
+    // Two hinged fans stow inside the plinth. Rook feathers sweep back,
+    // while the palace panels follow the pleats of the folding walls.
+    const rook = mode === 'rook';
+    const silk = glow(rook ? 0x433458 : 0xffe6d0);
+    const fold = glow(rook ? 0x73608a : 0xdf9d90);
+    const fans = [];
+    for (const side of [-1,1]) {
+      const hinge = new THREE.Group();
+      hinge.position.set(.44*side,-.24,0);
+      deck.add(hinge);
+      const fan = new THREE.Group();
+      hinge.add(fan);
+      for (let i=0; i<4; i++) {
+        const blade = new THREE.Group();
+        blade.position.z = (i-1.5)*.19;
+        blade.rotation.y = side*((1.5-i)*.16 + (rook ? .33 : 0));
+        blade.rotation.x = (i%2 ? -1 : 1)*.32;
+        fan.add(blade);
+        const span = rook ? 1.23-i*.17 : 1.06-Math.abs(1.5-i)*.14;
+        const strip = (w,h,d,mat,x,y) =>
+          part(blade,new THREE.BoxGeometry(w,h,d),mat,side*x,y,0);
+        strip(span,.064,.22,i%2 ? fold : silk,span*.5,0);
+        strip(.065,.076,.222,trim,span-.0325,0);
+        strip(span,.02,.022,trim,span*.5,.036);
+      }
+      fans.push({side,hinge,fan});
+    }
+    deck.userData.spread = amount => {
+      for (const {side,hinge,fan} of fans) {
+        hinge.visible = amount > .001;
+        fan.scale.x = amount;
+        hinge.rotation.z = side*(-1.23+amount*1.48);
+      }
+    };
+    deck.userData.spread(0);
     part(deck, new THREE.BoxGeometry(1.04,.16,1.04), palette.material, 0, -.54, 0);
     part(deck, new THREE.BoxGeometry(.78,.22,.78), palette.material, 0, -.72, 0);
     for (const sx of [-1, 1]) {

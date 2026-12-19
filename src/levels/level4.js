@@ -1,12 +1,12 @@
 // Level 4 · 天秤配重 — The Counterweight Towers
 // Two 3-stop stone elevators (lift_a and lift_b, y ∈ [0, 2, 4]) are coupled
 // as an inverse counterweight balance (y_a + y_b = 4):
-// Visit the belfry or the shrine first. Uncoupling frees the two lifts
-// and the summit arm. The eastern seal raises the final keystone.
+// The east shrine raises the west belfry. The clutch seats A at the belfry
+// and transfers control to B and the summit arm. The eastern seal raises the final keystone.
 
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, goalAltar, cypress, banner, water,
-  couplingCollar, counterweightChain, lotusBeacon, opticalMarker
+  couplingCollar, monolithCounterweightLift, lotusBeacon, opticalMarker
 } from '../core/props.js';
 import { orbitControl } from '../core/orbitControls.js';
 import { Elevator, Rotator, coupleElevators } from '../mechanisms.js';
@@ -53,45 +53,56 @@ export const level4 = {
     landing.group.scale.z = .76;
     landing.group.position.z = 2 * (1 - landing.group.scale.z);
     const m1 = landing.cell(4, 2, 2, { id: 'm1' });
-    const m2 = rock.cell(5, 2, 2, { id: 'm2' });
-    const m3 = rock.cell(5, 2, 1, { id: 'm3' });
+    // Offset the east shaft so it clears the west grip in the reverse view.
+    const arcadeA = rock.cell(5, 2, 2, { id: 'arcade_a' });
+    const m2 = rock.cell(6, 2, 2, { id: 'm2' });
+    const walk = rock.cell(6, 2, 1, { id: 'arcade_walk' });
+    const m3 = rock.cell(6, 2, 0, { id: 'm3' });
     rock.cell(2, 2, 0, { walkable: false });
 
-    // ---- 3. Floating East Shrine (View 0: lift_b (5, 2, 0) -> east_opt (8, 4, 2))
+    // ---- 3. Floating East Shrine (View 0: lift_b (6, 2, -1) -> east_opt (9, 4, 1))
     const eastShrine = b.terrain({ name: 'eastShrine', support: 'x', palette: 'clay', grounded: false });
-    const eastOpt = eastShrine.cell(8, 4, 2, { id: 'east_opt', palette: 'gold' });
-    const eastSeal = eastShrine.cell(9, 4, 2, { id: 'east_seal', palette: 'gold' });
-    eastShrine.cell(9, 4, 1, { walkable: false });
+    const eastOpt = eastShrine.cell(9, 4, 1, { id: 'east_opt', palette: 'gold' });
+    const eastSeal = eastShrine.cell(10, 4, 1, { id: 'east_seal', palette: 'gold' });
+    eastShrine.cell(10, 4, 0, { walkable: false });
 
     // Upper West Belfry (y = 4, over the middle courtyard) holding the Clutch Toggle Crystal
     const belfryGroup = new THREE.Group();
+    belfryGroup.position.y = -9;
     b.group.add(belfryGroup);
     const belfryTerrain = b.terrain({ name: 'belfry', support: 'x', palette: 'clay', grounded: false, parent: belfryGroup });
+    const bellPier = b.terrain({ name: 'bellPier', palette: 'clay', baseY: -8, parent: belfryGroup });
+    bellPier.cell(2, 3, 1, { walkable: false });
     const belf1 = belfryTerrain.cell(3, 4, 1, { id: 'belf_1' });
     const clutchTile = belfryTerrain.cell(2, 4, 1, { id: 'clutch_tile', palette: 'gold' });
 
-    // Sunken Golden Keystone at (5, 4, -1) that rises when east_seal is pressed
+    // Sunken Golden Keystone at (6, 4, -2) that rises when east_seal is pressed
     const keyGroup = new THREE.Group();
     keyGroup.position.y = -9.0;
     b.group.add(keyGroup);
     const keyTerrain = b.terrain({ name: 'key', palette: 'gold', baseY: -12, parent: keyGroup });
-    const keystone = keyTerrain.cell(5, 4, -1, { id: 'keystone' });
+    // Recess the lateral moulding so the diagonal view along the lift
+    // clears the cornice throughout the ascent. Keep the dock full-depth.
+    keyTerrain.group.scale.x=.78;
+    keyTerrain.group.position.x=6*(1-keyTerrain.group.scale.x);
+    const keystone = keyTerrain.cell(6, 4, -2, { id: 'keystone' });
 
-    // ---- 4. Top Terrace (y = 4, z = -5) beyond top_arm at (5, 4, -3)
-    rock.cell(5, 3, -3, { walkable: false, palette: 'clay' }); // support pier for top_arm
-    const t1 = rock.cell(5, 4, -5, { id: 't1' });
+    // ---- 4. Top Terrace (y = 4, z = -6) beyond top_arm at (6, 4, -4)
+    rock.cell(6, 3, -4, { walkable: false, palette: 'clay' }); // support pier for top_arm
+    const t1 = rock.cell(6, 4, -6, { id: 't1' });
 
-    // Floating Non-Euclidean Crown Spire (y = 6): fuses optically with t1 (5, 4, -5) at 270° View 3!
+    // Floating Non-Euclidean Crown Spire (y = 6): fuses optically with t1 (6, 4, -6) at 270° View 3!
     const spire = b.terrain({ name: 'spire', support: 'z', palette: 'clay', grounded: false });
-    const goalOpt = spire.cell(7, 6, -8, { id: 'goal_opt', palette: 'gold' });
-    const goalCell = spire.cell(7, 6, -9, { id: 'goal', palette: 'gold' });
-    spire.cell(6, 6, -9, { walkable: false });
-    spire.cell(8, 6, -9, { walkable: false });
+    const goalOpt = spire.cell(8, 6, -9, { id: 'goal_opt', palette: 'gold' });
+    const goalCell = spire.cell(8, 6, -10, { id: 'goal', palette: 'gold' });
     spire.cell(7, 6, -10, { walkable: false });
+    spire.cell(9, 6, -10, { walkable: false });
+    spire.cell(8, 6, -11, { walkable: false });
+    rock.cell(8, 5, -10, { walkable: false, palette: 'clay' });
 
-    // Ground entry bastion (-2, 2, 6) & east shrine bastion (9, 4, 2) for grounded corner pilasters
+    // Ground entry bastion (-2, 2, 6) & east shrine bastion (10, 4, 1) for grounded corner pilasters
     rock.cell(-2, 1, 6, { walkable: false, palette: 'clay' });
-    rock.cell(9, 3, 2, { walkable: false, palette: 'clay' });
+    rock.cell(10, 3, 1, { walkable: false, palette: 'clay' });
     // Background skyline
     const sky = b.terrain({ name: 'sky', palette: 'deep', baseY: -11 });
     sky.cell(1, 3, -3, { walkable: false });
@@ -101,40 +112,33 @@ export const level4 = {
     const liftA = new Elevator({
       builder: b, id: 'lift_a', position: new THREE.Vector3(3, 0, 2),
       axis: 'y', positions: [0, 2, 4], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f
+      gripStyle: 'dots', gripDots: 3, orientGrip: true,
+      handlePalette: 'rust', handleOffset: { x: 0.54, y: -.38, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f
     }).attach();
-    liftA.addTile(0, 0, 0, 'lift_a_top', clay, { thickness: 0.65 });
+    liftA.addTile(0, 0, 0, 'lift_a_top', clay, { thickness: 0.34 });
     const collarA = couplingCollar({ radius: 0.54, color: 0xffd54f });
-    collarA.position.y = -0.34;
+    collarA.position.y = -0.83;
     liftA.group.add(collarA);
 
     const liftB = new Elevator({
-      builder: b, id: 'lift_b', position: new THREE.Vector3(5, 4, 0),
+      builder: b, id: 'lift_b', lockColor: 0x9a4a2c, lockTrim: 0xffdda0, position: new THREE.Vector3(6, 4, -1),
       axis: 'y', positions: [0, 2, 4], initialIndex: 2,
-      handlePalette: 'gold', handleOffset: { x: 0, y: 0, z: 0.54 }, handleColor: 0xffd54f
+      gripStyle: 'dots', gripDots: 3, orientGrip: true,
+      handlePalette: 'rust', handleOffset: { x: 0, y: -.29, z: 0.54 }, handleColor: 0xffd54f
     }).attach();
-    liftB.addTile(0, 0, 0, 'lift_b_top', clay, { thickness: 0.65 });
+    liftB.locked = true;
+    liftB.addTile(0, 0, 0, 'lift_b_top', clay, { thickness: 0.34 });
     const collarB = couplingCollar({ radius: 0.54, color: 0xffd54f });
-    collarB.position.y = -0.34;
+    collarB.position.y = -0.83;
     liftB.group.add(collarB);
 
-    // Sculpted counterweight guide rods alongside both coupled shafts
-    const chainAProp = counterweightChain({ height: 4.5, color: 0xe8b44a });
-    b.decor(chainAProp, { x: 3.62, y: 0, z: 1.38, w: 0.16, h: 4.5, d: 0.16, name: 'chainA', soft: true, noFrame: true });
-    const chainBProp = counterweightChain({ height: 4.5, color: 0xe8b44a });
-    b.decor(chainBProp, { x: 5.62, y: 0, z: 0.36, w: 0.16, h: 4.5, d: 0.16, name: 'chainB', soft: true, noFrame: true });
+    for (const lift of [liftA, liftB]) {
+      lift.group.add(monolithCounterweightLift({ shaftDepth: 9, pal: rust, trimPal: clay }));
+    }
 
-    const syncPlumbs = () => {
-      chainAProp.userData.plumb.position.y = THREE.MathUtils.clamp(4.15 - liftA.group.position.y * 0.85, 0.4, 4.15);
-      chainBProp.userData.plumb.position.y = THREE.MathUtils.clamp(4.15 - liftB.group.position.y * 0.85, 0.4, 4.15);
-    };
-    liftA.onChange = syncPlumbs;
-    liftB.onChange = syncPlumbs;
-    syncPlumbs();
-
-    // Summit Rotator at (5, 4, -3) — locked until clutch is released
+    // Summit Rotator at (6, 4, -4) — locked until clutch is released
     const topArm = new Rotator({
-      builder: b, id: 'top_arm', position: new THREE.Vector3(5, 4, -3),
+      builder: b, id: 'top_arm', lockColor: 0x9a4a2c, lockTrim: 0xffdda0, position: new THREE.Vector3(6, 4, -4),
       axis: 'y', steps: 4, initialStep: 0,
       dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
       dialColor: 0x9a4a2c, trimColor: 0xffd54f,
@@ -152,12 +156,11 @@ export const level4 = {
     // ------------------------------------------------------------- links
     let sealTriggered = false;
     let sealPressed = false;
-    let clutchUnlocked = false;
 
     const g = b.graph;
     g.chain([start, entryOpt]);
     g.chain([a, bb]);
-    g.chain([m1, m2, m3]);
+    g.chain([m1, arcadeA, m2, walk, m3]);
     g.chain([eastOpt, eastSeal]);
     g.chain([belf1, clutchTile]);
     g.chain(['top_w', 'top_c', 'top_e']);
@@ -166,36 +169,39 @@ export const level4 = {
     // View 1 (sx = -1, sz = +1): a (1,0,2) + (-1,0,0) + 2*(-1,+1,+1) = (-2,2,4) = entry_opt
     g.rule([entryOpt, a], () => ctx.getViewIndex() === 1);
     g.rule([bb, 'lift_a_top'], () => liftA.index === 0);
+    // From the reverse view the high west lift projects exactly one tile
+    // before the end of the arcade. Drop the seam as soon as the lift moves.
+    g.rule(['lift_a_top', m3], () => liftA.index === 2 && ctx.getViewIndex() === 1);
     g.rule(['lift_a_top', m1], () => liftA.index === 1);
-    g.rule(['lift_a_top', belf1], () => liftA.index === 2);
+    g.rule(['lift_a_top', belf1], () => sealPressed && liftA.index === 2);
     g.rule([m3, 'lift_b_top'], () => liftB.index === 1);
-    // View 0 (sx = +1, sz = +1): lift_b_top (5,2,0) + (+1,0,0) + 2*(+1,+1,+1) = (8,4,2) = east_opt
+    // View 0 (sx = +1, sz = +1): lift_b_top (6,2,-1) + (+1,0,0) + 2*(+1,+1,+1) = (9,4,1) = east_opt
     g.rule(['lift_b_top', eastOpt], () => liftB.index === 1 && ctx.getViewIndex() === 0);
     g.rule(['lift_b_top', keystone], () => liftB.index === 2 && sealPressed);
 
-    // top_arm at N-S (step 1 or 3) connects keystone (5,4,-1) <-> t1 (5,4,-5)
+    // top_arm at N-S (step 1 or 3) connects keystone (6,4,-2) <-> t1 (6,4,-6)
     g.rule([keystone, 'top_w'], () => topArm.stepIndex === 1 && sealPressed);
     g.rule(['top_e', t1], () => topArm.stepIndex === 1);
     g.rule([keystone, 'top_e'], () => topArm.stepIndex === 3 && sealPressed);
     g.rule(['top_w', t1], () => topArm.stepIndex === 3);
 
-    // View 3 (sx = +1, sz = -1): t1 (5,4,-5) + (0,0,-1) + 2*(+1,+1,-1) = (7,6,-8) = goal_opt
+    // View 3 (sx = +1, sz = -1): t1 (6,4,-6) + (0,0,-1) + 2*(+1,+1,-1) = (8,6,-9) = goal_opt
     g.rule([t1, goalOpt], () => ctx.getViewIndex() === 3);
 
     // -------------------------------------------------------------- decor
     const sealProp = pressurePlate({ color: 0xc9663f, pal: gold });
-    b.decor(sealProp, { x: 9, y: 4, z: 2, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true });
+    b.decor(sealProp, { x: 10, y: 4, z: 1, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true });
 
     const clutchProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0x52e0d4, pal: rust });
     b.decor(clutchProp, { x: 2, y: 4, z: 1, w: 0.88, h: 0.65, d: 0.88, name: 'clutchProp', parent: belfryGroup, soft: true });
 
     const altar = goalAltar({ gem: 0xffc061, pal: rust, halo: 0xfff0d8 });
-    b.decor(altar, { x: 7, y: 6, z: -9, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true });
+    b.decor(altar, { x: 8, y: 6, z: -10, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true });
 
     b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: rust, gold: 0xffe0a0 }),
       { x: 2, y: 2, z: 0, w: 0.9, h: 1.55, d: 0.9, name: 'colDome' });
     b.decor(pillar({ height: 1.1, radius: 0.18, pal: clay }),
-      { x: 9, y: 4, z: 1, w: 0.46, h: 1.1, d: 0.46, name: 'eastPillar' });
+      { x: 10, y: 4, z: 0, w: 0.46, h: 1.1, d: 0.46, name: 'eastPillar' });
 
     b.decor(dome({ radius: 0.48, height: 1.2, bodyPal: rust, gold: 0xffe0a0 }),
       { x: 1, y: 3, z: -3, w: 0.96, h: 1.7, d: 0.96, name: 'skyDome', noFrame: true });
@@ -203,15 +209,15 @@ export const level4 = {
       { x: -3, y: 2, z: -2, w: 0.65, h: 2.0, d: 0.65, name: 'skySpire', noFrame: true });
 
     b.decor(banner({ height: 1.5, color: 0xe07a4f, pal: clay }),
-      { x: 6, y: 6, z: -9, w: 0.4, h: 1.5, d: 0.4, name: 'banner2' });
+      { x: 7, y: 6, z: -10, w: 0.4, h: 1.5, d: 0.4, name: 'banner2' });
     b.decor(cypress({ height: 1.45, color: 0x8aa06a }),
       { x: -2, y: 2, z: 6, w: 0.6, h: 1.45, d: 0.6, name: 'tree1' });
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
-      { x: 7, y: 6, z: -10, w: 0.4, h: 0.95, d: 0.4, name: 'lamp1' });
+      { x: 8, y: 6, z: -11, w: 0.4, h: 0.95, d: 0.4, name: 'lamp1' });
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
       { x: 1, y: 0, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lamp2' });
 
-    [[-2, 2, 4], [1, 0, 2], [8, 4, 2], [5, 4, -5], [7, 6, -8]].forEach(([mx, my, mz], i) => {
+    [[-2, 2, 4], [1, 0, 2], [9, 4, 1], [6, 4, -6], [8, 6, -9]].forEach(([mx, my, mz], i) => {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l4Opt_${i}`, soft: true });
     });
 
@@ -221,12 +227,12 @@ export const level4 = {
     b.group.add(waterMesh);
     const compass = orbitControl({
       style: 'plinth_band',
-      radius: 5.4,
+      radius: 6.35,
       color: 0xffde7a,
       accent: 0xc9663f,
       stoneColor: 0x5c3928
     });
-    compass.position.set(2.8, -2.55, 0.2);
+    compass.position.set(3.8, -2.55, 0.2);
     b.group.add(compass);
 
     [[-2, 5, 0xffd54f], [8, 3, 0xffb74d], [8, -3, 0xffe0a0]].forEach(([lx, lz, col], i) => {
@@ -239,10 +245,15 @@ export const level4 = {
       sealTriggered = true;
       sound.playSwitch();
       if (ctx) {
-        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(9, 4.06, 2), 0xc9663f);
-        ctx.reframe({ floorY: -0.6, landed: [keyGroup, belfryGroup] }, 920);
+        if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(10, 4.06, 1), 0xc9663f);
+        ctx.reframe({ floorY: -0.6, padding: 1.07, landed: [keyGroup, belfryGroup] }, 920);
       }
       new TWEEN.Tween(sealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
+      new TWEEN.Tween(belfryGroup.position)
+        .to({ y: 0 }, 850)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .onComplete(() => { belfryTerrain.syncNodes(); bellPier.syncNodes(); })
+        .start();
       new TWEEN.Tween(keyGroup.position)
         .to({ y: 0 }, 850)
         .easing(TWEEN.Easing.Cubic.Out)
@@ -255,20 +266,21 @@ export const level4 = {
         .start();
     };
 
-    const toggleClutch = () => {
-      coupled = !coupled;
+    const releaseClutch = () => {
+      if (!coupled) return;
+      coupled = false;
+      // Recall a lift sent away from the belfry before the clutch was pressed.
+      // With A parked, the optical crossing is the only way back to B.
+      if (liftA.index !== 2) liftA.step(2-liftA.index);
+      liftA.locked = true;
+      liftB.locked = coupled;
       clutchProp.userData.setState(!coupled);
       collarA.userData.setCoupled(coupled);
       collarB.userData.setCoupled(coupled);
       sound.playToggle(!coupled);
-      if (!clutchUnlocked) {
-        clutchUnlocked = true;
-        topArm.locked = false;
-        g.refresh();
-        if (ctx) {
-          ctx.shiftAtmosphere({ skyTop: '#fce2cf', skyBottom: '#ebad84', haze: '#f4c5a3', hazeAmount: 0.17 });
-        }
-      }
+      topArm.locked = false;
+      g.refresh();
+      ctx?.shiftAtmosphere({ skyTop: '#fce2cf', skyBottom: '#ebad84', haze: '#f4c5a3', hazeAmount: 0.17 });
       if (ctx && ctx.spawnPulse) {
         ctx.spawnPulse(new THREE.Vector3(2, 4.06, 1), coupled ? 0xffd54f : 0x52e0d4);
       }
@@ -278,10 +290,10 @@ export const level4 = {
       rotatable: true,
       startNodeId: 'start',
       goalNodeId: 'goal',
-      frame: { floorY: -0.6 },
+      frame: { floorY: -0.6, padding: 1.07 },
       onEnterNode(id) {
         if (id === 'east_seal') activateSeal();
-        else if (id === 'clutch_tile') toggleClutch();
+        else if (id === 'clutch_tile') releaseClutch();
       }
     };
   }

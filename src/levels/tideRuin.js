@@ -89,6 +89,7 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
     stone.add(stripe);
     stones.push({ stone, dy: Math.sin(middle), dz: -Math.cos(middle) });
     rotor.group.add(stone);
+    b.picker(stone, 'handle', stone, rotor, act);
   }
   const sun = new THREE.Mesh(new THREE.OctahedronGeometry(0.128),keystone);
   sun.position.set(0.19,0.61,0);
@@ -117,13 +118,32 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
     }
   }
 
-  // The cable draws in the arch stones even if the carved face is still turned away.
+  // Seat the cable rail in the stone pier, clear of the tower sweep.
+  const socket = new THREE.Mesh(new THREE.CylinderGeometry(.16,.22,1.77,8),moss.material);
+  socket.position.set(.86,-.665,z+.91);
+  const ferrule = new THREE.Mesh(new THREE.CylinderGeometry(.185,.185,.075,8),gold.material);
+  ferrule.position.set(.86,.21,z+.91);
+  supports.add(socket, ferrule);
+
+  // The cable draws the aligned stones together before the tower falls.
   const tryFall = () => {
-    if (tower.isOpen || rotor.locked || rotor.inTransit || rotor.stepIndex !== 0 ||
+    if (tower.isOpen || drive !== 1 || rotor.inTransit || rotor.stepIndex !== 0 ||
         latch.inTransit || latch.index !== 1) return;
     rotor.locked = latch.locked = true;
     paint.color.setHex(0xfff6b0);
     nearPaint.color.copy(paint.color);
+    // The spent catch retracts into its sleeve with the falling tower.
+    const top = latch.rail.position.y;
+    new TWEEN.Tween({ t:0 }).to({ t:1 },620)
+      .easing(TWEEN.Easing.Cubic.InOut)
+      .onUpdate(({t}) => {
+        latch.rail.scale.y = 1-.9*t;
+        latch.rail.position.y = top - .56*t;
+        socket.position.y = -.665 - .34*t;
+        ferrule.position.y = .21 - .34*t;
+      })
+      .onComplete(() => { latch.group.visible = latch.rail.visible = false; })
+      .start();
     tower.setOpen(true, 880);
   };
   const latch = pull(b, act, 'tower_latch', [0.86,1.24,z+1], {
@@ -136,7 +156,16 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
     },
     arrive: tryFall
   });
-  rotor.onChange = () => { pose(); tryFall(); };
+  // Low water exposes two separate drive shafts. The east socket turns
+  // the arch. The central socket takes over the cable after alignment.
+  let drive = -1;
+  const syncDrive = () => {
+    const turn = !tower.isOpen && drive === 0;
+    const pull = !tower.isOpen && drive === 1 && !rotor.inTransit && rotor.stepIndex === 0;
+    if (rotor.locked === turn) rotor.locked = !turn;
+    if (latch.locked === pull) latch.locked = !pull;
+  };
+  rotor.onChange = () => { pose(); syncDrive(); };
   return {
     updateVisibility(position) {
       if (!position) return;
@@ -146,8 +175,9 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
       nearStone.depthWrite = nearPaint.depthWrite = opacity === 1;
     },
     busy() { return rotor.inTransit || latch.inTransit || tower.inTransit; },
-    setLowTide(low) {
-      rotor.locked = latch.locked = !low || tower.isOpen;
+    setDrive(station) {
+      drive = station;
+      syncDrive();
     },
     passable() { return tower.isOpen && !tower.inTransit; }
   };

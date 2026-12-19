@@ -123,13 +123,28 @@ export class Picker {
     return best;
   }
 
-  pick({ builder, activeAct = 0, idaTileId = null, clientX = null, clientY = null, isTouch = false } = {}) {
+  pick(options = {}) {
+    const hit = this.pickSurface(options);
+    const { builder, activeAct = 0, clientX, clientY, isTouch } = options;
+    if (!builder || clientX == null || clientY == null) return hit;
+    // A hollow dial centre may hit the floor beneath it. Keep the tap
+    // result intact while assigning drags within the hub to the dial.
+    const cell = this.domElement.getBoundingClientRect().height * this.camera.zoom /
+      (this.camera.top - this.camera.bottom);
+    const hub = this.findNearbyHandle(builder, activeAct, clientX, clientY, Math.min(isTouch ? 9 : 6, cell * .17));
+    if (!hub || hub.picker === hit?.picker) return hit;
+    hub.tap = hit?.tap || (hit?.picker.ref?.userData?.tileId ? hit.picker.ref : null);
+    return hub;
+  }
+
+  pickSurface({ builder, activeAct = 0, idaTileId = null, clientX = null, clientY = null, isTouch = false } = {}) {
     if (!builder) return null;
     this._ensureCache(builder, activeAct);
     const toCam = new THREE.Vector3();
     this.camera.getWorldDirection(toCam).negate();
     const isBackFacingWall = (p) => {
       if (!p || (p.kind !== 'tile' && p.kind !== 'portal' && p.kind !== 'both')) return false;
+      if (p.object.userData.flipDeck) return false;
       const tileId = p.ref && p.ref.userData && p.ref.userData.tileId;
       const node = tileId ? builder.graph.nodes.get(tileId) : null;
       return !!(node && node.normal && node.normal.y < 0.99 && node.normal.dot(toCam) < -0.05);
@@ -140,9 +155,31 @@ export class Picker {
       if (this.isPickerActive(p, activeAct)) activeObjects.push(p.object);
     }
     const hits = this.raycaster.intersectObjects(activeObjects, true);
-
     if (hits.length) {
       const topDist = hits[0].distance;
+      // Keep the drag target and the tap target separate when a dial overlaps
+      // a landing. Only a ray through the centre of reachable paving qualifies.
+      let central = null;
+      if (idaTileId && clientX != null && clientY != null) {
+        const rect = this.domElement.getBoundingClientRect();
+        const scale = rect.height * this.camera.zoom / (this.camera.top - this.camera.bottom);
+        let best = .19 * scale;
+        for (const h of hits) {
+          let o = h.object;
+          while (o && !this._pickerMap.has(o)) o = o.parent;
+          const p = this._pickerMap.get(o);
+          const id = p?.ref?.userData?.tileId;
+          if (!id || id === idaTileId || isBackFacingWall(p)) continue;
+          const pos = builder.graph.pos(id);
+          if (!pos) continue;
+          const sc = this.worldToScreen(pos);
+          const d = Math.hypot(clientX - sc.x, clientY - sc.y);
+          // Equal projections keep the frontmost surface despite floating point noise.
+          if (d >= best - 1e-5 || !builder.graph.findPath(idaTileId, id)) continue;
+          central = { picker:p, distance:h.distance, point:h.point };
+          best = d;
+        }
+      }
       // 1. Prefer handles only if the handle is at or near the frontmost hit (not occluded behind terrain)
       for (const h of hits) {
         if (h.distance > topDist + 0.65) break;
@@ -150,10 +187,11 @@ export class Picker {
         while (o && !this._pickerMap.has(o)) o = o.parent;
         const p = o ? this._pickerMap.get(o) : null;
         if (p && p.kind === 'handle') {
-          return { picker: p, distance: h.distance, point: h.point };
+          return { picker: p, distance: h.distance, point: h.point, tap: central?.picker.ref };
         }
       }
 
+      if (central) return central;
       // 2. Collect unique candidate pickers along the ray in depth order
       const candidates = [];
       const seen = new Set();
@@ -182,10 +220,7 @@ export class Picker {
         // hit on its deck wins over the expanded touch radius of a nearby grip.
         const front = candidates[0].picker;
         if (front.kind === 'both' && front.mechanism && !front.mechanism.locked) return candidates[0];
-        if (isTouch) {
-          const nearHandle = this.findNearbyHandle(builder, activeAct, clientX, clientY, 34);
-          if (nearHandle) return nearHandle;
-        }
+        // A direct hit on a closed deck must not drag an unrelated nearby grip.
         return candidates[0];
       }
     }
@@ -195,8 +230,6 @@ export class Picker {
       const grip = this.findOrbitGrip(builder, activeAct, clientX, clientY, isTouch);
       if (grip) return grip;
       const nearHandle = this.findNearbyHandle(builder, activeAct, clientX, clientY, isTouch ? 46 : 26);
-      if (nearHandle) return nearHandle;
-
       const fromId = idaTileId;
       let bestReachable = null;
       let bestReachDist = isTouch ? 42 : 26;
@@ -213,7 +246,9 @@ export class Picker {
         const sc = this.worldToScreen(pos);
         const d = Math.hypot(clientX - sc.x, clientY - sc.y);
         const portalReady = p.kind === 'portal' && tileId === fromId && !!builder.graph.getPortalTarget(tileId);
-        if ((portalReady || (fromId && tileId !== fromId)) && d < bestReachDist) {
+        if ((portalReady || (fromId && tileId !== fromId)) &&
+            (d < bestReachDist - 1e-5 || (bestReachable && Math.abs(d - bestReachDist) < 1e-5 &&
+              pos.dot(toCam) > bestReachable.point.dot(toCam)))) {
           const path = portalReady ? [fromId] : builder.graph.findPath(fromId, tileId);
           if (portalReady || (path && path.length >= 2)) {
             bestReachDist = d;
@@ -224,6 +259,14 @@ export class Picker {
           bestAnyDist = d;
           bestAny = { picker: p, distance: 0, point: pos };
         }
+      }
+      // A small or recessed walking surface can miss the ray entirely.
+      // Its centre must beat the generous touch halo of a neighbouring dial.
+      if (nearHandle) {
+        const height = this.domElement.getBoundingClientRect().height;
+        const cell = height * this.camera.zoom / (this.camera.top - this.camera.bottom);
+        if (bestReachable && bestReachDist < .24 * cell) return bestReachable;
+        return nearHandle;
       }
       if (bestReachable) return bestReachable;
       if (bestAny) return bestAny;
