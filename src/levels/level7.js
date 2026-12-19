@@ -532,8 +532,9 @@ export const level7 = {
       dialColor: 0x735622, trimColor: 0xffe49c, lockRingColor: 0xe6b655,
       act: 3
     }).attach(act3.group);
+    const eastSetback = .225;
     buildPalaceWallWing(a3EastWing, {
-      height: 3, width: 1, wallPal: sand, trimPal: gold, floorPal: ivory, roofPal: sand,
+      height: 3, width: 1, setback: eastSetback, wallPal: sand, trimPal: gold, floorPal: ivory, roofPal: sand,
       floorPrefix: 'a3_ew'
     });
     a3EastWing.locked = true;
@@ -559,12 +560,19 @@ export const level7 = {
         const d = (n-(count-1)/2)*.253;
         const stone = new THREE.Mesh(new THREE.BoxGeometry(.164,.02,.164),palette.material);
         stone.rotation.y=Math.PI/4;
-        stone.position.set(x+d,.015,-1);
+        stone.position.set(x+d,.015,x>0 ? -.83 : -1);
         carriage.add(stone);
         const key = stone.clone();
         key.position.set(-.018*x,.54+d,0);
         key.rotateOnWorldAxis(new THREE.Vector3(0,0,1),Math.PI/2);
         wing.leaf.add(key);
+        // Only the outside of the east wing faces the court camera.
+        // Repeat the two inlays in its niche before the runway unfolds.
+        if (wing===a3EastWing) {
+          const outer = key.clone();
+          outer.position.set(.951,1.12+d,-eastSetback);
+          wing.leaf.add(outer);
+        }
       }
     }
     balanceWing(a3WestWing,'a3_court_e',1,rose,3);

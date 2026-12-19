@@ -47,6 +47,7 @@ export function browserRoutes(detours, reverse) {
       ['west5', 'west5 #rook_pillar -rook_pillar']);
     routes[6] = reroute(routes[6],
       ['#west_wall', '#west_wall -west_wall #west_wall'],
+      ['act2_portal a3_center_n', 'act2_portal a3_court_e a3_court_w a3_center_n'],
       ['sw_corner -west_wing2 north_terrace', 'sw_corner s_batt_0 #totem2_ferry:1 #totem2_ferry:2 -west_wing2 north_terrace #totem2_ferry:1 #totem2_ferry:3'],
       ['-a3_west_wing #totem3_ferry:0 #totem3_ferry:2 -a3_east_wing', '#totem3_ferry:0 #totem3_ferry:2 -a3_east_wing #totem3_ferry:0 #totem3_ferry:1 -a3_west_wing']);
     routes[7] = reroute(routes[7],

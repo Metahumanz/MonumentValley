@@ -271,6 +271,7 @@ export function buildWingStructure(wing, {
 export function buildPalaceWallWing(wing, {
   height = 3,
   width = 3,
+  setback = 0,
   wallPal,
   trimPal,
   floorPal,
@@ -278,7 +279,13 @@ export function buildPalaceWallWing(wing, {
   floorPrefix = 'fw',
   roofPrefix = null
 } = {}) {
-  const leaf = wing.leaf;
+  // Recess the stonework from a landing on the camera side. The hinge,
+  // wheel and line of travel stay on the centre line of the causeway.
+  const leaf = setback ? new THREE.Group() : wing.leaf;
+  if (setback) {
+    wing.leaf.add(leaf);
+    leaf.position.z = -setback;
+  }
   leaf.userData.rigidParts = true;
   const trimMat = trimPal ? trimPal.material : wallPal.material;
   const floorMat = (floorPal || wallPal).material;
@@ -340,8 +347,10 @@ export function buildPalaceWallWing(wing, {
       leaf.add(niche);
     }
     for (const sideZ of [-(width / 2 - 0.10), +(width / 2 - 0.10)]) {
-      const bal = new THREE.Mesh(facet(new THREE.BoxGeometry(0.14, height - 0.10, 0.14)), trimMat);
-      bal.position.set(0.01 * dir, height * 0.5, sideZ);
+      const flush = setback && sideZ>0;
+      const edge = flush ? .09 : .14;
+      const bal = new THREE.Mesh(facet(new THREE.BoxGeometry(edge, height - 0.10, edge)), trimMat);
+      bal.position.set((flush ? -.06 : .01)*dir, height*.5, sideZ);
       leaf.add(bal);
     }
 

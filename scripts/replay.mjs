@@ -1141,9 +1141,30 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
             const ray=new THREE.Raycaster(pos.clone().addScaledVector(dir,50),dir.negate(),0,49.95);
             assert.equal(ray.intersectObjects(solids,false).length,0,'Obscured mooring '+pos.toArray());
           }
+          // A player scouting the two landings before lowering either
+          // wing needs to see the head and shoulders on both approaches.
+          for (const bank of ['a3_court_e','a3_court_w']) for (const h of [.36,.62]) {
+            for (const offset of [-.17,0,.17]) {
+              const dir=game.cameraRig.getCamDir();
+              const pos=lvlGraph.pos(bank).clone().add(new THREE.Vector3(0,h,0))
+                .addScaledVector(new THREE.Vector3(1,0,-1).normalize(),offset);
+              const ray=new THREE.Raycaster(pos.clone().addScaledVector(dir,50),dir.negate(),0,49.95);
+              assert.equal(ray.intersectObjects(solids,false).length,0,'Obscured traveller '+[bank,h,offset]);
+            }
+          }
         }
         const west = mechanisms.find(m=>m.id==='a3_west_wing');
         const east = mechanisms.find(m=>m.id==='a3_east_wing');
+        if (east.isOpen) {
+          east.leaf.updateWorldMatrix(true,true);
+          const paving=[];
+          east.leaf.traverseVisible(o=>{ if (o.isMesh && o.material.visible) paving.push(o); });
+          for (const tile of east.tiles) for (const z of [-.16,0,.16]) {
+            const foot=lvlGraph.pos(tile.id).clone().add(new THREE.Vector3(0,.1,z));
+            const ray=new THREE.Raycaster(foot,new THREE.Vector3(0,-1,0),0,.17);
+            assert.ok(ray.intersectObjects(paving,false).length,'Unsupported foot on '+[tile.id,z]);
+          }
+        }
         for (const [m,tile] of [[west,'a3_court_e'],[east,'a3_court_w']]) {
           assert.equal(lvlGraph.blocked.has(tile),m.isOpen);
           assert.equal(lvlGraph.isLinked('a3_center_n',tile),!m.isOpen);

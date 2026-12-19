@@ -684,7 +684,8 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     if (pointer && action.startsWith('@') && g.cameraRig.viewIndex !== Number(action.slice(1))) {
       throw Error('Orbit did not settle at ' + action + ' in chapter ' + id);
     }
-    if (pointer && ['db_tile','sanc_1','sum_db','a2_db'].includes(action)) {
+    if (pointer && ['db_tile','sanc_1','sum_db','a2_db','a3_court_e','a3_court_w'].includes(action)) {
+      if (g.ida.currentTileId !== action) throw Error('Missed return to '+action);
       g._onFrame(time,.02);
       frames.push({ name: 'return-' + action, png: g.renderer.domElement.toDataURL().split(',')[1] });
     }
