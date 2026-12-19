@@ -147,7 +147,7 @@ export const level6 = {
       builder: b, id: 'rook_pillar', position: new THREE.Vector3(-2, 0, 3),
       axis: 'y', positions: [0, 2], initialIndex: 0,
       gripStyle: 'dots', gripAxis: 'y', gripDots: 4,
-      handlePalette: 'plum', handleOffset: { x: 0.48, y: 0.85, z: 0, rotY: Math.PI / 2, fixed: true },
+      handlePalette: 'plum', handleOffset: { x: 0.48, y: 0.85, z: -.34, rotY: Math.PI / 2, fixed: true },
       handleColor: 0xffd54f,
       noRiderMove: false,
       act: 1
@@ -155,7 +155,7 @@ export const level6 = {
     rookPillar.addTile(0, 0, 1, 'pil_low_s', amber, { thickness: 0.34 });
     rookPillar.addTile(0, 0, 0, 'pil_low_n', gold, { thickness: 0.34 });
     rookPillar.group.add(slidingArchTower({
-      lengthZ: 2, shaftDepth: 5.5, roofHeight: 1.85, pal: plum, roofPal: night, trimPal: gold
+      lengthZ: 2, shaftDepth: 5.5, roofHeight: 1.85, pal: plum, roofPal: night, trimPal: gold, pilaster: 'none'
     }));
     g.block('pil_low_n');
 
@@ -509,6 +509,7 @@ export const level6 = {
         },
         triggerNow() {
           if (ctrl.moving) return;
+          crow.prepareTurn(null);
           const next = pickNext(ctrl, true);
           if (next) ctrl.stepTo(next);
           else ctrl.waitTimer = 0;
@@ -517,6 +518,7 @@ export const level6 = {
           if (ctrl.moving) return;
           const next = pickNext(ctrl, false);
           if (!next) {
+            crow.prepareTurn(null);
             ctrl.waitTimer = 0;
             ctrl.lookTimer += dt;
             if (ctrl.lookTimer >= 2.2) {
@@ -533,7 +535,12 @@ export const level6 = {
           }
           ctrl.lookTimer = 0;
           ctrl.waitTimer += dt;
-          if (ctrl.waitTimer >= getPause(ctrl)) ctrl.stepTo(next);
+          const pause = getPause(ctrl);
+          if (ctrl.waitTimer >= pause) ctrl.stepTo(next);
+          else if (pause >= 2 && pause-ctrl.waitTimer < 1) {
+            // A one-second wind-up is part of the existing dwell time.
+            crow.prepareTurn(getPos(next), THREE.MathUtils.smoothstep(ctrl.waitTimer,pause-1,pause-.18));
+          }
         }
       };
       return ctrl;
@@ -862,6 +869,7 @@ export const level6 = {
         const pair=act1.group.visible?[crow1,crow2]:[crowA,crowB];
         pair.forEach((ctrl,i)=>{
           [ctrl.cell,ctrl.prevCell]=birds[i];
+          ctrl.crow.prepareTurn(null);
           ctrl.waitTimer=0;
         });
         if(act1.group.visible) {

@@ -1287,8 +1287,15 @@ game.reframe(game.levelRuntime.frame || {}, 0);
   game.tapTile('plate'); settle();
   shuttle.step(1); settle();
   assert.ok(!g6.blocked.has('gate_stone'), 'Crow #1 should press hold_plate when shuttle connects');
+  const guide = game.builder.acts.get(1).group.children.find(o=>o.name==='Crow' && o.position.x===1);
+  const torso = guide.getObjectByName('CrowTorso');
+  assert.equal(torso.rotation.x,0);
   // Leave shuttle connected past pause window: Crow #1 walks back off and gate_stone drops
-  advance(2.8);
+  advance(2.2);
+  assert.ok(torso.rotation.x>.1 && guide.position.z===4, 'Crow leans before departing');
+  assert.ok(game.input.canOperateMechanism(shuttle) && !g6.blocked.has('gate_stone'));
+  advance(.6);
+  assert.equal(torso.rotation.x,0);
   assert.ok(g6.blocked.has('gate_stone'), 'Crow #1 must walk back off hold_plate if shuttle stays connected');
   // Wait for Crow #1 to patrol back onto hold_plate, then cut off shuttle -> stays trapped!
   advance(1.2);
@@ -1296,6 +1303,7 @@ game.reframe(game.levelRuntime.frame || {}, 0);
   shuttle.step(-1); settle();
   advance(4.2);
   assert.ok(!g6.blocked.has('gate_stone'), 'Crow #1 must remain trapped on hold_plate when shuttle is pulled away');
+  assert.equal(torso.rotation.x,0, 'Do not signal a return with a broken path');
 
   // Act II: Crow B and Crow A escape if connected, stay trapped if cut off
   game.setActImmediate(2);

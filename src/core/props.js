@@ -1281,13 +1281,25 @@ export function slidingArchTower({
     }
   }
 
-  // Carved upper arch crown & side buttress piers clearing the central walk corridor
+  // Three piers support a corner canopy. A short corbel on each
+  // shoulder leaves the near corner open so both riders stay visible.
   const clearH = Math.max(1.25, roofHeight - 0.45);
   for (const sx of [-0.36, 0.36]) {
     for (const sz of [zCenter - (lengthZ * 0.5 - 0.16), zCenter + (lengthZ * 0.5 - 0.16)]) {
+      if (sx > 0 && sz > zCenter) continue;
       const pier = solid(new THREE.BoxGeometry(0.14, clearH, 0.18), baseP);
       pier.position.set(sx, deckTop + clearH / 2, sz);
       g.add(pier);
+      const cap = solid(new THREE.BoxGeometry(.174,.072,.214),trimP);
+      cap.position.set(sx,clearH-.17,sz);
+      g.add(cap);
+      if (sx > 0 || sz > zCenter) {
+        const brace = solid(new THREE.BoxGeometry(.124,.42,.124),baseP);
+        if (sx > 0) brace.rotation.x = Math.PI/4;
+        else brace.rotation.z = -Math.PI/4;
+        brace.position.set(sx + (sx < 0 ? .14 : 0), clearH-.145, sz + (sx > 0 ? .14 : 0));
+        g.add(brace);
+      }
     }
   }
 

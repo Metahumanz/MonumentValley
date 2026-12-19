@@ -617,6 +617,10 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         window.motionTick();
         time+=.02;
         g.levelRuntime.update(time,.02);
+        if (waiting && frame === 109) {
+          g._onFrame(time,0);
+          frames.push({name:'guard-turn',png:canvas.toDataURL().split(',')[1]});
+        }
         if(waiting&&!g.builder.graph.blocked.has('hold_plate'))break;
       }
       settleProbe();

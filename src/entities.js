@@ -1254,6 +1254,7 @@ export class Crow {
     const beakPal = makePalette(0xffb300, { plain: true, aoStrength: 0.04 });
 
     this.torso = new THREE.Group();
+    this.torso.name = 'CrowTorso';
     this.group.add(this.torso);
     this.wings = [];
     this.feet = [-1, 1].map(side => {
@@ -1303,6 +1304,11 @@ export class Crow {
     beak.position.set(0, -0.005, 0.12);
     head.add(beak);
     this.head = head;
+    for (const side of [-1,1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(.019,8,6), beakPal.material);
+      eye.position.set(side*.066,.016,.05);
+      head.add(eye);
+    }
 
     const tail = new THREE.Mesh(facet(new THREE.ConeGeometry(0.1, 0.24, 6)), cloak.material);
     tail.rotation.x = -Math.PI / 2.5;
@@ -1322,6 +1328,27 @@ export class Crow {
         }
       }
     }
+  }
+
+  // Lead a reversal with the beak and unfold the wings while both
+  // claws are still planted. The lever remains usable for this pose.
+  prepareTurn(target, amount = 0) {
+    if (!amount && !this.anticipating) return;
+    this.anticipating = amount > 0;
+    let side = 0;
+    if (target) {
+      const d = this.group.position;
+      side = Math.sign(shortestTurn(Math.atan2(target.x-d.x,target.z-d.z)-this.group.rotation.y));
+    }
+    this.head.rotation.y = side * amount * 1.19;
+    this.torso.rotation.x = .12 * amount;
+    this.torso.position.y = -.028 * amount;
+    this.wings.forEach((wing,i) => {
+      const sign = i ? 1 : -1;
+      wing.position.x = sign * (.14 + .073*amount);
+      wing.position.y = .30 + .12*amount;
+      wing.rotation.z = sign * (.22 + .95*amount);
+    });
   }
 
   squawk() {
@@ -1345,6 +1372,7 @@ export class Crow {
 
   marchTo(b, arrive) {
     if (this.isMoving) return;
+    this.prepareTurn(null);
     const a = this.group.position.clone();
     const dx = b.x - a.x, dz = b.z - a.z;
     const distance = Math.hypot(dx, dz);
