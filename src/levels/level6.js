@@ -47,6 +47,7 @@ export const level6 = {
   subtitle: 'The Rookery',
   description: '搭桥引鸦，断路困守，双印齐明方启断桥。',
   theme: {
+    grip: 'gem',
     masonry: 'star', shadow: 0x211b4d, breeze: 0.52,
     skyTop: '#241d3c', skyBottom: '#6b4870', accent: '#ffb454',
     haze: '#3c2c55', hazeAmount: 0.24
@@ -217,22 +218,22 @@ export const level6 = {
     g.rule(['rf_s', actPortal], () => roostFlip.stepIndex === 2);
 
     // Act I decor & water
-    b.decor(dome({ radius: 0.36, height: 0.58, bodyPal: plum, gold: 0xffd489 }),
+    b.decor(dome({ roof: 'rook', radius: 0.36, height: 0.58, bodyPal: plum, gold: 0xffd489 }),
       { x: 1, y: 2, z: 0, w: 0.72, h: 0.88, d: 0.72, name: 'galleryDome', act: 1 });
     const cradlePost1 = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.22, 1.25, 10), gold.material);
     cradlePost1.position.set(-2, 0.08, -3);
     act1.group.add(cradlePost1);
 
-    b.decor(dome({ radius: 0.48, height: 1.3, bodyPal: plum, gold: 0xffd489 }),
+    b.decor(dome({ roof: 'rook', radius: 0.48, height: 1.3, bodyPal: plum, gold: 0xffd489 }),
       { x: 5, y: 0, z: -1, w: 0.96, h: 1.8, d: 0.96, name: 'startDome', act: 1 });
     b.decor(lantern({ color: 0xffb454, post: 0.55 }),
       { x: 4, y: 0, z: -1, w: 0.4, h: 1.0, d: 0.4, name: 'lampStart', act: 1 });
     b.decor(lantern({ color: 0xffb454, post: 0.55 }),
       { x: 0, y: 2, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lamp5', act: 1 });
-    b.decor(dome({ radius: 0.44, height: 1.15, bodyPal: plum, gold: 0xffd489 }),
+    b.decor(dome({ roof: 'rook', radius: 0.44, height: 1.15, bodyPal: plum, gold: 0xffd489 }),
       { x: 0, y: 1, z: 0, w: 0.9, h: 1.65, d: 0.9, name: 'courtDome', act: 1 });
 
-    b.decor(dome({ radius: 0.46, height: 1.25, bodyPal: plum, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'rook', radius: 0.46, height: 1.25, bodyPal: plum, gold: 0xffe0a0 }),
       { x: -2, y: 1, z: -6, w: 0.92, h: 1.75, d: 0.92, name: 'roostDome', act: 1 });
     b.decor(minaret({ height: 1.35, radius: 0.21, pal: plum, gold: 0xffd98a }),
       { x: -1, y: 1, z: -5, w: 0.56, h: 1.9, d: 0.56, name: 'roostSpire', act: 1 });
@@ -425,11 +426,11 @@ export const level6 = {
     cradlePost2.position.set(-2, 1.08, -3);
     act2.group.add(cradlePost2);
 
-    b.decor(dome({ radius: 0.44, height: 1.15, bodyPal: plum, gold: 0xffd489 }),
+    b.decor(dome({ roof: 'rook', radius: 0.44, height: 1.15, bodyPal: plum, gold: 0xffd489 }),
       { x: 5, y: 0, z: 2, w: 0.9, h: 1.65, d: 0.9, name: 'a2StartDome', act: 2 });
     b.decor(lantern({ color: 0xffb454, post: 0.65 }),
       { x: 3, y: 2, z: -1, w: 0.44, h: 1.1, d: 0.44, name: 'a2EastLantern', act: 2 });
-    b.decor(dome({ radius: 0.38, height: 0.78, bodyPal: plum, gold: 0xffd489 }),
+    b.decor(dome({ roof: 'rook', radius: 0.38, height: 0.78, bodyPal: plum, gold: 0xffd489 }),
       { x: 0, y: 2, z: -3, w: 0.78, h: 1.12, d: 0.78, name: 'a2NorthPlinth', act: 2 });
     const a2SouthHoldProp = holdPlate({ color: 0xffd54f, pal: gold });
     b.decor(a2SouthHoldProp, { x: 0, y: 2, z: 1, w: 0.88, h: 0.2, d: 0.88, name: 'a2SouthHoldProp', soft: true, act: 2 });
@@ -444,7 +445,7 @@ export const level6 = {
 
     b.decor(goalAltar({ gem: 0xffc266, pal: amber, halo: 0xfff0d0 }),
       { x: -2, y: 2, z: -5, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 2 });
-    b.decor(dome({ radius: 0.46, height: 1.25, bodyPal: plum, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'rook', radius: 0.46, height: 1.25, bodyPal: plum, gold: 0xffe0a0 }),
       { x: -2, y: 2, z: -6, w: 0.92, h: 1.75, d: 0.92, name: 'a2GoalDome', act: 2 });
     b.decor(minaret({ height: 1.35, radius: 0.21, pal: plum, gold: 0xffd98a }),
       { x: -1, y: 2, z: -6, w: 0.56, h: 1.9, d: 0.56, name: 'a2GoalSpire', act: 2 });

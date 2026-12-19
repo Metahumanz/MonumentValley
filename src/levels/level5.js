@@ -11,7 +11,7 @@
 
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal,
-  portalDoor, goalAltar, cypress, banner, water, gearRing, lotusBeacon,
+  portalDoor, goalAltar, cypress, banner, water, towerFoot, gearRing, lotusBeacon,
   waterfallRibbon, windmillSail, opticalMarker
 } from '../core/props.js';
 import { orbitControl } from '../core/orbitControls.js';
@@ -24,6 +24,7 @@ export const level5 = {
   subtitle: 'The Labyrinth',
   description: '齿轮分离，两条路在高台交汇。',
   theme: {
+    grip: 'cog',
     masonry: 'tide', shadow: 0x334f52, breeze: 0.81,
     skyTop: '#e7f3ea', skyBottom: '#b6d9c6', accent: '#2f7d5c',
     haze: '#d3ead9', hazeAmount: 0.16
@@ -136,15 +137,15 @@ export const level5 = {
     const sealProp = pressurePlate({ color: 0x2f7d5c, pal: gold });
     b.decor(sealProp, { x: -1, y: 4, z: -5, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true, act: 1 });
 
-    b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: jade, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'turbine', radius: 0.46, height: 1.15, bodyPal: jade, gold: 0xffe0a0 }),
       { x: -1, y: 4, z: -6, w: 0.92, h: 1.65, d: 0.92, name: 'bellDome', act: 1 });
     b.decor(lantern({ color: 0xbdf0d2, post: 0.5 }),
       { x: -2, y: 4, z: -4, w: 0.4, h: 0.95, d: 0.4, name: 'bellLamp', act: 1 });
-    b.decor(dome({ radius: 0.48, height: 1.25, bodyPal: jade, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'turbine', radius: 0.48, height: 1.25, bodyPal: jade, gold: 0xffe0a0 }),
       { x: 1, y: 3, z: -8, w: 0.96, h: 1.75, d: 0.96, name: 'skyDome', noFrame: true, act: 1 });
     b.decor(minaret({ height: 1.55, radius: 0.24, pal: jade, gold: 0xffd98a }),
       { x: -3, y: 3, z: 0, w: 0.65, h: 2.1, d: 0.65, name: 'skySpire', noFrame: true, act: 1 });
-    b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: moss, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'turbine', radius: 0.44, height: 1.05, bodyPal: moss, gold: 0xffe0a0 }),
       { x: 9, y: 5, z: -5, w: 0.9, h: 1.55, d: 0.9, name: 'topDome', act: 1 });
     b.decor(lantern({ color: 0xbdf0d2, post: 0.45 }),
       { x: 8, y: 5, z: -6, w: 0.4, h: 0.9, d: 0.4, name: 'summitLampR', act: 1 });
@@ -200,6 +201,8 @@ export const level5 = {
     const goalCell = escher.cell(11, 4, -1, { id: 'goal', palette: 'gold' });
     escher.cell(11, 4, -2, { walkable: false });
     escher.cell(12, 4, -1, { walkable: false });
+    vault.cell(11, 3, -1, { walkable: false, palette: 'moss' });
+    towerFoot(act2.group, 11, -3.4, -1, jade, b.get('gold'));
 
     const sky2 = b.terrain({ name: 'sky2', palette: 'deep', baseY: -12, act: 2 });
     sky2.cell(-2, 2, -5, { walkable: false });
@@ -316,18 +319,18 @@ export const level5 = {
 
     b.decor(goalAltar({ gem: 0x9fe8c2, pal: jade, halo: 0xeefff4 }),
       { x: 11, y: 4, z: -1, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true, act: 2 });
-    b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: jade, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'turbine', radius: 0.46, height: 1.15, bodyPal: jade, gold: 0xffe0a0 }),
       { x: 12, y: 4, z: -1, w: 0.92, h: 1.65, d: 0.92, name: 'a2GoalDome', act: 2 });
     b.decor(lantern({ color: 0xbdf0d2, post: 0.45 }),
       { x: 11, y: 4, z: -2, w: 0.4, h: 0.9, d: 0.4, name: 'a2GoalLamp', act: 2 });
     [[7, 2, -3], [10, 4, -1]].forEach(([mx, my, mz], i) => {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l5Opt2_${i}`, soft: true, act: 2 });
     });
-    b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: moss, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'turbine', radius: 0.44, height: 1.05, bodyPal: moss, gold: 0xffe0a0 }),
       { x: 3, y: 0, z: -5, w: 0.9, h: 1.55, d: 0.9, name: 'a2ClutchDome', act: 2 });
     b.decor(cypress({ height: 1.35, color: 0x5f9c86 }),
       { x: -1, y: 0, z: 2, w: 0.56, h: 1.35, d: 0.56, name: 'a2Tree1', act: 2 });
-    b.decor(dome({ radius: 0.48, height: 1.25, bodyPal: jade, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'turbine', radius: 0.48, height: 1.25, bodyPal: jade, gold: 0xffe0a0 }),
       { x: -2, y: 2, z: -5, w: 0.96, h: 1.75, d: 0.96, name: 'a2SkyDome', noFrame: true, act: 2 });
 
     const water2 = water({ size: 36, deep: 0x245a55, shallow: 0x7cb8ad, opacity: 0.92 });

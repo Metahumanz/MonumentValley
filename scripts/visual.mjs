@@ -371,6 +371,15 @@ async function motionFrames(id, route, pointer, probe) {
         age.set(action,tick);
         if (tick % 12 === 1) names.push(action + '-' + String(tick).padStart(2,'0'));
       }
+      // Inspect both ends of each gravity bend, independent of path length.
+      if (probe && (id===9 || id===10) && /^[a-z]/.test(action)) {
+        const up = new THREE.Vector3(0,1,0).applyQuaternion(g.ida.group.quaternion);
+        if (up.y > .12 && up.y < .97) {
+          const phase = Math.floor(up.y*3);
+          const tag = 'bend-'+action+'-'+phase;
+          if (!seen.has(tag)) { names.push(tag); seen.add(tag); }
+        }
+      }
       if (id===9 && action==='#wall_clock' && n%6===0) names.push('clock-'+n);
       if (id === 8 && action === 'act_portal' && g.builder.group.children.some(o => o.name === 'raft')) {
         const tick = (age.get('raft') || 0) + 1;

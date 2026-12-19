@@ -5,7 +5,7 @@
 // and transfers control to B and the summit arm. The clutch also raises the final keystone.
 
 import {
-  dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, goalAltar, cypress, banner, water,
+  dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, goalAltar, cypress, banner, water, towerFoot, arch,
   couplingCollar, monolithCounterweightLift, lotusBeacon, opticalMarker
 } from '../core/props.js';
 import { orbitControl } from '../core/orbitControls.js';
@@ -18,6 +18,7 @@ export const level4 = {
   subtitle: 'The Spire',
   description: '一端升起，另一端沉入影中；旋动高塔，虚空亦成台阶。',
   theme: {
+    grip: 'barrel',
     masonry: 'sandstone', shadow: 0x7f3d39, breeze: 1.18,
     skyTop: '#fdeee2', skyBottom: '#f3c9a8', accent: '#c9663f',
     haze: '#f7dcc6', hazeAmount: 0.15
@@ -199,12 +200,12 @@ export const level4 = {
     const altar = goalAltar({ gem: 0xffc061, pal: rust, halo: 0xfff0d8 });
     b.decor(altar, { x: 8, y: 6, z: -10, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true });
 
-    b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: rust, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'bell', radius: 0.44, height: 1.05, bodyPal: rust, gold: 0xffe0a0 }),
       { x: 2, y: 2, z: 0, w: 0.9, h: 1.55, d: 0.9, name: 'colDome' });
     b.decor(pillar({ height: 1.1, radius: 0.18, pal: clay }),
       { x: 10, y: 4, z: 0, w: 0.46, h: 1.1, d: 0.46, name: 'eastPillar' });
 
-    b.decor(dome({ radius: 0.48, height: 1.2, bodyPal: rust, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'bell', radius: 0.48, height: 1.2, bodyPal: rust, gold: 0xffe0a0 }),
       { x: 1, y: 3, z: -3, w: 0.96, h: 1.7, d: 0.96, name: 'skyDome', noFrame: true });
     b.decor(minaret({ height: 1.4, radius: 0.24, pal: rust, gold: 0xffd98a }),
       { x: -3, y: 2, z: -2, w: 0.65, h: 2.0, d: 0.65, name: 'skySpire', noFrame: true });
@@ -224,6 +225,38 @@ export const level4 = {
 
     const waterMesh = water({ size: 34, deep: 0x3f8f92, shallow: 0xa8ded2, opacity: 0.9 });
     waterMesh.position.y = -3.4;
+    // Compression arches tie the far abutments to the turning island.
+    // No flat parapet on top: the optical path is several storeys above.
+    function flyingArch(x,z,ex,ez,spring,rise) {
+      const span = Math.hypot(ex-x,ez-z);
+      const rib = arch({span,spring,thick:.61,depth:.82,pal:clay});
+      rib.scale.y = rise / (spring + span/2 + .305);
+      rib.position.set((x+ex)/2,-3.52,(z+ez)/2);
+      rib.rotation.y = Math.atan2(z-ez,ex-x);
+      b.group.add(rib);
+      const wedge = new THREE.Mesh(new THREE.CylinderGeometry(.44,.3,.48,4),rust.material);
+      wedge.rotation.y = Math.PI/4;
+      wedge.scale.z = 1.6;
+      wedge.position.y = spring + span/2;
+      rib.add(wedge);
+    }
+    flyingArch(8,-10,6,-6,1.5,4.15);
+    flyingArch(-2,6,-2.5,2,.68,2.48);
+    flyingArch(-2.5,2,-3,-2,.68,2.48);
+    towerFoot(b.group,-2.5,waterMesh.position.y,2,rust,gold,.81);
+    // A splayed corbel under each cantilevered sanctuary.
+    for (const [x,y,z] of [[-2,1,6],[10,3,1],[8,5,-10]]) {
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.02,.56,1.16,8),rust.material);
+      cap.position.set(x,y-.58,z);
+      cap.rotation.y = Math.PI/8;
+      const fillet = new THREE.Mesh(new THREE.CylinderGeometry(.96,.92,.095,8),gold.material);
+      fillet.rotation.y = Math.PI/8;
+      fillet.position.set(x,y-.21,z);
+      b.group.add(cap,fillet);
+    }
+    for (const [x,z] of [[-2,6],[10,1],[8,-10],[-3,-2]]) {
+      towerFoot(b.group, x, waterMesh.position.y, z, rust, gold);
+    }
     waterMesh.userData.noFrame = true;
     b.group.add(waterMesh);
     const compass = orbitControl({
@@ -236,7 +269,7 @@ export const level4 = {
     compass.position.set(3.8, -2.55, 0.2);
     b.group.add(compass);
 
-    [[-2, 5, 0xffd54f], [8, 3, 0xffb74d], [8, -3, 0xffe0a0]].forEach(([lx, lz, col], i) => {
+    [[-3.8, 5, 0xffd54f], [8, 3, 0xffb74d], [8, -3, 0xffe0a0]].forEach(([lx, lz, col], i) => {
       b.decor(lotusBeacon({ color: col, petalColor: 0xfff3e6, scale: 0.95 }),
         { x: lx, y: -3.38, z: lz, w: 0.7, h: 0.35, d: 0.7, name: `l4Lotus_${i}`, soft: true, noFrame: true });
     });

@@ -19,6 +19,7 @@ export const level1 = {
   subtitle: 'The Garden',
   description: '转过一道石墙，尽头便生出新路。',
   theme: {
+    grip: 'round',
     masonry: 'sandstone', shadow: 0x985544, breeze: 0.83,
     skyTop: '#ffeecd', skyBottom: '#f7c489', accent: '#d96a3f',
     haze: '#ffdcb0', hazeAmount: 0.15
@@ -160,7 +161,7 @@ export const level1 = {
     sky.cell(-3, 2, -1, { walkable: false });
 
     // -------------------------------------------------------------- decor
-    b.decor(dome({ radius: 0.48, height: 1.15, bodyPal: terra, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'kiln', radius: 0.48, height: 1.15, bodyPal: terra, gold: 0xffe0a0 }),
       { x: -3, y: 2, z: 1, w: 0.96, h: 1.65, d: 0.96, name: 'startDome' });
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
       { x: -2, y: 2, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lampStart' });
@@ -170,7 +171,7 @@ export const level1 = {
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
       { x: 8, y: 2, z: 3, w: 0.4, h: 0.95, d: 0.4, name: 'lampMid', parent: risers });
 
-    b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: terra, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'kiln', radius: 0.46, height: 1.15, bodyPal: terra, gold: 0xffe0a0 }),
       { x: 7, y: 3, z: -4, w: 0.92, h: 1.65, d: 0.92, name: 'sumDome', parent: summitGroup });
     b.decor(pillar({ height: 1.2, radius: 0.2, pal: gold }),
       { x: 6, y: 3, z: -2, w: 0.5, h: 1.2, d: 0.5, name: 'sumPillar', parent: summitGroup });

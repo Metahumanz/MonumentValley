@@ -381,6 +381,19 @@ export function orbitControl({
     color: acc, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false
   });
 
+  // Recessed paving on the two solid turntables. Preserve the outer lip
+  // and leave the moving knobs as the only bright accents on the rim.
+  function paving(edges, r, y, fill, inlay) {
+    function band(inner, outer, lift, palette) {
+      const geo = new THREE.RingGeometry(inner, outer, edges, 1, Math.PI / edges);
+      const ring = solid(geo.rotateX(-Math.PI / 2), palette);
+      ring.position.y = y + lift;
+      g.add(ring);
+    }
+    band(0, r * .965, .008, fill);
+    band(r * .886, r * .91, .014, inlay);
+    band(r * .59, r * .604, .014, inlay);
+  }
   if (resolvedStyle === 'plinth_band') {
     const octR = radius / Math.cos(Math.PI / 8);
     const apron = solid(new THREE.CylinderGeometry(octR + 0.28, octR + 0.56, 1.30, 8), accentPal);
@@ -395,6 +408,7 @@ export function orbitControl({
     cornice.rotation.y = Math.PI / 8;
     cornice.position.y = 0.44;
     g.add(apron, upperPlinth, cornice);
+    paving(8, octR, .47, warmStonePal, accentPal);
   } else if (resolvedStyle === 'capstan_crank') {
     const drumOuterR = radius;
     const drum = solid(new THREE.CylinderGeometry(drumOuterR, drumOuterR + 0.18, 1.04, 16), accentPal);
@@ -402,6 +416,7 @@ export function orbitControl({
     const rimCap = solid(new THREE.CylinderGeometry(drumOuterR - 0.10, drumOuterR - 0.04, 0.14, 16), brassPal);
     rimCap.position.y = 0.24;
     g.add(drum, rimCap);
+    paving(16, radius - .16, .31, accentPal, warmStonePal);
 
     const teethCount = 24;
     for (let t = 0; t < teethCount; t++) {
@@ -480,12 +495,12 @@ export function orbitControl({
   } else if (resolvedStyle === 'floating_armillary') {
     // Open floating astrolabe ring (zero solid base slab): fine brass/stone meridian rings + ticks
     const outerBand = solid(new THREE.TorusGeometry(radius, 0.068, 8, 48).rotateX(Math.PI / 2), brassPal);
-    const innerBand = solid(new THREE.TorusGeometry(radius * 0.88, 0.048, 8, 48).rotateX(Math.PI / 2), accentPal);
+    const innerBand = solid(new THREE.TorusGeometry(radius * 0.94, 0.048, 8, 48).rotateX(Math.PI / 2), accentPal);
     g.add(outerBand, innerBand);
     for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2;
-      const tick = solid(new THREE.BoxGeometry(radius * 0.13, 0.035, 0.045), brassPal);
-      tick.position.set(Math.cos(a) * radius * 0.94, 0, Math.sin(a) * radius * 0.94);
+      const tick = solid(new THREE.BoxGeometry(radius * 0.07, 0.035, 0.045), brassPal);
+      tick.position.set(Math.cos(a) * radius * 0.97, 0, Math.sin(a) * radius * 0.97);
       tick.rotation.y = -a;
       g.add(tick);
     }

@@ -25,6 +25,7 @@ export const level7 = {
   subtitle: 'The Reliquary',
   description: '一合遮穹宇，一启见乾坤。',
   theme: {
+    grip: 'fold',
     masonry: 'sandstone', shadow: 0x3b2c44, breeze: 0.92,
     skyTop: '#fceee6', skyBottom: '#e4beb8', accent: '#c96b5c',
     haze: '#f0d5cf', hazeAmount: 0.16
@@ -178,13 +179,13 @@ export const level7 = {
       a1ExitGem.position.y = 3.72 + Math.sin(t * 2.2) * 0.05;
     });
 
-    b.decor(dome({ radius: 0.44, height: 1.18, bodyPal: rose, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'fold', radius: 0.44, height: 1.18, bodyPal: rose, gold: 0xffe0a0 }),
       { x: 2, y: 3, z: -2, w: 0.88, h: 1.65, d: 0.88, name: 'neDome', act: 1 });
-    b.decor(dome({ radius: 0.44, height: 1.18, bodyPal: ivory, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'fold', radius: 0.44, height: 1.18, bodyPal: ivory, gold: 0xffe0a0 }),
       { x: -3, y: 3, z: -2, w: 0.88, h: 1.65, d: 0.88, name: 'swDome', act: 1 });
     b.decor(lantern({ color: 0xffe0a0, post: 0.48 }),
       { x: -1, y: 0, z: 4, w: 0.4, h: 0.9, d: 0.4, name: 'nwLamp', act: 1 });
-    b.decor(dome({ radius: 0.44, height: 1.15, bodyPal: rose, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'fold', radius: 0.44, height: 1.15, bodyPal: rose, gold: 0xffe0a0 }),
       { x: -7, y: 0, z: 0, w: 0.88, h: 1.65, d: 0.88, name: 'shrineDome', act: 1 });
 
     const shrineSealProp = pressurePlate({ color: 0xe6b655, pal: gold });
@@ -373,17 +374,17 @@ export const level7 = {
       a2ExitGem.rotation.y = t * 1.3;
       a2ExitGem.position.y = 3.72 + Math.sin(t * 2.2) * 0.05;
     });
-    b.decor(dome({ radius: 0.44, height: 1.25, bodyPal: rose, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'fold', radius: 0.44, height: 1.25, bodyPal: rose, gold: 0xffe0a0 }),
       { x: 0, y: 3, z: -7, w: 0.88, h: 1.75, d: 0.88, name: 'a2GoalDome', act: 2 });
     b.decor(pillar({ height: 1.15, radius: 0.18, pal: ivory }),
       { x: -1, y: 3, z: -6, w: 0.46, h: 1.15, d: 0.46, name: 'a2PillarL', act: 2 });
     b.decor(lantern({ color: 0xffe0a0, post: 0.48 }),
       { x: 1, y: 3, z: -6, w: 0.4, h: 0.9, d: 0.4, name: 'a2LampR', act: 2 });
-    b.decor(dome({ radius: 0.42, height: 1.12, bodyPal: rose, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'fold', radius: 0.42, height: 1.12, bodyPal: rose, gold: 0xffe0a0 }),
       { x: 6, y: 0, z: 2, w: 0.86, h: 1.6, d: 0.86, name: 'a2StartDome', act: 2 });
-    b.decor(dome({ radius: 0.42, height: 1.12, bodyPal: ivory, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'fold', radius: 0.42, height: 1.12, bodyPal: ivory, gold: 0xffe0a0 }),
       { x: -6, y: 0, z: 0, w: 0.86, h: 1.6, d: 0.86, name: 'westShrineDome', act: 2 });
-    b.decor(dome({ radius: 0.42, height: 1.12, bodyPal: slate, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'fold', radius: 0.42, height: 1.12, bodyPal: slate, gold: 0xffe0a0 }),
       { x: -2, y: 3, z: -2, w: 0.86, h: 1.6, d: 0.86, name: 'swCornerDome', act: 2 });
     b.decor(lantern({ color: 0xffe0a0, post: 0.48 }),
       { x: 1, y: 3, z: -2, w: 0.4, h: 0.9, d: 0.4, name: 'neNorthLamp', act: 2 });
@@ -586,17 +587,17 @@ export const level7 = {
 
     b.decor(goalAltar({ gem: 0x7ff0dc, pal: gold, halo: 0xfff8ec }),
       { x: 0, y: 3, z: -7, w: 0.9, h: 1.7, d: 0.9, name: 'a3GoalAltar', soft: true, act: 3 });
-    b.decor(dome({ radius: 0.44, height: 1.25, bodyPal: rose, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'fold', radius: 0.44, height: 1.25, bodyPal: rose, gold: 0xffe0a0 }),
       { x: 0, y: 3, z: -8, w: 0.88, h: 1.75, d: 0.88, name: 'a3GoalDome', act: 3 });
     b.decor(pillar({ height: 1.15, radius: 0.18, pal: ivory }),
       { x: -1, y: 3, z: -7, w: 0.46, h: 1.15, d: 0.46, name: 'a3PillarL', act: 3 });
     b.decor(lantern({ color: 0xffe0a0, post: 0.48 }),
       { x: 1, y: 3, z: -7, w: 0.4, h: 0.9, d: 0.4, name: 'a3LampR', act: 3 });
-    b.decor(dome({ radius: 0.42, height: 1.12, bodyPal: rose, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'fold', radius: 0.42, height: 1.12, bodyPal: rose, gold: 0xffe0a0 }),
       { x: -6, y: 0, z: -1, w: 0.86, h: 1.6, d: 0.86, name: 'a3WestDome', act: 3 });
-    b.decor(dome({ radius: 0.42, height: 1.12, bodyPal: gold, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'fold', radius: 0.42, height: 1.12, bodyPal: gold, gold: 0xffe0a0 }),
       { x: 6, y: 0, z: -1, w: 0.86, h: 1.6, d: 0.86, name: 'a3EastDome', act: 3 });
-    b.decor(dome({ radius: 0.42, height: 1.12, bodyPal: ivory, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'fold', radius: 0.42, height: 1.12, bodyPal: ivory, gold: 0xffe0a0 }),
       { x: -3, y: 3, z: -3, w: 0.86, h: 1.6, d: 0.86, name: 'a3NwDome', act: 3 });
 
     b.decor(waterChannelTrack({

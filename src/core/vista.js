@@ -1,6 +1,6 @@
 // Procedural Monument Valley scenic horizon vista:
 //   1. Distant mist-veiled architectural silhouettes (towers, viaducts, twin-spire pavilions, obelisks)
-//   2. Low-profile sea breakwaters & concentric horizon water ripples
+//   2. Concentric horizon water ripples
 //   3. Stylized horizontal mist ribbon bands floating behind the skyline
 //   4. Pastel celestial disc / halo framing the upper sky silhouette
 //
@@ -155,7 +155,6 @@ export function buildScenicVista(builder, {
   const colMain = cHaze.clone().lerp(cAccent, isDark ? 0.28 : 0.22);
   const colTrim = cBot.clone().lerp(cTop, 0.35).lerp(cAccent, 0.14);
   const colCrown = cTop.clone().lerp(new THREE.Color(0xfff4d6), 0.42);
-  const colReef = cHaze.clone().lerp(cAccent, 0.18);
   const colMist = cTop.clone().lerp(new THREE.Color(0xffffff), isDark ? 0.22 : 0.55);
 
   const vista = new THREE.Group();
@@ -166,6 +165,20 @@ export function buildScenicVista(builder, {
   host.add(vista);
 
   const fadeables = [];
+  // Distant orreries belong to the skyline. As they rotate into the
+  // foreground, fade them with the other silhouettes before they mask a door.
+  if (rotatable) host.traverse(group => {
+    if (!group.userData.armillary) return;
+    const x = group.position.x - cx, z = group.position.z - cz;
+    const distance = Math.hypot(x, z) || 1;
+    const materials = new Set(group.children.map(child => child.material));
+    const mats = [...materials].map(mat => {
+      mat.transparent = true;
+      mat.depthWrite = false;
+      return { mat, baseOp: mat.opacity };
+    });
+    fadeables.push({ group, dirX: x / distance, dirZ: z / distance, mats });
+  });
 
   // ---- 1. Distant Mist-Veiled Silhouette Landmarks ----
   const landmarkAngles = rotatable
@@ -178,7 +191,7 @@ export function buildScenicVista(builder, {
     const dz = Math.sin(az);
     // Orthographic projection needs explicit contrast and size falloff.
     const depth = (idx % 3) / 2;
-    const baseOp = 0.46 - 0.24 * depth;
+    const baseOp = 0.29 - 0.15 * depth;
     const scale = 1.03 - 0.29 * depth;
 
     const matMain = makeVistaMaterial(colMain, baseOp);
@@ -223,32 +236,9 @@ export function buildScenicVista(builder, {
     }
   });
 
-  // ---- 2. Low-Profile Sea Breakwaters & Concentric Horizon Ripples ----
-  const reefMat = makeVistaMaterial(colReef, 0.29);
+  // Let the negative space separate the distant silhouettes from walkable tiles.
   const ripples = [];
   const breeze = theme.breeze ?? 1;
-
-  for (let i = 0; i < 6; i++) {
-    const az = (i * Math.PI) / 3 + 0.48;
-    const dist = rPlay + 5.4 + (i % 2) * 2.4;
-    const reef = new THREE.Group();
-    const w = 1.4 + (i % 3) * 0.5;
-    const h = 0.35 + (i % 2) * 0.22;
-    const base = new THREE.Mesh(facet(new THREE.BoxGeometry(w, h, w * 0.82)), reefMat);
-    base.position.y = h * 0.5;
-    base.renderOrder = -2;
-    reef.add(base);
-    if (i % 2 === 0) {
-      const top = new THREE.Mesh(facet(new THREE.BoxGeometry(w * 0.55, 0.24, w * 0.52)), reefMat);
-      top.position.y = h + 0.12;
-      top.renderOrder = -2;
-      reef.add(top);
-    }
-    reef.position.set(cx + Math.cos(az) * dist, waterY, cz + Math.sin(az) * dist);
-    reef.rotation.y = az * 0.7;
-    vista.add(reef);
-  }
-
   for (let i = 0; i < 3; i++) {
     const rippleMat = makeVistaMaterial(colCrown, 0.24);
     rippleMat.side = THREE.DoubleSide;
@@ -283,7 +273,7 @@ export function buildScenicVista(builder, {
     });
     const w = 6.2 + (i % 3) * 1.4;
     const h = 0.44 + (i % 2) * 0.18;
-    const band = new THREE.Mesh(new THREE.PlaneGeometry(w, h), bandMat);
+    const band = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24).scale(w, h * 0.62, 1), bandMat);
     const baseY = waterY + 3.2 + (i % 3) * 1.65;
     band.position.set(cx + dx * dist, baseY, cz + dz * dist);
     band.renderOrder = -3;
@@ -338,7 +328,6 @@ export function buildScenicVista(builder, {
     const alpha = mix ?? 1;
     discMat.opacity = discOpacity * alpha;
     haloMat.opacity = haloOpacity * alpha;
-    reefMat.opacity = .29 * alpha;
 
     const camDir = typeof getCamDir === 'function'
       ? getCamDir()
@@ -370,7 +359,7 @@ export function buildScenicVista(builder, {
       const phase = (windTime * 0.107 + (rr - rPlay) / 9.3) % 1;
       const scale = 1 + (phase - 0.5) * 2.8 / rr;
       ring.scale.set(scale, 1, scale);
-      ring.material.opacity = alpha * 0.28 * Math.sin(Math.PI * phase) ** 2;
+      ring.material.opacity = alpha * 0.13 * Math.sin(Math.PI * phase) ** 2;
     }
     const driftRightX = camZ;
     const driftRightZ = -camX;

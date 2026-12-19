@@ -19,6 +19,7 @@ export const level3 = {
   subtitle: 'Water Palace',
   description: '四方高台环水而立，双塔光启方成归途。',
   theme: {
+    grip: 'gem',
     masonry: 'star', shadow: 0x523883, breeze: 0.65,
     skyTop: '#efe6fb', skyBottom: '#cbb8ea', accent: '#7a5cc4',
     haze: '#ddd0f4', hazeAmount: 0.18
@@ -205,7 +206,7 @@ export const level3 = {
     b.decor(arch({ span: 2.0, spring: 0.6, thick: 0.34, depth: 0.4, pal: pale }),
       { x: -1, y: 0.9, z: -1, w: 2.34, h: 1.77, d: 0.4, name: 'archA' });
 
-    b.decor(dome({ radius: 0.46, height: 1.1, bodyPal: plum, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'crystal', radius: 0.46, height: 1.1, bodyPal: plum, gold: 0xffe0a0 }),
       { x: 8, y: 2, z: 1, w: 0.92, h: 1.6, d: 0.92, name: 'landDome', parent: eastGroup });
     b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
       { x: 7, y: 2, z: 0, w: 0.4, h: 0.95, d: 0.4, name: 'lamp1', parent: eastGroup });
@@ -220,7 +221,7 @@ export const level3 = {
     b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
       { x: 7, y: 2, z: -3, w: 0.4, h: 0.95, d: 0.4, name: 'lampEastBalcony' });
 
-    b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: plum, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'crystal', radius: 0.46, height: 1.15, bodyPal: plum, gold: 0xffe0a0 }),
       { x: 2, y: 2, z: -6, w: 0.92, h: 1.65, d: 0.92, name: 'summitDome' });
     b.decor(pillar({ height: 1.1, radius: 0.18, pal: pale }),
       { x: 1, y: 2, z: -5, w: 0.45, h: 1.1, d: 0.45, name: 'summitPillar' });

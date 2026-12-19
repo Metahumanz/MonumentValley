@@ -37,6 +37,7 @@ export const level9 = {
   subtitle: 'Relativity',
   description: '石阶循壁而行，天穹各悬一重重力。',
   theme: {
+    grip: 'star',
     masonry: 'star', shadow: 0x241948, breeze: 0.72,
     skyTop: '#231942', skyBottom: '#6c589c', accent: '#f0c46c',
     haze: '#4f3e7d', hazeAmount: 0.20
@@ -203,13 +204,13 @@ export const level9 = {
     g.rule(['sw_3', actPortal], () => starWing.isOpen && !starWing.inTransit);
 
     // Act I Palace Crowns & Void
-    b.decor(dome({ radius: 0.44, height: 1.2, bodyPal: indigo, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'star', radius: 0.44, height: 1.2, bodyPal: indigo, gold: 0xffe0a0 }),
       { x: -2, y: 4, z: -2, w: 0.88, h: 1.7, d: 0.88, name: 'palaceDomeNW', act: 1 });
     b.decor(minaret({ height: 1.5, radius: 0.22, pal: violet, gold: 0xffd98a }),
       { x: -2, y: 4, z: -1, w: 0.58, h: 2.0, d: 0.58, name: 'palaceSpireW', act: 1 });
-    b.decor(dome({ radius: 0.42, height: 1.15, bodyPal: violet, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'star', radius: 0.42, height: 1.15, bodyPal: violet, gold: 0xffe0a0 }),
       { x: -3, y: 5, z: 3, w: 0.86, h: 1.65, d: 0.86, name: 'westCloisterDome', act: 1 });
-    b.decor(dome({ radius: 0.44, height: 1.18, bodyPal: indigo, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'star', radius: 0.44, height: 1.18, bodyPal: indigo, gold: 0xffe0a0 }),
       { x: 0, y: 4, z: -7, w: 0.88, h: 1.65, d: 0.88, name: 'a1ExitDome', act: 1 });
     b.decor(lantern({ color: 0xffe4a0, post: 0.46 }),
       { x: -1, y: 4, z: -6, w: 0.4, h: 0.9, d: 0.4, name: 'a1ExitLamp', act: 1 });
@@ -287,7 +288,22 @@ export const level9 = {
     });
 
     // Floating View 3 (270°, sx=+1, sz=-1) Star Crown Sanctuary: (-2,5,-5) + (0,0,-1) + 2*(+1,+1,-1) = (0,7,-8)
+    // Balance each moving sanctuary on an inverted spire, carried by the
+    // same transform as its floor so the optical seam stays clear.
+    function hangingSpire(parent, y) {
+      const tier = (top, bottom, offset, height, palette) => {
+        const mesh = new THREE.Mesh(facet(new THREE.CylinderGeometry(top, bottom, height, 8)), palette.material);
+        mesh.position.set(0, y - offset - height / 2, -9);
+        mesh.rotation.y = Math.PI / 8;
+        parent.add(mesh);
+      };
+      tier(.51, .7, .24, .8, indigo);
+      tier(.72, .72, 1.04, .11, gold);
+      tier(.68, .2, 1.15, .68, violet);
+      tier(.21, 0, 1.83, .48, gold);
+    }
     const skyTable = new THREE.Group();
+    hangingSpire(skyTable, 7);
     act2.group.add(skyTable);
     const starDais = b.terrain({ name: 'starDais', parent: skyTable, support: 'z', palette: 'marble', grounded: false, act: 2 });
     const starOpt = starDais.cell(0, 7, -8, { id: 'star_opt' });
@@ -414,13 +430,13 @@ export const level9 = {
     const collarOA = couplingCollar({ color: 0xebc063, pal: ink });
     b.decor(collarOA, { x: 5, y: 0.56, z: 2, w: 1.1, h: 0.25, d: 1.1, name: 'collarOA', soft: true, noFrame: true, act: 2 });
 
-    b.decor(dome({ radius: 0.44, height: 1.15, bodyPal: indigo, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'star', radius: 0.44, height: 1.15, bodyPal: indigo, gold: 0xffe0a0 }),
       { x: -3, y: 5, z: 2, w: 0.88, h: 1.65, d: 0.88, name: 'citadelDomeS', act: 2 });
     b.decor(minaret({ height: 1.55, radius: 0.22, pal: violet, gold: 0xffd98a }),
       { x: -3, y: 5, z: -1, w: 0.58, h: 2.05, d: 0.58, name: 'citadelSpireN', act: 2 });
     b.decor(lantern({ color: 0xffe4a0, post: 0.46 }),
       { x: -2, y: 5, z: 2, w: 0.4, h: 0.9, d: 0.4, name: 'citadelLampS', act: 2 });
-    b.decor(dome({ radius: 0.42, height: 1.08, bodyPal: violet, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'star', radius: 0.42, height: 1.08, bodyPal: violet, gold: 0xffe0a0 }),
       { x: 8, y: 1, z: 2, w: 0.86, h: 1.55, d: 0.86, name: 'a2StartDome', act: 2 });
 
     b.decor(opticalMarker(), { x: -2, y: 5, z: -5, w: 0.8, h: 0.02, d: 0.8, name: 'l9Opt2_a', soft: true, act: 2 });
@@ -438,7 +454,7 @@ export const level9 = {
       a2ExitGem.rotation.y = t * 1.4;
       a2ExitGem.position.y = 7.72 + Math.sin(t * 2.4) * 0.05;
     });
-    b.decor(dome({ radius: 0.44, height: 1.15, bodyPal: violet, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'star', radius: 0.44, height: 1.15, bodyPal: violet, gold: 0xffe0a0 }),
       { x: 0, y: 7, z: -10, w: 0.88, h: 1.65, d: 0.88, parent: skyTable, name: 'goalDome', act: 2 });
     b.decor(cypress({ height: 1.5, color: 0x6f5f9e }),
       { x: 1, y: 7, z: -9, w: 0.58, h: 1.5, d: 0.58, parent: skyTable, name: 'goalTree', act: 2 });
@@ -453,12 +469,12 @@ export const level9 = {
 
     const compass2 = orbitControl({
       style: 'floating_armillary',
-      radius: 6.70,
+      radius: 8.25,
       color: 0xebc063,
       accent: 0x745ea8,
       stoneColor: 0x352a5c
     });
-    compass2.position.set(1.0, -0.5, -1.5);
+    compass2.position.set(2.5, -0.95, -1.5);
     act2.group.add(compass2);
 
     /* ============================================================== ACT III */
@@ -516,6 +532,7 @@ export const level9 = {
     // 5. Floating View 3 Star Crown Sanctuary (-2, 7, -5) + (0, 0, -1) + 2*(+1, +1, -1) = (0, 9, -8)
     const a3SkyTable = new THREE.Group();
     act3.group.add(a3SkyTable);
+    hangingSpire(a3SkyTable, 9);
     const a3CrownDais = b.terrain({ name: 'a3CrownDais', parent: a3SkyTable, support: 'z', palette: 'marble', grounded: false, act: 3 });
     const a3CrownOpt = a3CrownDais.cell(0, 9, -8, { id: 'a3_crown_opt' });
     const a3Goal = a3CrownDais.cell(0, 9, -9, { id: 'goal', palette: 'gold' });
@@ -624,11 +641,11 @@ export const level9 = {
     wallLamp3W.quaternion.setFromUnitVectors(UP, X_NEG);
     b.decor(wallLamp3W, { x: -2.5, y: 6.5, z: 1, w: 0.4, h: 0.85, d: 0.4, normal: X_NEG, name: 'wallLamp3W', soft: true, act: 3 });
 
-    b.decor(dome({ radius: 0.42, height: 1.10, bodyPal: indigo, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'star', radius: 0.42, height: 1.10, bodyPal: indigo, gold: 0xffe0a0 }),
       { x: 2, y: 0, z: 2, w: 0.86, h: 1.55, d: 0.86, name: 'a3EntryDome', act: 3 });
     b.decor(minaret({ height: 1.45, radius: 0.22, pal: violet, gold: 0xffd98a }),
       { x: -1, y: 4, z: 0, w: 0.58, h: 1.95, d: 0.58, name: 'a3SpireN', act: 3 });
-    b.decor(dome({ radius: 0.42, height: 1.12, bodyPal: indigo, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'star', radius: 0.42, height: 1.12, bodyPal: indigo, gold: 0xffe0a0 }),
       { x: -2, y: 7, z: -6, w: 0.86, h: 1.60, d: 0.86, name: 'a3NorthDome', act: 3 });
 
     b.decor(opticalMarker(), { x: -2, y: 7, z: -5, w: 0.8, h: 0.02, d: 0.8, name: 'l9Opt3_a', soft: true, act: 3 });
@@ -636,7 +653,7 @@ export const level9 = {
 
     b.decor(goalAltar({ gem: 0xffe08a, pal: gold, halo: 0xefe8ff }),
       { x: 0, y: 9, z: -9, w: 0.9, h: 1.7, d: 0.9, parent: a3SkyTable, name: 'a3GoalAltar', soft: true, act: 3 });
-    b.decor(dome({ radius: 0.44, height: 1.15, bodyPal: violet, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'star', radius: 0.44, height: 1.15, bodyPal: violet, gold: 0xffe0a0 }),
       { x: 0, y: 9, z: -10, w: 0.88, h: 1.65, d: 0.88, parent: a3SkyTable, name: 'a3GoalDome', act: 3 });
     b.decor(cypress({ height: 1.5, color: 0x6f5f9e }),
       { x: 1, y: 9, z: -9, w: 0.58, h: 1.5, d: 0.58, parent: a3SkyTable, name: 'a3GoalTree', act: 3 });
@@ -651,7 +668,7 @@ export const level9 = {
 
     const compass3 = orbitControl({
       style: 'floating_armillary',
-      radius: 6.55,
+      radius: 6.85,
       color: 0xebc063,
       accent: 0x745ea8,
       stoneColor: 0x352a5c

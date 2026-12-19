@@ -19,6 +19,7 @@ export const level2 = {
   subtitle: 'The Cloister',
   description: '两扇门之间，能望见同一条水渠。',
   theme: {
+    grip: 'petal',
     masonry: 'tide', shadow: 0x285f70, breeze: 1.15,
     skyTop: '#dff3ee', skyBottom: '#9fd9d0', accent: '#0f8f83',
     haze: '#c7ece5', hazeAmount: 0.16
@@ -142,9 +143,9 @@ export const level2 = {
     const plateProp = pressurePlate({ color: 0x0f8f83, pal: gold });
     b.decor(plateProp, { x: 0, y: 2, z: 2, w: 0.88, h: 0.2, d: 0.88, name: 'plateProp', soft: true, act: 1 });
 
-    b.decor(dome({ radius: 0.48, height: 1.15, bodyPal: teak, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'lotus', radius: 0.48, height: 1.15, bodyPal: teak, gold: 0xffe0a0 }),
       { x: 4, y: 2, z: -5, w: 0.96, h: 1.65, d: 0.96, name: 'rDome', act: 1 });
-    b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: jade, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'lotus', radius: 0.44, height: 1.05, bodyPal: jade, gold: 0xffe0a0 }),
       { x: -1, y: 2, z: 1, w: 0.9, h: 1.55, d: 0.9, name: 'wDome', act: 1 });
     b.decor(cypress({ height: 1.4, color: 0x5f9c86 }),
       { x: -1, y: 0, z: 3, w: 0.6, h: 1.4, d: 0.6, name: 'tree1', act: 1 });
@@ -237,11 +238,11 @@ export const level2 = {
     b.decor(goalAltar({ gem: 0x7ff0dc, pal: jade, halo: 0xe8fffb }),
       { x: 2, y: 2, z: -4, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true, act: 2 });
 
-    b.decor(dome({ radius: 0.48, height: 1.2, bodyPal: teak, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'lotus', radius: 0.48, height: 1.2, bodyPal: teak, gold: 0xffe0a0 }),
       { x: 2, y: 2, z: -5, w: 0.96, h: 1.7, d: 0.96, name: 'a2GoalDome', act: 2 });
     b.decor(pillar({ height: 1.15, radius: 0.18, pal: jade }),
       { x: 1, y: 2, z: -4, w: 0.46, h: 1.15, d: 0.46, name: 'a2Pillar', act: 2 });
-    b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: jade, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'lotus', radius: 0.44, height: 1.05, bodyPal: jade, gold: 0xffe0a0 }),
       { x: -1, y: 2, z: -2, w: 0.9, h: 1.55, d: 0.9, name: 'a2WestDome', act: 2 });
     b.decor(cypress({ height: 1.35, color: 0x5f9c86 }),
       { x: -1, y: 0, z: 2, w: 0.56, h: 1.35, d: 0.56, name: 'a2Tree1', act: 2 });

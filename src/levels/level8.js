@@ -13,7 +13,7 @@
 import { tideRuin } from './tideRuin.js';
 import { brokenBelfry } from '../core/ruins.js';
 import {
-  dome, minaret, pillar, lantern, cypress, banner,
+  dome, arch, minaret, pillar, lantern, cypress, banner,
   pressurePlate, holdPlate, portalDoor, goalAltar, water, contactShadow, lotusBeacon,
   windmillSail, waterfallRibbon, sliderHandle, tidalRuinLift
 } from '../core/props.js';
@@ -27,6 +27,7 @@ export const level8 = {
   subtitle: 'The Box',
   description: '潮水在墙上留下了两道刻痕。',
   theme: {
+    grip: 'petal',
     masonry: 'tide', shadow: 0x315d59, breeze: 0.94,
     skyTop: '#e9f8f0', skyBottom: '#9bd2c3', accent: '#2f8f7a',
     haze: '#c9e9dd', hazeAmount: 0.18
@@ -231,7 +232,7 @@ export const level8 = {
       { x: 6, y: 0, z: 2, w: 0.98, h: 1.32, d: 0.98, name: 'jettyRuin', act: 1 });
     b.decor(lantern({ color: 0xffe6a8, post: 0.45 }),
       { x: 5, y: 0, z: 1, w: 0.4, h: 0.9, d: 0.4, name: 'lamp1', act: 1 });
-    b.decor(dome({ radius: 0.46, height: 1.12, bodyPal: moss, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'shell', radius: 0.46, height: 1.12, bodyPal: moss, gold: 0xffe0a0 }),
       { x: -2, y: 1, z: 0, w: 0.92, h: 1.6, d: 0.92, name: 'midDome', act: 1 });
     b.decor(cypress({ height: 1.15, color: 0x74ab94 }),
       { x: 0, y: 1, z: 0, w: 0.54, h: 1.15, d: 0.54, name: 'cyp5', act: 1 });
@@ -242,7 +243,7 @@ export const level8 = {
       { x: -6, y: 2, z: -1, w: 0.46, h: 1.25, d: 0.46, name: 'pavL', act: 1 });
     b.decor(pillar({ height: 1.25, radius: 0.17, pal: teak }),
       { x: -5, y: 2, z: -1, w: 0.46, h: 1.25, d: 0.46, name: 'pavR', act: 1 });
-    b.decor(dome({ radius: 0.72, height: 1.5, bodyPal: moss, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'shell', radius: 0.72, height: 1.5, bodyPal: moss, gold: 0xffe0a0 }),
       { x: -5.5, y: 3.25, z: -1, w: 1.44, h: 1.95, d: 1.44, name: 'pavilion', act: 1 });
 
     b.decor(contactShadow(0.85, 0.12),
@@ -295,6 +296,36 @@ export const level8 = {
       eastBank.push(core.cell(7,0,z,{ id: 'low_e' + (-z) }));
     }
     for (const x of [6,5]) eastBank.push(core.cell(x,0,channelZ,{ id: 'quay_' + x }));
+    // The arcade runs outside the east bank. At high water its crowns
+    // trace the submerged causeway, at low water its piers expose the draft.
+    function tidalBay(x,z,span,turn,height) {
+      const bay = arch({span,spring:1.12,thick:.32,depth:.46,pal:moss});
+      bay.scale.y = (1.55+height)/(1.12+span/2+.16);
+      bay.position.set(x,-1.55,z);
+      bay.rotation.y = turn;
+      act2.group.add(bay);
+    }
+    tidalBay(4.96,-5.95,1.84,0,1.62);
+    tidalBay(6.8,-5.95,1.84,0,1.62);
+    for (const z of [-4.95,-2.95,-.95]) tidalBay(7.72,z,2,Math.PI/2,.86);
+    for (const [x,z] of [[4.04,-5.95],[5.88,-5.95],[7.72,-5.95],[7.72,-3.95],[7.72,-1.95],[7.72,.05]]) {
+      const atCorner = x===7.72 && z===-5.95;
+      const h = atCorner ? 1.04 : z===-5.95 ? .67 : .42;
+      const radius = atCorner ? .63 : .31;
+      const pier = new THREE.Mesh(new THREE.CylinderGeometry(radius,radius+.1,h+1.54,8),deep.material);
+      pier.position.set(x,(h-1.54)/2,z);
+      act2.group.add(pier);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(radius+.055,radius+.025,.12,8),warm.material);
+      cap.position.set(x,h+.06,z);
+      act2.group.add(cap);
+      if (atCorner) {
+        const fragment = brokenBelfry(stone);
+        fragment.position.set(x,h+.12,z);
+        fragment.rotation.y = 0;
+        act2.group.add(fragment);
+      }
+    }
+
     const ruin = tideRuin(b, act2.group, channelZ, { warm, moss, gold, deep });
     // The east shoe also jacks the missing quay span. Once the west
     // seal is down its pawl holds the deck for the return walk.
@@ -453,7 +484,7 @@ export const level8 = {
 
     b.decor(goalAltar({ gem: 0xa8f0dc, pal: stone, halo: 0xe8fffb }),
       { x: -3, y: 2, z: -6, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 2 });
-    b.decor(dome({ radius: 0.46, height: 1.25, bodyPal: moss, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'shell', radius: 0.46, height: 1.25, bodyPal: moss, gold: 0xffe0a0 }),
       { x: -3, y: 2, z: -7, w: 0.92, h: 1.75, d: 0.92, name: 'a2GoalDome', act: 2 });
     b.decor(pillar({ height: 1.2, radius: 0.19, pal: teak }),
       { x: -4, y: 2, z: -6, w: 0.48, h: 1.2, d: 0.48, name: 'a2Pillar', act: 2 });
@@ -478,6 +509,24 @@ export const level8 = {
     water2.position.set(0, 0.15, 0);
     water2.userData.noFrame = true;
     act2.group.add(water2);
+
+    // Anchor the islands to the moving water plane. The hull keeps a
+    // constant draft, so its two short foam crests follow the ferry itself.
+    for (const [x,z] of [[-3.5,0],[7,1.5],[3.5,0]]) {
+      const shade = contactShadow(1,.14);
+      shade.scale.set(x === 7 ? .82 : 1.31,1,x === 7 ? 1.31 : .82);
+      shade.position.set(x,.012,z);
+      water2.add(shade);
+    }
+    const foam = new THREE.MeshBasicMaterial({
+      color:0xd4fff4, transparent:true, opacity:.66, depthWrite:false
+    });
+    for (const side of [-1,1]) {
+      const crest = new THREE.Mesh(new THREE.CircleGeometry(1,16).rotateX(-Math.PI/2),foam);
+      crest.scale.set(.42,1,.055);
+      crest.position.set(0,-.83,side*.45);
+      barge.add(crest);
+    }
 
     [[-7, 5, 0xa8f0dc], [8, 4, 0xffd54f]].forEach(([lx, lz, col], i) => {
       b.decor(lotusBeacon({ color: col, petalColor: 0xe9f6e7, scale: 0.9 }),

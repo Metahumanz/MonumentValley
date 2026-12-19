@@ -438,9 +438,35 @@ export class Builder {
     group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(u, v, t));
     group.userData.gravityCorner = true;
 
+    // A curved enamel track with inset brass joints. Use one mesh for
+    // the joints and align its ends with the wall's existing side bands.
+    function bendInlay(cx,cy,r,start,arc,sign) {
+      const points = [];
+      const count = sign > 0 ? 3 : 5;
+      for (let i=0;i<count;i++) {
+        const a = start + arc*(i+.5)/count;
+        const half = .012 / r;
+        for (const side of [-1,1]) {
+          const vertex = (angle,z) => [
+            cx+(r+sign*.023)*Math.cos(angle),
+            cy+(r+sign*.023)*Math.sin(angle),side*z
+          ];
+          const p=vertex(a-half,.16), q=vertex(a+half,.16);
+          const m=vertex(a-half,.4), n=vertex(a+half,.4);
+          points.push(...p,...q,...m,...m,...q,...n);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(points,3));
+      geo.computeVertexNormals();
+      const mat = railMat.clone();
+      mat.side = THREE.DoubleSide;
+      group.add(new THREE.Mesh(geo,mat));
+    }
     const kind = opts.kind || 'convex';
     if (kind === 'concave') {
       const R = opts.radius || 0.46;
+      bendInlay(R,R,R,-Math.PI/2,-Math.PI/2,-1);
       const shape = new THREE.Shape();
       shape.moveTo(0, 0);
       shape.lineTo(R, 0);
@@ -490,6 +516,9 @@ export class Builder {
       railRibbon.absarc(-cOff, -cOff, rOut - 0.016, Math.PI / 2, 0, true);
       railRibbon.closePath();
 
+      bendInlay(-cOff,-cOff,rOut,0,Math.PI/2,1);
+      const face = new THREE.ExtrudeGeometry(railRibbon,{depth:.56, bevelEnabled:false,curveSegments:12});
+      group.add(new THREE.Mesh(face.translate(0,0,-.28),runnerMat));
       for (const zSide of [-0.42, 0.42]) {
         const railGeom = new THREE.ExtrudeGeometry(railRibbon, { depth: 0.062, bevelEnabled: false, curveSegments: 10 });
         railGeom.translate(0, 0, zSide - 0.031);

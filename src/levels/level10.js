@@ -1,6 +1,6 @@
 // The wind organ. Each court turns the previous court's instrument into a road.
 import { Elevator, Ferry, Rotator, FoldingWing, coupleElevators, coupleRotators } from '../mechanisms.js';
-import { portalDoor, pressurePlate, goalAltar, water,
+import { portalDoor, pressurePlate, goalAltar, water, towerFoot,
   monolithCounterweightLift } from '../core/props.js';
 import { orbitControl } from '../core/orbitControls.js';
 import { buildPalaceWallWing, pull, risingWalk } from './crossings.js';
@@ -20,7 +20,7 @@ function air(act) {
 export const level10 = {
   id: 10, title:'第十章 · 风鸣庭', subtitle:'The Wind Organ',
   description:'一阵风渡过水巷，穿过风箱，唤醒山巅的笙。',
-  theme:{ ...air(1), masonry:'sandstone', shadow:0x183934, breeze:.92, accent:'#ffbc60' },
+  theme:{grip:'barrel', ...air(1), masonry:'sandstone', shadow:0x183934, breeze:.92, accent:'#ffbc60' },
   ambientFreq:164.81, ambientMode:'celestial',
   build(b, ctx) {
     const palette = (name,top,lit,shade,core) => {
@@ -53,6 +53,8 @@ export const level10 = {
       group.add(lake);
       const ring = orbitControl({style:'floating_armillary',radius:r,color:0xffcd72,accent:0xce553c,stoneColor:0x1b5249});
       ring.position.set(x,-1.48,z);
+      const piers = [[[-4,3],[3,-5],[-2,-5]], [[4,2],[-5,-3],[-5,1]], [[-2,4],[6,-6],[2,-5]]];
+      for (const [px,pz] of piers[act-1]) towerFoot(group,px,lake.position.y,pz,ink,wood);
       group.add(ring);
       const ornament = (object,x,y,z,name,h=1) => b.decor(object,{x,y,z,w:.88,d:.88,h,name,act,soft:true});
       // Lacquered posts, stepped eaves and reed pipes replace the star towers.
@@ -120,8 +122,25 @@ export const level10 = {
       const m=new Rotator({builder:b,id,act:c.act,position:new V(x,y,z),axis:'y',
         steps:4,initialStep,dial:true,dialPos:new V(.52,-.48,.52),
         dialColor:0x164741,trimColor:0xffd373,noRiderMove:!single && id!=='crown_bar'}).attach(c.group);
-      tube(c.group,wood,.27,y+3,x,(y-3)/2,z);
-      tube(m.group,gold,.38,.16,0,-.55,0);
+      // Fluted wind chest with a stationary bearing below the swept deck.
+      const top = y - .8;
+      const base = -2.92;
+      const h = top - base;
+      tube(c.group,ink,.335,h,x,base+h/2,z);
+      for(let i=0;i<8;i++){
+        const angle=i*Math.PI/4;
+        tube(c.group,i%2 ? wood : jade,.093,h-.23,
+          x+.355*Math.cos(angle),base+h/2,z+.355*Math.sin(angle));
+      }
+      for (const [lo,hi,start,height,pal] of [
+        [.62,.46,base,.55,ink],[.48,.48,base+.55,.09,gold],
+        [.44,.59,top-.43,.29,wood],[.6,.6,top-.14,.14,ink],
+        [.24,.24,top,.26,gold]
+      ]) {
+        const course=mesh(c.group,new THREE.CylinderGeometry(hi,lo,height,8),pal,x,start+height/2,z);
+        course.rotation.y=Math.PI/8;
+      }
+      tube(m.group,gold,.38,.09,0,-.755,0);
       if(single){
         box(m.group,wood,1.3,.19,.38,-.45,-.37,0);
         tube(m.group,ink,.32,.56,0,-.16,0);
@@ -153,7 +172,7 @@ export const level10 = {
       c.ornament(portalDoor({back:'z-',pal:wood,color:0xffcd72}),x,y,z,'gate'+c.act,1.5);
     }
     // I. Raise the first key and ride a one-sided crank to the folding screen.
-    const a=court(1,-.5,-1,5.95);
+    const a=court(1,-.5,-1,7.1);
     a.tile('start',-4,1,3);
     a.pavilion(-4,1,2);
     a.pipes(-3,0,2);
@@ -193,7 +212,7 @@ export const level10 = {
     g.rule(['fan_3','act1_portal'],()=>fan.isOpen&&!fan.inTransit);
 
     // II. Counterweights meet halfway. The suspended pans trade places underfoot.
-    const d=court(2,-.5,0,5.65);
+    const d=court(2,-.5,-1,7.35);
     d.tile('east_bank',4,0,2);
     d.pavilion(4,0,1,3);
     d.pipes(3,0,1);
@@ -227,7 +246,7 @@ export const level10 = {
     g.rule(['shuttle','act2_portal'],()=>shuttle.index===1);
 
     // III. The wind wheel feeds two interlocked reeds above the wall.
-    const c=court(3,1.5,-1,7.1);
+    const c=court(3,2,-1,8.05);
     const up=new V(0,1,0), front=new V(0,0,1);
     c.tile('garden',-2,0,4);
     c.tile('step',-2,0,3);
@@ -239,13 +258,19 @@ export const level10 = {
       axis:'z',steps:4,initialStep:0,dial:true,dialPos:new V(0,0,.27),
       dialColor:0x174b49,trimColor:0xffda79,carryGravity:true,noRiderMove:false,act:3}).attach(c.group);
     mesh(c.group,new THREE.CylinderGeometry(1.41,1.41,.008,36).rotateX(Math.PI/2),wood,-2,2.5,2.506);
+    // The sun wheel rises above the parapet. Give the exposed segment
+    // a cast back, a recessed inner face and a continuous rolled edge.
+    mesh(c.group,new THREE.CylinderGeometry(1.4,1.4,.22,48).rotateX(Math.PI/2),
+      ink,-2,2.5,2.39);
+    mesh(c.group,new THREE.TorusGeometry(1.375,.034,6,48),gold,-2,2.5,2.49);
+    mesh(c.group,new THREE.RingGeometry(1.19,1.31,48).rotateY(Math.PI),wood,-2,2.5,2.277);
     for(let i=0;i<4;i++) box(wheel.group,gold,.055,2.64,.005,0,0,.015).rotation.z=i*Math.PI/4;
     const wheelPanel=wheel.addTile(0,-1,.029,'clock_seat',paper,{normal:front,thickness:.12,w:.83,d:.83});
     wheelPanel.scale.y=.045;
     wheel.updateNodes();
     b.wallTile(0,2.5,2.5,front,{id:'lip',pal:paper,inlayPal:gold,walkDir:up,trimEnd:.16,act:3});
     b.gravityCornerTrim(new V(0,3,2.5),front,up,gold,c.group,3,{
-      kind:'convex',radius:.32,stonePal:paper,runnerPal:jade,clickTileId:'lip'});
+      kind:'convex',radius:.21,stonePal:paper,runnerPal:jade,clickTileId:'lip'});
     g.chain(['garden','step','toe']);
     g.rule(['toe','clock_seat'],()=>wheel.stepIndex===0);
     g.rule(['clock_seat','lip'],()=>wheel.stepIndex===1);

@@ -26,8 +26,22 @@ function roofProfile(profile, sides, radius, height, pal) {
   return solid(geometry, pal);
 }
 
+// Radial sections of the local roof traditions. Each starts at the
+// drum's collar and meets the same finial so the skyline bounds stay fixed.
+const roofSections = {
+  kiln: [8, [[.89,0],[1,.12],[.98,.26],[.72,.65],[.43,.78],[.26,.94],[0,1]]],
+  lotus: [12, [[.9,0],[1,.13],[.67,.29],[.87,.39],[.51,.54],[.65,.61],[.22,.85],[0,1]]],
+  crystal: [6, [[.85,0],[1,.24],[.54,.72],[0,1]]],
+  bell: [8, [[1,0],[.75,.24],[.64,.6],[.48,.72],[.46,.85],[0,1]]],
+  turbine: [12, [[.92,0],[.95,.19],[.7,.25],[.7,.43],[.85,.48],[.51,.65],[.37,.89],[0,1]]],
+  rook: [8, [[1,0],[.82,.24],[.58,.4],[.34,.75],[0,1]]],
+  fold: [4, [[1,0],[.65,.36],[.73,.48],[.32,.77],[0,1]]],
+  shell: [16, [[.84,0],[1,.24],[.93,.48],[.76,.67],[.58,.8],[.29,.9],[0,1]]],
+  star: [8, [[.85,0],[1,.35],[.54,.69],[.24,.78],[0,1]]]
+};
+
 /** Sculpted Mughal onion dome with lathe ogee silhouette, ribs, stepped collar, and gold finial. */
-export function dome({ radius = 0.7, height = 1.5, body = 0x000000, bodyPal = null, gold = 0xffd54f } = {}) {
+export function dome({ radius = 0.7, height = 1.5, body = 0x000000, bodyPal = null, roof = null, gold = 0xffd54f } = {}) {
   const g = new THREE.Group();
   const pal = bodyPal || { material: new THREE.MeshBasicMaterial({ color: body }) };
   const gPal = goldPalette(gold);
@@ -51,7 +65,9 @@ export function dome({ radius = 0.7, height = 1.5, body = 0x000000, bodyPal = nu
     new THREE.Vector2(radius * 0.36, domeH * 0.88),
     new THREE.Vector2(0.0, domeH)
   ];
-  const cap = solid(new THREE.LatheGeometry(pts, 14), pal);
+  const section = roofSections[roof];
+  const cap = section ? roofProfile(section[1], section[0], radius, domeH, pal)
+    : solid(new THREE.LatheGeometry(pts, 14), pal);
   cap.position.y = height * 0.4;
   g.add(cap);
 
@@ -296,6 +312,11 @@ export function pressurePlate({ color = 0xff7043, pal }) {
     facet(new THREE.CylinderGeometry(0.31, 0.33, 0.08, 16)),
     new THREE.MeshBasicMaterial({ color })
   );
+  // The enamel insert travels down with the plunger.
+  const insert = new THREE.Mesh(new THREE.RingGeometry(.213, .249, 24).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xffedbd }));
+  insert.position.y = .041;
+  pad.add(insert);
   pad.position.y = 0.082;
   g.add(pad);
   g.userData.pad = pad;
@@ -391,8 +412,8 @@ export function portalDoor({ color = 0xffd54f, pal, back = 'z-', initialOpen = t
   const ow = 0.36, oh = 0.92, iw = 0.21, spring = 0.56;
   const outer = new THREE.Shape();
   outer.moveTo(-ow, 0);
-  outer.lineTo(-ow, oh);
-  outer.lineTo(ow, oh);
+  outer.lineTo(-ow, spring);
+  outer.absarc(0, spring, oh - spring, Math.PI, 0, true);
   outer.lineTo(ow, 0);
   outer.lineTo(iw, 0);
   outer.lineTo(iw, spring);
@@ -403,6 +424,18 @@ export function portalDoor({ color = 0xffd54f, pal, back = 'z-', initialOpen = t
   const frameGeom = new THREE.ExtrudeGeometry(outer, { depth: 0.19, bevelEnabled: false, curveSegments: 16 });
   frameGeom.translate(0, 0, -0.07);
   frameGroup.add(new THREE.Mesh(facet(frameGeom), frameMat));
+
+  // The arch springs from the impost blocks. A contrasting tapered
+  // keystone is visible from both sides, including the wall entrances.
+  const key = new THREE.Mesh(facet(new THREE.CylinderGeometry(.126, .079, .154, 4)
+    .rotateY(Math.PI / 4).scale(1, 1, 1.68)), goldPalette(0xe5b665).material);
+  key.position.set(0, .862, .025);
+  frameGroup.add(key);
+  for (const sign of [-1, 1]) {
+    const impost = new THREE.Mesh(facet(new THREE.BoxGeometry(.185, .064, .242)), frameMat);
+    impost.position.set(sign * .298, spring, .025);
+    frameGroup.add(impost);
+  }
 
   // Inner dark cosmic arch void
   const voidShape = new THREE.Shape();
@@ -806,8 +839,8 @@ const WATER_FRAG = `
     float glint = smoothstep(0.68, 0.92, ripple);
     float sheenBand = smoothstep(0.55, 0.96, sin((vWorld.x - vWorld.z) * 0.28 + uTime * 0.14));
 
-    vec3 col = mix(uDeep, uShallow, band * 0.24 + 0.13);
-    col = mix(col, min(uShallow * 1.18, vec3(1.0)), glint * 0.13 + sheenBand * 0.09);
+    vec3 col = mix(uDeep, uShallow, band * 0.105 + 0.18);
+    col = mix(col, min(uShallow * 1.18, vec3(1.0)), glint * 0.07 + sheenBand * 0.045);
     if (uSeaStyle > 1.5) {
       // Sparse reflections anchored in world space. Each flickers at its own phase.
       vec2 cell = vWorld.xz * 0.38;
@@ -858,6 +891,25 @@ export function water({ size = 30, deep = 0x2f9c96, shallow = 0x8fe2d8, opacity 
   mesh.userData.waterMat = mat;
   mesh.userData.isSea = isSea;
   return mesh;
+}
+
+// Two battered masonry courses, with a narrow reveal above the waterline.
+// Leave the shaft itself exposed. The sloping shoulders have no walkable ledge.
+export function towerFoot(parent, x, waterY, z, stone, cap, scale = 1) {
+  const base = new THREE.Group();
+  base.position.set(x, waterY, z);
+  base.scale.setScalar(scale);
+  const course = (bottom, top, y, height, palette) => {
+    const part = solid(new THREE.CylinderGeometry(top, bottom, height, 8), palette);
+    part.rotation.y = Math.PI / 8;
+    part.position.y = y + height / 2;
+    base.add(part);
+  };
+  course(1.16, 1.05, -.18, .47, stone);
+  course(1.065, 1.065, .29, .08, cap);
+  course(1.01, .77, .37, .46, stone);
+  parent.add(base);
+  return base;
 }
 
 /* ------------------------------------------------------------- mechanism */
@@ -954,10 +1006,22 @@ export function girder({ pal, thickness = 0.7, w = 1, d = 1, inlay = true, ridea
  *   • rideable: warm bronze drum, glowing golden brass collar, spherical tips
  *   • non-rideable: teal enamel wheel, brass spokes and porcelain grips (step off to turn)
  */
-export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f, spokes = 4, rideable = true }) {
+export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f, spokes = 4, rideable = true, grip = 'round' }) {
   const g = new THREE.Group();
   g.userData = { isHandle: true, rideable };
 
+  // Keep the four grasp points in the same places on every mechanism.
+  const tip = r => {
+    switch (grip) {
+      case 'petal': return new THREE.SphereGeometry(r,8,6).scale(.78,1.32,1);
+      case 'gem': return new THREE.OctahedronGeometry(r*1.35);
+      case 'barrel': return new THREE.CylinderGeometry(r,r,.15,8);
+      case 'cog': return new THREE.BoxGeometry(.128,.128,.128);
+      case 'fold': return new THREE.TetrahedronGeometry(r*1.42);
+      case 'star': return new THREE.IcosahedronGeometry(r*1.13);
+      default: return new THREE.SphereGeometry(r,10,6);
+    }
+  };
   if (rideable) {
     const drumPal = makePalette(dialColor, { plain: true, aoStrength: 0.06 });
     const backingPal = makePalette(0x523628, { plain: true, aoStrength: 0.06 });
@@ -1007,7 +1071,8 @@ export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f
       spoke.rotation.z = a - Math.PI / 2;
       g.add(spoke);
 
-      const knob = solid(new THREE.SphereGeometry(0.068, 12, 10), drumPal);
+      const knob = solid(tip(.074), drumPal);
+      knob.rotation.z = a;
       knob.position.set(Math.cos(a) * armLen, Math.sin(a) * armLen, 0.076);
       g.add(knob);
     }
@@ -1026,7 +1091,8 @@ export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f
       const arm = solid(new THREE.BoxGeometry(.066, radius, .068), brass);
       arm.rotation.z = a - Math.PI / 2;
       arm.position.set(Math.cos(a) * radius / 2, Math.sin(a) * radius / 2, .082);
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(.074, 10, 6), ivory);
+      const knob = new THREE.Mesh(tip(.074), ivory);
+      knob.rotation.z = a;
       knob.position.set(Math.cos(a) * radius, Math.sin(a) * radius, .11);
       g.add(arm, knob);
     }
@@ -1113,7 +1179,7 @@ export function dotRailGrip({ count = 4, axis = 'y', pal, color = 0xffd54f, glow
   const g = new THREE.Group();
   g.userData = { isHandle: true, rideable };
 
-  const baseHex = pal ? pal.shade.getHex() : 0x513d87;
+  const baseHex = rideable ? 0x683e2e : 0x135465;
   const trimHex = color;
   const isVert = axis === 'y';
   const span = Math.max(0.54, (count - 1) * 0.22 + 0.22);
@@ -1125,11 +1191,11 @@ export function dotRailGrip({ count = 4, axis = 'y', pal, color = 0xffd54f, glow
   const dotMat = new THREE.MeshBasicMaterial({ color: trimHex });
 
   const body = new THREE.Mesh(
-    facet(new THREE.BoxGeometry(isVert ? 0.22 : span, isVert ? span : 0.22, 0.12)),
+    facet(new THREE.BoxGeometry(isVert ? 0.26 : span, isVert ? span : 0.26, 0.12)),
     rimMat
   );
   const facePlate = new THREE.Mesh(
-    facet(new THREE.BoxGeometry(isVert ? 0.16 : span - 0.06, isVert ? span - 0.06 : 0.16, 0.04)),
+    facet(new THREE.BoxGeometry(isVert ? 0.21 : span - 0.05, isVert ? span - 0.05 : 0.21, 0.04)),
     plateMat
   );
   facePlate.position.z = 0.055;
@@ -1140,7 +1206,6 @@ export function dotRailGrip({ count = 4, axis = 'y', pal, color = 0xffd54f, glow
   groove.position.z = 0.072;
   g.add(body, facePlate, groove);
 
-  const dots = [];
   for (let i = 0; i < count; i++) {
     const t = count > 1 ? (i / (count - 1) - 0.5) * (span - 0.24) : 0;
     const x = isVert ? 0 : t;
@@ -1149,12 +1214,12 @@ export function dotRailGrip({ count = 4, axis = 'y', pal, color = 0xffd54f, glow
     const halo = new THREE.Mesh(new THREE.RingGeometry(0.042, 0.078, 14), haloMat);
     halo.position.set(x, y, 0.082);
     const pip = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.038, 0.038, 0.024, 12).rotateX(Math.PI / 2),
+      new THREE.CylinderGeometry(0.063, 0.071, 0.046, 10).rotateX(Math.PI / 2),
       dotMat
     );
-    pip.position.set(x, y, 0.080);
+    pip.position.set(x, y, 0.092);
     g.add(halo, pip);
-    dots.push(pip);
+
   }
 
   const idleCol = new THREE.Color(trimHex);

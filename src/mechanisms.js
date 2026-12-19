@@ -527,7 +527,7 @@ export class Rotator extends MechanismBase {
       this.dialFace = face;
 
       const d = dial({
-        radius,
+        radius, grip: opts.builder.theme.grip,
         dialColor: opts.dialColor !== undefined ? opts.dialColor : 0x8d5b42,
         trimColor: opts.trimColor !== undefined ? opts.trimColor : 0xffd54f,
         spokes: opts.spokes || 4,
