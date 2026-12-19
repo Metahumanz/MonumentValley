@@ -349,7 +349,7 @@ for (const direction of [1, -1]) {
   elevator.beginDrag();
   elevator.dragBy(direction * 4);
   elevator.dragBy(direction * 40);
-  const end = elevator.positions[direction > 0 ? 2 : 0];
+  const end = elevator.positions[direction > 0 ? 1 : 0];
   const beforeRelease = elevator.group.position.y;
   assert.ok((beforeRelease - end) * direction > 0);
   elevator.endDrag();
@@ -357,7 +357,7 @@ for (const direction of [1, -1]) {
   TWEEN.update(TWEEN.now() + 150);
   assert.ok((elevator.group.position.y - end) * direction < 0);
   settle();
-  assert.equal(elevator.index, direction === 1 ? 2 : 0);
+  assert.equal(elevator.index, direction === 1 ? 1 : 0);
   const rig = game.cameraRig;
   const before = rig.viewIndex;
   rig.beginOrbit(game.builder, game.activeAct);
@@ -697,18 +697,7 @@ const recovery = [
 ];
 // A stop may split the map into islands. Within each island there must
 // be at most one simple path, including portal and auto-linked edges.
-const milestones = [
-  'plate1 plate2 db_tile summit_lift_top goal',
-  'slide_low plate slide_high act_portal a2_seal a2_db a2_lift_top goal',
-  'seal_1 bell_seal lift_seal sum_db north_lift_top goal',
-  'lift_a_top east_seal clutch_tile keystone top_c goal',
-  'bell_seal act_portal a2_mid a2_clutch a2_opt a2_top goal',
-  'plate west5 west2 gate_stone rf_c act_portal a2_la_tile a2_m3 dv_c a2_west_hub a2_bf_c goal',
-  'shrine_seal e_roof_s nw_tower act_portal west_shrine e_top1 north_terrace act2_portal a3_west_shrine a3_east_shrine a3_wr_3 a3_roof_key goal',
-  'high_seal plate act_portal fb_tile tide_toggle dry_2 dry_1 core_seal buoy_gate core_lift_top goal',
-  'wall_e_seal west_wall_seal act_portal a2_wall_clutch ob_c a2_top act2_portal a3_wall_seal a3_north_pier goal',
-  'key_0 ferry wind_seat wind_seal wind_pier_0 high_seal act1_portal near_top reed_bar1 far_top landing west_bank shuttle act2_portal toe clock_seat sky_roof choir_seal east_pier crown_bar1 north_seal reed_key_0 summit_top goal'
-].map(line => line.split(' '));
+import { milestones } from './milestones.mjs';
 const routeErrors = new Set();
 let checkedViews = 0;
 function inspectRoutes(game, chapter, visited) {
@@ -996,6 +985,13 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         assert.equal(lvlGraph.isLinked('inner_c', 'totem2_top'), true);
         assert.equal(northWing.locked, !visited.has('west_shrine'));
       }
+      if(id===9 && game.activeAct===3){
+        const wing=mechanisms.find(m=>m.id==='a3_star_wing');
+        const rotor=mechanisms.find(m=>m.id==='a3_astro');
+        const aligned=!wing.isOpen && rotor.stepIndex%2===0;
+        assert.equal(lvlGraph.isLinked('a3_north_pier','a3_crown_opt'),aligned && game.cameraRig.viewIndex===3);
+        assert.equal(Math.abs(lvlGraph.pos('a3_crown_opt').y-9)<.01,aligned);
+      }
       if (id === 9 && token === 'wall_e_seal') {
         assert.equal(mechanisms.find(m => m.id === 'wall_clock').stepIndex, 1);
       }
@@ -1012,6 +1008,8 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         const station = control('float_barge').index;
         const low = control('sluice').index === 1;
         const intact = !control('fallen_tower').isOpen;
+        assert.equal(lvlGraph.isLinked('quay_5','dry_4'),low&&(station===0 || visited.has('core_seal')));
+        if(low) assert.equal(Math.abs(lvlGraph.pos('dry_4').y)<.01,station===0||visited.has('core_seal'));
         assert.equal(control('tide_arch').locked, !(low && intact && station === 0));
         assert.equal(control('tower_latch').locked, !(low && intact && station === 1 && control('tide_arch').stepIndex === 0));
         assert.equal(control('core_arm').locked, !(visited.has('core_seal') && !low && station === 2));

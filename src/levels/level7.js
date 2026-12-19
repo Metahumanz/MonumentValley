@@ -837,6 +837,7 @@ export const level7 = {
       goalNodeId: 'goal',
       frame: act1.frame,
 
+      puzzleState: () => [shrineActivated,northBridgeUp,nwUnlockedOnce,a2ShrinePressed,a3WestPressed,a3EastPressed,a3KeyPressed],
       onEnterNode(id) {
         if (id === 'shrine_seal') activateShrine1();
         else if (id === 'act_portal') enterAct2();

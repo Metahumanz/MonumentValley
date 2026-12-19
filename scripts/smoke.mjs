@@ -561,6 +561,7 @@ async function run() {
       const { createLevelContext } = await import('/src/systems/LevelFlow.js');
       const ctx = createLevelContext({
         effects: { spawnPulse: () => {} },
+        occupies: () => false,
         cameraRig: { reframe: () => {}, shiftAtmosphere: () => {}, getViewIndex: () => 0 },
         acts: { transition: () => {} }
       });
@@ -568,7 +569,7 @@ async function run() {
     })()`);
     assert(ctxCheck.frozen === true, 'Expected createLevelContext to return a frozen object');
     assert(
-      JSON.stringify(ctxCheck.keys) === JSON.stringify(['spawnPulse', 'reframe', 'shiftAtmosphere', 'transitionAct', 'getViewIndex']),
+      JSON.stringify(ctxCheck.keys) === JSON.stringify(['occupies', 'spawnPulse', 'reframe', 'shiftAtmosphere', 'transitionAct', 'getViewIndex']),
       `Expected exact 5 LevelContext keys, got ${JSON.stringify(ctxCheck.keys)}`
     );
 

@@ -296,7 +296,16 @@ export const level8 = {
     }
     for (const x of [6,5]) eastBank.push(core.cell(x,0,channelZ,{ id: 'quay_' + x }));
     const ruin = tideRuin(b, act2.group, channelZ, { warm, moss, gold, deep });
-    for (const x of [4,3,0]) core.cell(x,0,channelZ,{ id: 'dry_' + x, palette: 'warm' });
+    // The east shoe also jacks the missing quay span. Once the west
+    // seal is down its pawl holds the deck for the return walk.
+    const jack = new THREE.Group();
+    jack.position.y=-.86;
+    act2.group.add(jack);
+    const jackDeck=b.terrain({name:'quayJack',parent:jack,grounded:false,act:2,palette:'warm',support:'x'});
+    jackDeck.cell(4,0,channelZ,{id:'dry_4'});
+    block(jack,gold,1.78,.105,.11,3.57,-.37,channelZ+.54);
+    block(jack,deep,.24,.64,.22,4,-.48,channelZ+.48);
+    for (const x of [3,0]) core.cell(x,0,channelZ,{ id: 'dry_' + x, palette: 'warm' });
     for (let z = channelZ + 1; z <= -2; z++) {
       westBank.push(core.cell(0,0,z,{ id: 'return_' + (-z), palette: 'warm' }));
     }
@@ -392,7 +401,9 @@ export const level8 = {
     g.rule([a2Entry, a2E0], () => tideHigh);
     g.portal(a2PortalA, a2PortalB);
     g.chain([a2PortalB, tideToggle, a2Stair[0]]);
-    g.rule([a2Stair[0], ...eastBank, 'dry_4', 'dry_3'], () => !tideHigh);
+    g.rule([a2Stair[0], ...eastBank], () => !tideHigh);
+    g.rule(['quay_5','dry_4','dry_3'], () => !tideHigh &&
+      (coreUnlocked || (!floatBarge.inTransit && floatBarge.index===0)));
     g.rule(['dry_3', 'dry_2', 'dry_1', 'dry_0'], () => !tideHigh && ruin.passable());
     g.rule(['dry_0', ...westBank, 'core_seal'], () => !tideHigh);
     g.chain(['ca_w', 'ca_c', 'ca_e']);
@@ -570,6 +581,10 @@ export const level8 = {
         const overlap = 1 - THREE.MathUtils.smoothstep(distance,.5,.67);
         plunger.position.y = -.94 - .21*draft*overlap;
         const contact = draft * (1-THREE.MathUtils.smoothstep(distance,.03,.5));
+        if (!i) {
+          jack.position.y = coreUnlocked ? 0 : -.86*(1-contact);
+          jackDeck.syncNodes();
+        }
         pin.position.y = end.y + .08 + .19*contact;
         mat.color.setHex(0x49786f).lerp(bright,contact);
       };
@@ -609,7 +624,7 @@ export const level8 = {
     tidePull.onChange = () => { moveWater(); syncDrive(); };
     tidePull.supportsTile = id => (id && id !== tideToggle) || floatBarge.inTransit ||
       coreArm.inTransit || ruin.busy();
-    floatBarge.supportsTile = id => tidePull.inTransit || ruin.busy() || coreArm.inTransit || id === buoyGate || coreLift.inTransit ||
+    floatBarge.supportsTile = id => tidePull.inTransit || ruin.busy() || coreArm.inTransit || id === 'dry_4' || id === buoyGate || coreLift.inTransit ||
       (id === 'core_lift_top' && coreLift.index === 1);
 
     const activateCoreSeal = () => {
@@ -649,6 +664,7 @@ export const level8 = {
         }
         if (id === tideToggle) holdSluice(false);
       },
+      puzzleState: () => [midUnlocked,tideHigh,coreUnlocked,locked],
       onEnterNode(id) {
         if (id === 'high_seal') unlockMidGate();
         else if (id === 'plate') releaseGate();

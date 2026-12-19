@@ -14,8 +14,9 @@ export { disposeSubtree };
 /**
  * Narrow, frozen LevelContext exposed to level modules.
  */
-export function createLevelContext({ effects, cameraRig, acts }) {
+export function createLevelContext({ effects, cameraRig, acts, occupies }) {
   return Object.freeze({
+    occupies,
     spawnPulse: effects.spawnPulse,
     reframe: cameraRig.reframe,
     shiftAtmosphere: cameraRig.shiftAtmosphere,
@@ -167,6 +168,7 @@ export class LevelFlow {
     });
 
     const ctx = createLevelContext({
+      occupies: id => this.ida.currentTileId === id || this.ida.nextTileId === id,
       effects: {
         spawnPulse: (pos, color, opts) => this.spawnPulse(pos, color, opts)
       },

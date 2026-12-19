@@ -269,6 +269,13 @@ export const level10 = {
     coupleElevators(hoist,tower,{inverse:true});
     g.rule(['gallery_end','east_pier'],()=>hoist.index===0);
     const crown=spindle(c,'crown_bar',6,5,-4,0);
+    // The centre is a bearing. The two moving tips are footbridges,
+    // not seats that can carry a rider straight past the pivot.
+    crown.supportsTile=id=>id==='crown_bar0'||id==='crown_bar2';
+    const hub=plate(c,6,5,-4);
+    crown.group.add(hub);
+    hub.position.set(0,0,0);
+    hub.userData.restHeight=hub.userData.pad.position.y;
     c.tile('north_seal',6,5,-6);
     const northPedal=plate(c,6,5,-6);
     const bridge=risingWalk(b,3,'reed_key','jade',[[4,5,-4]]);
@@ -289,7 +296,12 @@ export const level10 = {
     }
     return {
       initialAct:1,rotatable:true,startNodeId:'start',goalNodeId:'goal',frame,
+      puzzleState: () => [primed,voiced,coupled],
+      onLeaveNode(id) {
+        if(id==='crown_bar1') hub.userData.pad.position.y=hub.userData.restHeight;
+      },
       onEnterNode(id) {
+        if(id==='crown_bar1') hub.userData.pad.position.y=.02;
         if(id==='wind_seal'&&!primed){primed=true;raiseKey(pier,windPedal);}
         if(id==='north_seal'&&!voiced){voiced=true;raiseKey(bridge,northPedal);}
         if(id==='high_seal'&&fan.locked){depress(latch);fan.locked=false;}

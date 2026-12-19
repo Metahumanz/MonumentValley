@@ -30,12 +30,14 @@ export async function captureViews(cdp, dir) {
         routes[0] = routes[0].replace('plate2 summit_lift_top', 'plate2 #summit_lift db_tile plate2 -summit_lift summit_lift_top');
         routes[1] = routes[1].replace('-dual_slider act_portal', '-dual_slider slide_high #upper_arm sanc_1 slide_high -upper_arm act_portal');
         routes[2] = routes[2].replace('north_lift_top', 'north_b #north_lift sum_db north_b -north_lift north_lift_top');
+        // Revisit the tips where a half-turn used to carry the rider past the hub.
+        routes[3]=routes[3].replace('#top_arm t1','#top_arm top_w top_c t1');
         routes[4] = routes[4].replace('gb_c', 'gb_c #gear_b -gear_b');
-        routes[5] = routes[5].replace('west5', 'west5 #rook_pillar -rook_pillar');
+        routes[5] = routes[5].replace('#east_shuttle sh_e','#east_shuttle sh_e hold_plate sh_e').replace('west5', 'west5 #rook_pillar -rook_pillar');
         routes[6] = routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall');
-        routes[7] = routes[7].replace('high_seal #gate_mid','high_seal -gate_bridge #gate_bridge #gate_mid').replace('#tower_latch', '#float_barge -float_barge #tower_latch');
-        routes[8] = routes[8].replace('-star_wing', '-star_wing #star_wing -star_wing');
-        routes[9]=routes[9].replace('ferry','#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan');
+        routes[7] = routes[7].replace('#tower_latch -float_barge core_seal','#tower_latch quay_5 -float_barge dry_3 #float_barge -float_barge core_seal').replace('high_seal #gate_mid','high_seal -gate_bridge #gate_bridge #gate_mid').replace('#tower_latch', '#float_barge -float_barge #tower_latch');
+        routes[8] = routes[8].replace('a3_north_pier #a3_star_wing @3 -a3_astro','a3_north_pier @3 -a3_astro #a3_star_wing -a3_star_wing #a3_star_wing').replace('-star_wing', '-star_wing #star_wing -star_wing');
+        routes[9]=routes[9].replace('#crown_bar north_seal','#crown_bar crown_bar0 crown_bar1 north_seal').replace('ferry','#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan');
         routes[3] = 'entry_opt #lift_a @1 -lift_a lift_a_top entry_opt ' + routes[3];
         routes[3]=routes[3].replace('@1 m3 @0','@1 m3 lift_a_top m3 @0');
       }
@@ -399,7 +401,39 @@ async function motionFrames(id, route, pointer, probe) {
         frames.push({ name: names.join('+'), png: g.renderer.domElement.toDataURL().split(',')[1] });
       }
     }
-    if (probe && action !== 'goal') inspect(action);
+    if(probe && id===6 && (action==='sh_e'&&!seen.has('guard-away')||action==='hold_plate')){
+      const waiting=action==='sh_e';
+      const caption=waiting?'guard-away':'guard-wait';
+      seen.add(caption);
+      if (!waiting && g.ida.currentTileId!==action)
+        throw Error('Plate attempt stopped on '+g.ida.currentTileId);
+      // Observe the actual patrol. Allow the bird to clear the bridge
+      // before tapping the plate and wait through its return interval.
+      for(let frame=0;frame<240;frame++){
+        window.motionTick();
+        time+=.02;
+        g.levelRuntime.update(time,.02);
+        if(waiting&&!g.builder.graph.blocked.has('hold_plate'))break;
+      }
+      settleProbe();
+      g._onFrame(time,0);
+      if(g.builder.graph.blocked.has('hold_plate'))throw Error(caption+' occupied by bird');
+      frames.push({name:caption,png:canvas.toDataURL().split(',')[1]});
+    }
+    if(probe && ['top_w','crown_bar0'].includes(action)){
+      const bridge=mechanisms.find(m=>m.id===(id===4?'top_arm':'crown_bar'));
+      const p=g.worldToScreen(g.builder.graph.pos(action));
+      const oldView=g.cameraRig.viewIndex, start=bridge.stepIndex;
+      finger('down',p.x,p.y);
+      for(let j=1;j<=10;j++) finger('move',p.x-19*j,p.y);
+      finger('up',p.x-190,p.y);
+      settleProbe();
+      if(bridge.stepIndex!==start || g.ida.currentTileId!==action) throw Error('Rim shortcut '+action);
+      const delta=(oldView-g.cameraRig.viewIndex+4)%4;
+      if(delta){g.orbitScene(delta===3?-1:delta);settleProbe();}
+      report.rimBlocked=action;
+    }
+    if (probe && action !== 'goal' && !(id===6 && action==='sh_e' && !seen.has('guard-wait'))) inspect(action);
     if (pointer && (id <= 4 || (id === 10 && ['wind_seat','high_seal','far_top','clock_seat','sky_roof','east_pier'].includes(action))) && /^[a-z]/.test(action) && action !== 'act_portal' && g.ida.currentTileId !== action) {
       throw Error('Tap on ' + action + ' ended at ' + g.ida.currentTileId);
     }
@@ -411,9 +445,9 @@ async function motionFrames(id, route, pointer, probe) {
       frames.push({ name: 'return-' + action, png: g.renderer.domElement.toDataURL().split(',')[1] });
     }
     const checkpoint = (pointer && (action === 'goal' || action === '' ||
-      (id <= 4 && ['plate1','plate2','plate','a2_seal','bell_seal','prism_btn','lift_seal','east_seal','clutch_tile','@1','t1','m3'].includes(action)))) || (id === 8
-      ? ['high_seal','-gate_bridge','#gate_mid','-float_barge','#float_barge','#sluice','#core_arm'].includes(action)
-      : id === 10 && ['ferry','wind_seat','high_seal','near_top','far_top','bowl_a','clock_seat','sky_roof','choir_seal','east_pier','north_seal','wind_seal','crown_bar1','summit_top','@3'].includes(action));
+      (id <= 4 && ['plate1','plate2','plate','a2_seal','bell_seal','prism_btn','lift_seal','east_seal','clutch_tile','@1','t1','m3','top_w','#top_arm'].includes(action)))) || (id === 8
+      ? ['high_seal','-gate_bridge','#gate_mid','quay_5','dry_3','-float_barge','#float_barge','#sluice','#core_arm'].includes(action)
+      : id === 9 ? ['a3_north_pier','#a3_star_wing','-a3_astro'].includes(action) : id === 10 && ['ferry','wind_seat','high_seal','near_top','far_top','bowl_a','clock_seat','sky_roof','choir_seal','east_pier','north_seal','wind_seal','crown_bar1','summit_top','@3'].includes(action));
     if (checkpoint) {
       g._onFrame(time, .02);
       const name = !action ? 'start' : action === 'goal' ? 'finish' : 'step-' + String(frames.length).padStart(2,'0') + '-' + action.replace('#','up-').replace('@','view-');

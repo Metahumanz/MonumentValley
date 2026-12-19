@@ -253,6 +253,7 @@ export const level1 = {
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: -1.2 },
+      puzzleState: () => [stage1Up,stage2Up],
       onEnterNode(id) {
         if (id === 'plate1') triggerStage1();
         else if (id === 'plate2') triggerStage2();

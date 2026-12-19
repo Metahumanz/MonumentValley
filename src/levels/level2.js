@@ -60,7 +60,8 @@ export const level2 = {
 
     // ---- 4. High North-East Cloister Gate (y = 2) -> Act Portal
     const sanc1 = banks.cell(3, 2, -2, { id: 'sanc_1' });
-    const sanc2 = banks.cell(4, 2, -2, { id: 'sanc_2' });
+    // Recess the corner so the east stop cannot board the second tile.
+    const sanc2 = banks.cell(3, 2, -3, { id: 'sanc_2' });
     const sanc3 = banks.cell(4, 2, -3, { id: 'sanc_3' });
     const actPortal = banks.cell(4, 2, -4, { id: 'act_portal' });
     banks.cell(4, 2, -5, { walkable: false });
@@ -303,6 +304,7 @@ export const level2 = {
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: -0.4 },
+      puzzleState: () => [unlocked,a2Unlocked],
       onEnterNode(id) {
         if (id === 'plate') unlockBridge();
         else if (id === 'act_portal') enterCloister();

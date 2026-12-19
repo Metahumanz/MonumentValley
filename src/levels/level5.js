@@ -409,6 +409,7 @@ export const level5 = {
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: -0.6 },
+      puzzleState: () => [keystoneUp,gearsCoupled],
       onEnterNode(id) {
         if (id === 'bell_seal') activateBellSeal();
         else if (id === 'act_portal') enterVault();

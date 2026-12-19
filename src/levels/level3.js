@@ -335,6 +335,7 @@ export const level3 = {
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: -0.6 },
+      puzzleState: () => [eastRisen,portalMode,bellActivated,liftUnlocked,summitReady,prismReady],
       onEnterNode(id) {
         if (id === 'seal_1') activateSeal1();
         else if (id === 'prism_btn') togglePortalRouter();

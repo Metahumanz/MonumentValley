@@ -556,7 +556,10 @@ export const level9 = {
 
     const syncA3Crown = () => {
       const aligned = Math.abs(Math.cos(a3Astro.group.rotation.y));
-      a3SkyTable.position.y = -1.6 * (1 - aligned);
+      // The folded leaf counterbalances the upper dais. Unfolding
+      // it trades headroom for a bridge to the north pier.
+      const raised = Math.cos(a3StarWing.leaf.rotation.x);
+      a3SkyTable.position.y = -1.6 * (1 - aligned) - 1.2 * (1 - raised);
       a3CrownDais.syncNodes();
     };
     a3Astro.onChange = syncA3Crown;
@@ -577,6 +580,8 @@ export const level9 = {
       height: 3, width: 1, wallPal: indigo, trimPal: gold, floorPal: marble, roofPal: marble,
       floorPrefix: 'a3_sw'
     });
+    a3StarWing.onChange = syncA3Crown;
+    a3StarWing.supportsTile = id => id === a3CrownOpt || id === a3Goal;
     a3StarWing.locked = true;
     a3StarWing.updateNodes();
 
@@ -597,7 +602,7 @@ export const level9 = {
     g.portal(a3PortalFloor, 'a3_p_wall');
     g.rule([a3SpireN, 'a3_sw_1'], () => a3StarWing.isOpen && !a3StarWing.inTransit);
     g.rule(['a3_sw_3', a3NorthPier], () => a3StarWing.isOpen && !a3StarWing.inTransit);
-    g.rule([a3NorthPier, a3CrownOpt], () => !a3Astro.inTransit && (a3Astro.stepIndex === 0 || a3Astro.stepIndex === 2) && ctx.getViewIndex() === 3);
+    g.rule([a3NorthPier, a3CrownOpt], () => !a3StarWing.isOpen && !a3StarWing.inTransit && !a3Astro.inTransit && (a3Astro.stepIndex === 0 || a3Astro.stepIndex === 2) && ctx.getViewIndex() === 3);
 
     // Act III Portals, Sideways Lamps, Crowns & Armillary
     const a3DoorFloor = portalDoor({ color: 0xebc063, pal: ink, back: 'z-' });
@@ -750,6 +755,7 @@ export const level9 = {
       goalNodeId: 'goal',
       frame: act1.frame,
 
+      puzzleState: () => [wallStepsOut,starWingUnlocked,orrCoupled,a3WingUnlocked],
       onEnterNode(id) {
         if (id === 'wall_e_seal') deployUpperWallSteps();
         else if (id === 'west_wall_seal') unlockStarWing();

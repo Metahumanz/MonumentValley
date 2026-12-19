@@ -2,7 +2,7 @@
 // Two 3-stop stone elevators (lift_a and lift_b, y ∈ [0, 2, 4]) are coupled
 // as an inverse counterweight balance (y_a + y_b = 4):
 // The east shrine raises the west belfry. The clutch seats A at the belfry
-// and transfers control to B and the summit arm. The eastern seal raises the final keystone.
+// and transfers control to B and the summit arm. The clutch also raises the final keystone.
 
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, goalAltar, cypress, banner, water,
@@ -111,7 +111,7 @@ export const level4 = {
     // ------------------------------------------------------------- Coupled Lifts
     const liftA = new Elevator({
       builder: b, id: 'lift_a', position: new THREE.Vector3(3, 0, 2),
-      axis: 'y', positions: [0, 2, 4], initialIndex: 0,
+      axis: 'y', positions: [0, 2], initialIndex: 0,
       gripStyle: 'dots', gripDots: 3, orientGrip: true,
       handlePalette: 'rust', handleOffset: { x: 0.54, y: -.38, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f
     }).attach();
@@ -122,7 +122,7 @@ export const level4 = {
 
     const liftB = new Elevator({
       builder: b, id: 'lift_b', lockColor: 0x9a4a2c, lockTrim: 0xffdda0, position: new THREE.Vector3(6, 4, -1),
-      axis: 'y', positions: [0, 2, 4], initialIndex: 2,
+      axis: 'y', positions: [2, 4], initialIndex: 1,
       gripStyle: 'dots', gripDots: 3, orientGrip: true,
       handlePalette: 'rust', handleOffset: { x: 0, y: -.29, z: 0.54 }, handleColor: 0xffd54f
     }).attach();
@@ -142,7 +142,7 @@ export const level4 = {
       axis: 'y', steps: 4, initialStep: 0,
       dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
       dialColor: 0x9a4a2c, trimColor: 0xffd54f,
-      noRiderMove: false
+      noRiderMove: true
     }).attach();
     topArm.addTile(-1, 0, 0, 'top_w', rust);
     topArm.addTile(0, 0, 0, 'top_c', rust);
@@ -156,6 +156,7 @@ export const level4 = {
     // ------------------------------------------------------------- links
     let sealTriggered = false;
     let sealPressed = false;
+    let keyRaised = false;
 
     const g = b.graph;
     g.chain([start, entryOpt]);
@@ -174,15 +175,15 @@ export const level4 = {
     g.rule(['lift_a_top', m3], () => liftA.index === 2 && ctx.getViewIndex() === 1);
     g.rule(['lift_a_top', m1], () => liftA.index === 1);
     g.rule(['lift_a_top', belf1], () => sealPressed && liftA.index === 2);
-    g.rule([m3, 'lift_b_top'], () => liftB.index === 1);
+    g.rule([m3, 'lift_b_top'], () => liftB.value === 2);
     // View 0 (sx = +1, sz = +1): lift_b_top (6,2,-1) + (+1,0,0) + 2*(+1,+1,+1) = (9,4,1) = east_opt
-    g.rule(['lift_b_top', eastOpt], () => liftB.index === 1 && ctx.getViewIndex() === 0);
-    g.rule(['lift_b_top', keystone], () => liftB.index === 2 && sealPressed);
+    g.rule(['lift_b_top', eastOpt], () => liftB.value === 2 && ctx.getViewIndex() === 0);
+    g.rule(['lift_b_top', keystone], () => liftB.index === 2 && keyRaised);
 
     // top_arm at N-S (step 1 or 3) connects keystone (6,4,-2) <-> t1 (6,4,-6)
-    g.rule([keystone, 'top_w'], () => topArm.stepIndex === 1 && sealPressed);
+    g.rule([keystone, 'top_w'], () => topArm.stepIndex === 1 && keyRaised);
     g.rule(['top_e', t1], () => topArm.stepIndex === 1);
-    g.rule([keystone, 'top_e'], () => topArm.stepIndex === 3 && sealPressed);
+    g.rule([keystone, 'top_e'], () => topArm.stepIndex === 3 && keyRaised);
     g.rule(['top_w', t1], () => topArm.stepIndex === 3);
 
     // View 3 (sx = +1, sz = -1): t1 (6,4,-6) + (0,0,-1) + 2*(+1,+1,-1) = (8,6,-9) = goal_opt
@@ -252,15 +253,16 @@ export const level4 = {
       new TWEEN.Tween(belfryGroup.position)
         .to({ y: 0 }, 850)
         .easing(TWEEN.Easing.Cubic.Out)
-        .onComplete(() => { belfryTerrain.syncNodes(); bellPier.syncNodes(); })
-        .start();
-      new TWEEN.Tween(keyGroup.position)
-        .to({ y: 0 }, 850)
-        .easing(TWEEN.Easing.Cubic.Out)
         .onComplete(() => {
           sound.playRotateSnap();
+          // The rising belfry opens the second stroke. Preserve both
+          // physical heights while extending the two opposite rails.
+          liftA.positions.push(4);
+          liftB.positions.unshift(0);
+          liftB.index++;
           sealPressed = true;
-          keyTerrain.syncNodes();
+          belfryTerrain.syncNodes();
+          bellPier.syncNodes();
           b.graph.refresh();
         })
         .start();
@@ -278,7 +280,15 @@ export const level4 = {
       collarA.userData.setCoupled(coupled);
       collarB.userData.setCoupled(coupled);
       sound.playToggle(!coupled);
-      topArm.locked = false;
+      new TWEEN.Tween(keyGroup.position).to({y:0},850)
+        .easing(TWEEN.Easing.Cubic.Out)
+        .onComplete(()=>{
+          keyRaised=true;
+          keyTerrain.syncNodes();
+          topArm.locked=false;
+          g.refresh();
+          sound.playRotateSnap();
+        }).start();
       g.refresh();
       ctx?.shiftAtmosphere({ skyTop: '#fce2cf', skyBottom: '#ebad84', haze: '#f4c5a3', hazeAmount: 0.17 });
       if (ctx && ctx.spawnPulse) {
@@ -291,6 +301,7 @@ export const level4 = {
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: -0.6, padding: 1.07 },
+      puzzleState: () => [sealPressed,coupled,keyRaised],
       onEnterNode(id) {
         if (id === 'east_seal') activateSeal();
         else if (id === 'clutch_tile') releaseClutch();

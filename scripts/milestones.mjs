@@ -1,0 +1,12 @@
+export const milestones = [
+  'plate1 plate2 db_tile summit_lift_top goal',
+  'slide_low plate slide_high sanc_1 act_portal a2_seal a2_db a2_lift_top goal',
+  'seal_1 bell_seal lift_seal sum_db north_lift_top goal',
+  'lift_a_top arcade_walk east_seal clutch_tile keystone top_c goal',
+  'bell_seal act_portal a2_mid a2_clutch a2_opt a2_top goal',
+  'plate west5 west2 gate_stone rf_c act_portal a2_la_tile a2_m3 dv_c a2_west_hub a2_bf_c goal',
+  'shrine_seal e_roof_s nw_tower act_portal west_shrine e_top1 north_terrace act2_portal a3_west_shrine a3_east_shrine a3_wr_3 a3_roof_key goal',
+  'high_seal plate act_portal fb_tile tide_toggle dry_2 dry_1 core_seal buoy_gate core_lift_top goal',
+  'wall_e_seal west_wall_seal act_portal a2_wall_clutch ob_c a2_top act2_portal a3_wall_seal a3_north_pier goal',
+  'key_0 ferry wind_seat wind_seal wind_pier_0 high_seal act1_portal near_top reed_bar1 far_top landing west_bank shuttle act2_portal toe clock_seat sky_roof choir_seal east_pier crown_bar1 north_seal reed_key_0 summit_top goal'
+].map(line => line.split(' '));

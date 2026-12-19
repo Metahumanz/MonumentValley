@@ -354,7 +354,7 @@ export const level6 = {
       axis: 'y', steps: 4, initialStep: 1,
       dial: true, dialPos: new THREE.Vector3(0.72, -0.45, 0.72),
       dialColor: 0x553a56, trimColor: 0xffd54f,
-      noRiderMove: false,
+      noRiderMove: true,
       act: 2
     }).attach(act2.group);
     a2Diverter.addTile(-1, 0, 0, 'dv_w', night, { w: 0.84, d: 0.84 });
@@ -466,7 +466,7 @@ export const level6 = {
     const carrier = passageDeck(act1.group, 'rook', plum, -2, 1, -5);
     let transitioned = false;
 
-    const isIdaAt = ids => ids.includes(ctx?.ida?.currentTileId) || ids.includes(ctx?.ida?.nextTileId);
+    const isIdaAt = ids => ids.some(id => ctx?.occupies?.(id));
     const setBlocked = (id, blocked) => (blocked ? g.block(id) : g.unblock(id));
 
     const createPatrolCrow = ({ crow, startCell, getPos, getPause, pickNext, onSync }) => {
@@ -849,6 +849,31 @@ export const level6 = {
         }
       },
 
+      // Restore a stopped patrol between independent graph probes.
+      // The next wait or lever stroke uses the normal AI and plate callbacks.
+      restorePatrol(state) {
+        const [up,tripped,unlocked,hold,gate,south,...birds]=state;
+        plateTripped=tripped;
+        crow2UnlockedOnce=unlocked;
+        idaOnHoldPlate=hold;
+        idaOnGateStone=gate;
+        idaOnA2SouthHold=south;
+        const pair=act1.group.visible?[crow1,crow2]:[crowA,crowB];
+        pair.forEach((ctrl,i)=>{
+          [ctrl.cell,ctrl.prevCell]=birds[i];
+          ctrl.waitTimer=0;
+        });
+        if(act1.group.visible) {
+          gateUp=up;
+          gateGroup.position.y=up?0:-3.2;
+          gateTerrain.syncNodes();
+          setBlocked(gateStone,!up);
+          syncAct1();
+        } else syncA2State();
+      },
+      patrolStep: i => (act1.group.visible ? [crow1,crow2] : [crowA,crowB])[i].tick(5),
+      puzzleState: () => [gateUp,plateTripped,crow2UnlockedOnce,idaOnHoldPlate,idaOnGateStone,idaOnA2SouthHold,
+        ...(act1.group.visible ? [crow1,crow2] : [crowA,crowB]).map(c=>[c.cell,c.prevCell])],
       update(time, dt) {
         if (act1.group.visible) {
           crow1.tick(dt);
