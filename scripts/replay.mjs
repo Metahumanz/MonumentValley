@@ -859,6 +859,14 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         assert.ok(deck.visible && game.ida.group.visible);
         assert.ok(deck.position.distanceTo(game.ida.group.position) < 1e-5);
       }
+      if (id===7 && game.activeAct>1) {
+        const num=game.activeAct;
+        const ferry=game.builder.mechanisms.find(m=>m.id==='totem'+num+'_ferry');
+        if (ferry.locked && ferry.group.visible && ferry.group.position.y<0) {
+          const tile = 'totem'+num+'_top';
+          assert.equal(game.builder.graph.findPath('a'+num+'_entry',tile),null,'Boarded during emergence '+tile);
+        }
+      }
       scan.sample();
     }
     scan.checkDock();

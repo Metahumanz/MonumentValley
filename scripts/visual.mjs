@@ -575,7 +575,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         }
       }
       for (const m of mechanisms) {
-        if (!m.inTransit || seen.has(m)) continue;
+        if (!m.inTransit || seen.has(m) || !m.group.visible || (m.act && m.act!==g.activeAct)) continue;
         // Save the passive counterweight stroke and the rider's lift separately.
         if (m.id==='core_lift' && !m.moving && !m.dragging) {
           const key='lift-counterweight';

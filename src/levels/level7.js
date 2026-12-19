@@ -223,11 +223,19 @@ export const level7 = {
     cube2.cell(5, 0, 2, { id: 'a2_entry', palette: 'sand' });
     pad2(6, 0, 2, 'rose');
 
-    // 2D T-Canal Bed at y = -3.0 (EW: x = 1..4 @ z=2; NS: z = 0..4 @ x=1)
-    for (let x = 1; x <= 4; x++) pad2(x, -3.0, 2, 'slate');
+    // Raise the rail bed and rider together. The totem never passes
+    // through fixed masonry on its way out of the water.
+    function railBed(act, group) {
+      const bed = new THREE.Group();
+      group.add(bed);
+      const floor = b.terrain({name:'railBed'+act,palette:'slate',baseY:-7,act,parent:bed});
+      return { bed, pad:(x,z,palette='slate')=>floor.cell(x,-3,z,{walkable:false,palette}) };
+    }
+    const canal2 = railBed(2,act2.group);
+    for (let x = 1; x <= 4; x++) canal2.pad(x,2);
     for (let z = 0; z <= 4; z++) {
       if (z === 2) continue;
-      pad2(1, -3.0, z, z === 4 ? 'rose' : (z === 0 ? 'gold' : 'slate'));
+      canal2.pad(1,z,z === 4 ? 'rose' : (z === 0 ? 'gold' : 'slate'));
     }
 
     // Hollow Box Courtyard & East Lift
@@ -350,7 +358,7 @@ export const level7 = {
 
     // Act II Decor
     const southSocket2 = holdPlate({ color: 0xc96b5c, pal: gold });
-    b.decor(southSocket2, { x: 1, y: -3.0, z: 4, w: 0.86, h: 0.2, d: 0.86, name: 'southSocket2', soft: true, act: 2 });
+    b.decor(southSocket2, { x: 1, y: -3.0, z: 4, w: 0.86, h: 0.2, d: 0.86, name: 'southSocket2', parent:canal2.bed, soft: true, act: 2 });
     // The roof end of this same hinge can now be held by the walker.
     const roofSocket = holdPlate({ color: 0xc96b5c, pal: gold });
     b.decor(roofSocket, { x:-1, y:3, z:2, w:.86, h:.2, d:.86, name:'roofSocket', soft:true, act:2 });
@@ -362,7 +370,7 @@ export const level7 = {
     }
 
     const innerSocket2 = holdPlate({ color: 0x7ff0dc, pal: gold });
-    b.decor(innerSocket2, { x: 1, y: -3.0, z: 0, w: 0.86, h: 0.2, d: 0.86, name: 'innerSocket2', soft: true, noFrame: true, act: 2 });
+    b.decor(innerSocket2, { x: 1, y: -3.0, z: 0, w: 0.86, h: 0.2, d: 0.86, name: 'innerSocket2', parent:canal2.bed, soft: true, noFrame: true, act: 2 });
 
     const westShrineProp = pressurePlate({ color: 0xe6b655, pal: gold });
     b.decor(westShrineProp, { x: -5, y: 0, z: 0, w: 0.86, h: 0.2, d: 0.86, name: 'westShrineProp', soft: true, act: 2 });
@@ -405,11 +413,11 @@ export const level7 = {
     b.decor(waterChannelTrack({
       points: [new THREE.Vector3(-1.5, 0, 0), new THREE.Vector3(1.5, 0, 0)],
       color: 0xe6b655, railColor: 0x433b4e
-    }), { x: 2.5, y: -2.99, z: 2, w: 0.1, h: 0.1, d: 0.1, name: 'a2TrackEW', soft: true, noFrame: true, act: 2 });
+    }), { x: 2.5, y: -2.99, z: 2, w: 0.1, h: 0.1, d: 0.1, name: 'a2TrackEW', parent:canal2.bed, soft: true, noFrame: true, act: 2 });
     b.decor(waterChannelTrack({
       points: [new THREE.Vector3(0, 0, -2), new THREE.Vector3(0, 0, 2)],
       color: 0x7ff0dc, railColor: 0x433b4e
-    }), { x: 1, y: -2.985, z: 2, w: 0.1, h: 0.1, d: 0.1, name: 'a2TrackNS', soft: true, noFrame: true, act: 2 });
+    }), { x: 1, y: -2.985, z: 2, w: 0.1, h: 0.1, d: 0.1, name: 'a2TrackNS', parent:canal2.bed, soft: true, noFrame: true, act: 2 });
 
     const water2 = water({ size: 44, deep: 0x1b2236, shallow: 0x3b4968, opacity: 0.96 });
     water2.position.y = -3.4;
@@ -422,13 +430,11 @@ export const level7 = {
     const cube3 = b.terrain({ name: 'cube3', palette: 'ivory', baseY: -7, act: 3 });
     const pad3 = (x, y, z, pal = 'slate') => cube3.cell(x, y, z, { walkable: false, palette: pal });
 
-    // 1. Entry Approach offset to East of Canal; arched bridge span leaves West Socket completely unobstructed
-    cube3.cell(1, 0, 3, { id: 'a3_entry', palette: 'sand' });
-    const a3SouthArch = b.terrain({ name: 'a3SouthArch', palette: 'sand', grounded: false, support: 'x+', act: 3 });
-    a3SouthArch.cell(0, 0, 3, { id: 'a3_south_pier', palette: 'sand' });
-    for (let x = -2; x <= 2; x++) {
-      pad3(x, -3.0, 2, x === -2 ? 'rose' : (x === 2 ? 'gold' : 'slate'));
-    }
+    // Land directly at the pier. An extra column at (1,3) occludes the
+    // entire body of the totem and the middle of its rail in projection.
+    cube3.cell(0, 0, 3, { id: 'a3_entry', palette: 'sand' });
+    const canal3 = railBed(3,act3.group);
+    for (let x = -2; x <= 2; x++) canal3.pad(x,2,x===-2?'rose':x===2?'gold':'slate');
 
     // 2. Central Cruciform Courtyard & Twin Flanking Shrines (shifted to z = -1 for clear foreground sightlines)
     cube3.cell(0, 0, 1, { id: 'a3_center_dock', palette: 'sand' });
@@ -583,7 +589,6 @@ export const level7 = {
     let a3EastPressed = false;
     let a3KeyPressed = false;
 
-    g.chain(['a3_entry', 'a3_south_pier']);
     g.chain(['a3_center_dock', 'a3_center', 'a3_center_n']);
     g.link('a3_center_n', 'a3_court_w');
     g.link('a3_center_n', 'a3_court_e');
@@ -593,7 +598,7 @@ export const level7 = {
     g.chain(['a3_roof_key', 'a3_nw_bridge', 'a3_north_hub']);
     g.chain(['a3_nw_1', 'a3_nw_2', 'a3_nw_3']);
 
-    g.rule(['a3_south_pier', 'totem3_top'], () => ferry3.index === 0);
+    g.rule(['a3_entry', 'totem3_top'], () => ferry3.index === 0 && !ferry3.inTransit);
     g.rule(['totem3_top', 'a3_center_dock'], () => ferry3.index === 0);
     g.rule(['totem3_top', 'a3_wlift_top'], () => ferry3.index === 1 && a3WestLift.index === 0 && !a3WestLift.inTransit);
     g.rule(['a3_wlift_top', 'a3_wr_3'], () => a3WestLift.index === 1 && !a3WestLift.inTransit && !a3WestWing.isOpen && !a3WestWing.inTransit);
@@ -608,10 +613,10 @@ export const level7 = {
 
     // Act III Cruciform Decor
     const a3WestSocket = holdPlate({ color: 0xc96b5c, pal: gold });
-    b.decor(a3WestSocket, { x: -2, y: -3.0, z: 2, w: 0.86, h: 0.2, d: 0.86, name: 'a3WestSocket', soft: true, act: 3 });
+    b.decor(a3WestSocket, { x: -2, y: -3.0, z: 2, w: 0.86, h: 0.2, d: 0.86, name: 'a3WestSocket', parent:canal3.bed, soft: true, act: 3 });
 
     const a3EastSocket = holdPlate({ color: 0xe6b655, pal: gold });
-    b.decor(a3EastSocket, { x: 2, y: -3.0, z: 2, w: 0.86, h: 0.2, d: 0.86, name: 'a3EastSocket', soft: true, act: 3 });
+    b.decor(a3EastSocket, { x: 2, y: -3.0, z: 2, w: 0.86, h: 0.2, d: 0.86, name: 'a3EastSocket', parent:canal3.bed, soft: true, act: 3 });
 
     const a3WestShrineProp = pressurePlate({ color: 0xc96b5c, pal: gold });
     b.decor(a3WestShrineProp, { x: -5, y: 0, z: -1, w: 0.86, h: 0.2, d: 0.86, name: 'a3WestShrineProp', soft: true, act: 3 });
@@ -640,7 +645,7 @@ export const level7 = {
     b.decor(waterChannelTrack({
       points: [new THREE.Vector3(-2, 0, 0), new THREE.Vector3(2, 0, 0)],
       color: 0xe6b655, railColor: 0x433b4e
-    }), { x: 0, y: -2.99, z: 2, w: 0.1, h: 0.1, d: 0.1, name: 'a3TrackEW', soft: true, act: 3 });
+    }), { x: 0, y: -2.99, z: 2, w: 0.1, h: 0.1, d: 0.1, name: 'a3TrackEW', parent:canal3.bed, soft: true, act: 3 });
 
     const water3 = water({ size: 44, deep: 0x1b2236, shallow: 0x3b4968, opacity: 0.96 });
     water3.position.y = -3.4;
@@ -693,31 +698,39 @@ export const level7 = {
       ctx?.spawnPulse?.(new THREE.Vector3(1, 0.06, 0), 0xe6b655);
     };
 
-    const emergeTotem2 = () => {
-      ferry2.group.visible = true;
+    function emergeTotem(ferry, totem, bed, color) {
+      ferry.group.visible = true;
       sound.playTide();
       sound.playTotemMove();
-      ctx?.spawnPulse?.(new THREE.Vector3(4, -2.9, 2), 0x7ff0dc, { radius: 0.72 });
-      new TWEEN.Tween(ferry2.group.position)
+      ctx?.spawnPulse?.(new THREE.Vector3(ferry.group.position.x, -2.9, 2), color, { radius: 0.72 });
+      new TWEEN.Tween(ferry.group.position)
         .to({ y: 0 }, 780)
         .easing(TWEEN.Easing.Cubic.Out)
+        .onUpdate(() => {
+          bed.position.y = ferry.group.position.y;
+          ferry.updateNodes();
+        })
         .onComplete(() => {
-          ferry2.group.position.set(4, 0, 2);
-          ferry2.updateNodes();
-          ferry2.locked = false;
-          totem2.settleBounce();
+          bed.position.y = ferry.group.position.y = 0;
+          ferry.updateNodes();
+          ferry.isBusy = false;
+          ferry.locked = false;
+          totem.settleBounce();
           sound.playRotateSnap();
           g.refresh();
         })
         .start();
-    };
+    }
 
     const enterAct2 = () => {
       if (transitioned) return;
       transitioned = true;
       ferry2.group.position.set(4, -3.4, 2);
+      canal2.bed.position.y = -3.4;
       ferry2.group.visible = false;
       ferry2.locked = true;
+      // The dial lock alone does not prevent walking onto the emerging cap.
+      ferry2.isBusy = true;
       ctx?.transitionAct({
         fromAct: 1,
         toAct: 2,
@@ -730,7 +743,7 @@ export const level7 = {
         ambientFreq: 196.0,
         ambientMode: 'major',
         frameOpts: act2.frame,
-        onComplete: () => emergeTotem2()
+        onComplete: () => emergeTotem(ferry2,totem2,canal2.bed,0x7ff0dc)
       });
     };
 
@@ -779,31 +792,14 @@ export const level7 = {
       syncAct2Sockets();
     };
 
-    const emergeTotem3 = () => {
-      ferry3.group.visible = true;
-      sound.playTide();
-      sound.playTotemMove();
-      ctx?.spawnPulse?.(new THREE.Vector3(0, -2.9, 2), 0xe6b655, { radius: 0.72 });
-      new TWEEN.Tween(ferry3.group.position)
-        .to({ y: 0 }, 780)
-        .easing(TWEEN.Easing.Cubic.Out)
-        .onComplete(() => {
-          ferry3.group.position.set(0, 0, 2);
-          ferry3.updateNodes();
-          ferry3.locked = false;
-          totem3.settleBounce();
-          sound.playRotateSnap();
-          g.refresh();
-        })
-        .start();
-    };
-
     const enterAct3 = () => {
       if (transitioned3) return;
       transitioned3 = true;
       ferry3.group.position.set(0, -3.4, 2);
+      canal3.bed.position.y = -3.4;
       ferry3.group.visible = false;
       ferry3.locked = true;
+      ferry3.isBusy = true;
       ctx?.transitionAct({
         fromAct: 2,
         toAct: 3,
@@ -816,7 +812,7 @@ export const level7 = {
         ambientFreq: 220.0,
         ambientMode: 'major',
         frameOpts: act3.frame,
-        onComplete: () => emergeTotem3()
+        onComplete: () => emergeTotem(ferry3,totem3,canal3.bed,0xe6b655)
       });
     };
 
