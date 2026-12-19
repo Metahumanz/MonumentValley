@@ -722,6 +722,8 @@ const recovery = [
   [5, routes[4].replace('gb_c', 'gb_c #gear_b -gear_b')],
   [6, routes[5].replace('west5', 'west5 #rook_pillar -rook_pillar').replace('a2_m3 -a2_lift_a', 'a2_m3 -a2_lift_a #a2_lift_a -a2_lift_a')],
   [7, routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall').replace('-north_wing', '-north_wing #north_wing -north_wing')],
+  [7, routes[6].replace('-a3_west_wing #totem3_ferry:0 #totem3_ferry:2 -a3_east_wing',
+    '#totem3_ferry:0 #totem3_ferry:2 -a3_east_wing #totem3_ferry:0 #totem3_ferry:1 -a3_west_wing')],
   [8, routes[7].replace('#tower_latch', '#float_barge -float_barge #tower_latch').replace('core_seal', 'core_seal #float_barge -float_barge')],
   [8, routes[7].replace('core_seal tide_toggle #float_barge #sluice',
     'core_seal tide_toggle #sluice #float_barge #float_barge -float_barge #sluice #sluice')
@@ -979,6 +981,20 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         const aligned=!wing.isOpen && rotor.stepIndex%2===0;
         assert.equal(lvlGraph.isLinked('a3_north_pier','a3_crown_opt'),aligned && game.cameraRig.viewIndex===3);
         assert.equal(Math.abs(lvlGraph.pos('a3_crown_opt').y-9)<.01,aligned);
+      }
+      if (id===7 && game.activeAct===3) {
+        const west = mechanisms.find(m=>m.id==='a3_west_wing');
+        const east = mechanisms.find(m=>m.id==='a3_east_wing');
+        for (const [m,tile] of [[west,'a3_court_e'],[east,'a3_court_w']]) {
+          assert.equal(lvlGraph.blocked.has(tile),m.isOpen);
+          assert.equal(lvlGraph.isLinked('a3_center_n',tile),!m.isOpen);
+          assert.equal(lvlGraph.pos(tile).y < -1,m.isOpen);
+          assert.ok(m.isBlockedByRider(tile) && m.isBlockedByRider('a3_center_n',true,tile));
+        }
+        if (west.isOpen && east.isOpen) {
+          for (const end of ['a3_east_shrine','a3_west_shrine'])
+            assert.equal(lvlGraph.findPath('a3_center_n',end),null);
+        }
       }
       if (id === 7 && game.activeAct === 2) {
         const find = id => mechanisms.find(m=>m.id===id);

@@ -9,6 +9,8 @@
 //     where Totem glides beneath rooftop battlements. Coordinate open-courtyard
 //     and closed-roof states of the West Wing with the 2D T-canal to unfold the
 //     Northern Temple Facade into the Sanctuary Altar.
+//   Act III: Each raised wing holds up the opposite landing. Use the totem
+//     to fold the way back into a staircase for the other side.
 
 import {
   arch, dome, pillar, lantern, pressurePlate, holdPlate, goalAltar,
@@ -16,7 +18,7 @@ import {
 } from '../core/props.js';
 import { Elevator, Ferry, FoldingWing } from '../mechanisms.js';
 import { Totem } from '../entities.js';
-import { passageDeck, buildPalaceWallWing } from './crossings.js';
+import { passageDeck, buildPalaceWallWing, drivenStep } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level7 = {
@@ -432,19 +434,12 @@ export const level7 = {
     cube3.cell(0, 0, 1, { id: 'a3_center_dock', palette: 'sand' });
     cube3.cell(0, 0, 0, { id: 'a3_center', palette: 'sand' });
     cube3.cell(0, 0, -1, { id: 'a3_center_n', palette: 'sand' });
-    cube3.cell(-1, 0, -1, { id: 'a3_court_w', palette: 'ivory' });
-    cube3.cell(1, 0, -1, { id: 'a3_court_e', palette: 'ivory' });
     pad3(-2, -3.0, 1, 'slate'); // west lift shaft base
 
     cube3.cell(-5, 0, -1, { id: 'a3_west_shrine', palette: 'sand' });
     pad3(-6, 0, -1, 'rose');
     cube3.cell(5, 0, -1, { id: 'a3_east_shrine', palette: 'sand' });
     pad3(6, 0, -1, 'gold');
-
-    // Stepped courtyard hinge backing plinths (keep (-1, *, 0) open for a3_west_lift grip sightline)
-    pad3(1, -0.18, -2, 'ivory');
-    pad3(1, -0.18, 0, 'ivory');
-    pad3(-1, -0.18, -2, 'ivory');
 
     // Raised submerged wing hinge & midpoint cradle piers (clear unfolded wing underside y = -0.94)
     for (const wz of [-2, -1, 0]) {
@@ -522,7 +517,7 @@ export const level7 = {
       position: new THREE.Vector3(1.5, 0, -1),
       axis: 'z', closedAngle: 0, openAngle: -Math.PI / 2,
       initialOpen: false,
-      handlePos: new THREE.Vector3(-0.12, 0.24, .63),
+      handlePos: new THREE.Vector3(.54,.16,1.18),
       handleFace: 'fixed',
       hideBarrel: true,
       dialColor: 0x735622, trimColor: 0xffe49c, lockRingColor: 0xe6b655,
@@ -534,6 +529,37 @@ export const level7 = {
     });
     a3EastWing.locked = true;
     a3EastWing.updateNodes();
+    const spindle = new THREE.Mesh(new THREE.CylinderGeometry(.095,.145,1.19,10),slate.material);
+    spindle.position.set(2,-.445,.1);
+    act3.group.add(spindle);
+
+    // Each upright facade bears the landing on the far side of the court.
+    // Twin and triple inlays pair the two ends, independently of colour.
+    function balanceWing(wing, id, x, palette, count) {
+      const carriage = drivenStep(b,wing,id,[x,0,-1],'ivory',1.36,
+        () => 1-wing.leaf.rotation.z/wing.openAngle);
+      const socket = new THREE.Mesh(new THREE.BoxGeometry(.85,2.2,.82),slate.material);
+      socket.position.set(x,-2.93,-1);
+      act3.group.add(socket);
+      for (const s of [-1,1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(.12,1.85,.52),gold.material);
+        rail.position.set(x+s*.28,-1.22,-1);
+        carriage.add(rail);
+      }
+      for (let n=0;n<count;n++) {
+        const d = (n-(count-1)/2)*.253;
+        const stone = new THREE.Mesh(new THREE.BoxGeometry(.164,.02,.164),palette.material);
+        stone.rotation.y=Math.PI/4;
+        stone.position.set(x+d,.015,-1);
+        carriage.add(stone);
+        const key = stone.clone();
+        key.position.set(-.018*x,.54+d,0);
+        key.rotateOnWorldAxis(new THREE.Vector3(0,0,1),Math.PI/2);
+        wing.leaf.add(key);
+      }
+    }
+    balanceWing(a3WestWing,'a3_court_e',1,rose,3);
+    balanceWing(a3EastWing,'a3_court_w',-1,gold,2);
 
     const a3NorthWing = new FoldingWing({
       builder: b, id: 'a3_north_wing',
