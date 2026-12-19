@@ -286,8 +286,15 @@ export const level8 = {
     const buoyTerrain = b.terrain({ name: 'buoy', palette: 'gold', baseY: -9, grounded: false, parent: buoyGroup, act: 2 });
     const buoyGate = buoyTerrain.cell(-3, 1, -1, { id: 'buoy_gate' });
     const floats = lockFloat(act2.group,{ warm,gold,deep },block);
-    block(buoyGroup,deep,.12,.42,.57,-2.56,.72,-1.1);
-    for (const y of [.57,.71]) block(buoyGroup,gold,.16,.063,.6,-2.57,y,-1.1);
+    // A recessed shoe meets the two bands on the float sled. The wall
+    // ends at x=-2.5 and the sled's leading edge reaches x=-2.44.
+    const shoe = new THREE.Group();
+    shoe.name = 'gateShoe';
+    shoe.userData.act = 2;
+    shoe.userData.fixedMasonry = true;
+    buoyGroup.add(shoe);
+    block(shoe,deep,.044,.57,.68,-2.501,.632,-1.08);
+    for (const y of [.54,.7]) block(shoe,gold,.032,.073,.72,-2.47,y,-1.08);
 
     // South-East Tide Balcony (y = 1) -> Stair down to Low Tide Basin (y = 0)
     const a2PortalB = core.cell(7, 1, 2, { id: 'a2_portal_b' });
@@ -618,7 +625,9 @@ export const level8 = {
     const syncGangway = low => {
       const x = floatBarge.group.position.x;
       // A partial stroke previews the lift without committing a catch.
-      floats.sync(x,low,carrying || (!tideHigh && overHooks()));
+      // The tow hooks have lateral play. Once the sled meets the shoe,
+      // only the raft can take up the last few centimetres of spring travel.
+      floats.sync(Math.max(x,bargeStations[2].x),low,carrying || (!tideHigh && overHooks()));
       const west = coreUnlocked ? THREE.MathUtils.smoothstep(-x,.28,2) : 0;
       const stroke = west * (1-low) * (carrying ? 1 : .46);
       buoyGroup.position.y = -1.12 * (1 - stroke);

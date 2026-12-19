@@ -20,12 +20,19 @@ export function lockFloat(parent, { warm, gold, deep }, block) {
   };
   block(barrels,deep,.84,.18,.49,0,-.46,0);
   block(barrels,gold,.88,.09,.51,0,-.37,0);
+  // A crosshead rises above the two cylinders as the stern cam seats.
+  // At high water an empty hull passes over the cam without engaging it.
+  const yoke = new THREE.Group();
+  yoke.name = 'towLatch';
+  barrels.add(yoke);
+  block(yoke,gold,.57,.085,.14,0,.409,0);
   for (const side of [-1,1]) {
     const x = side*.223;
     ring(x,-.015,.18,.65,warm);
     for (const y of [-.245,.175,.255]) ring(x,y,.195,.045,gold);
     ring(x,.33,.134,.066,deep);
-    ring(x,.388,.086,.054,gold);
+    block(yoke,deep,.13,.40,.13,x,.18,0);
+    block(yoke,gold,.16,.116,.16,x,.417,0);
     block(barrels,gold,.105,.076,.34,x,-.287,.282);
     // Narrow keels keep both floats seated in the water when under tow.
     block(barrels,deep,.11,.38,.38,side*.365,-.74,0);
@@ -53,6 +60,8 @@ export function lockFloat(parent, { warm, gold, deep }, block) {
     sync(x, low, caught) {
       carrier.position.x = caught ? x : 0;
       carrier.position.y = -.5 + (caught ? 1.5 : .62)*(1-low);
+      const seated = 1-THREE.MathUtils.smoothstep(Math.abs(x),.04,.54);
+      yoke.position.y = .32 * (caught ? 1 : low*seated);
     }
   };
 }
