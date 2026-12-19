@@ -1007,7 +1007,7 @@ export class Ferry extends MechanismBase {
       if (!this._curEdge || this._curEdge.dist < 0.28 || (this._curEdge.len - this._curEdge.dist) < 0.28) {
         const nearEnd = !this._curEdge ? this._atStation : (this._curEdge.dist < 0.28 ? this._curEdge.a : this._curEdge.b);
         const p0 = worldToScreen(this.stations[nearEnd]);
-        let bestNb = -1, bestCos = 0.25, bestDelta = 0, bestLen = 1, bestSx = 0, bestSy = 0;
+        let bestNb = -1, bestCos = 0.25, bestLen = 1;
 
         for (const nb of this.adj[nearEnd] || []) {
           const dir = this.stations[nb].clone().sub(this.stations[nearEnd]);
@@ -1023,19 +1023,18 @@ export class Ferry extends MechanismBase {
           if (delta > 0 && cos > bestCos) {
             bestCos = cos;
             bestNb = nb;
-            bestDelta = delta;
             bestLen = len;
-            bestSx = sx;
-            bestSy = sy;
           }
         }
 
         if (bestNb >= 0) {
-          // If switching onto another branch while near junction, snap cleanly through junction
-          const alreadyOnEdge = this._curEdge &&
-            ((this._curEdge.a === nearEnd && this._curEdge.b === bestNb) ||
-             (this._curEdge.b === nearEnd && this._curEdge.a === bestNb));
-          if (!alreadyOnEdge) {
+          // Let a turn pick up a new branch close to the junction. On a
+          // straight run consume the remaining distance before changing edges.
+          const edge = this._curEdge;
+          const turning = edge && bestNb !== edge.a && bestNb !== edge.b &&
+            this.stations[bestNb].distanceTo(this.stations[nearEnd === edge.a ? edge.b : edge.a]) <
+              edge.len + bestLen - 1e-5;
+          if (!edge || turning) {
             this._curEdge = { a: nearEnd, b: bestNb, len: bestLen, dist: 0 };
             this._atStation = nearEnd;
             this._overDist = 0;
@@ -1064,12 +1063,15 @@ export class Ferry extends MechanismBase {
       totalMoved += Math.abs(consumed);
 
       const u = nextDist / len;
-      const nearStopIdx = u > 0.5 ? b : a;
+      // Keep the first pickup at halfway. On a through stroke use the
+      // same hysteresis as straight rails when leaving an intermediate stop.
+      const threshold = this.dragStop === b ? .32 : a === this.index ? .5 : .68;
+      const nearStopIdx = u > threshold ? b : a;
       if (nearStopIdx !== this.dragStop) {
         this.dragStop = nearStopIdx;
         sound.playRotate();
       }
-      const disp = railPosition([0, len], nextDist, nearStopIdx === b ? 1 : 0, 0);
+      const disp = railPosition([0, len], nextDist, nearStopIdx === b ? 1 : 0, a === this.index ? 0 : 1);
       this.group.position.lerpVectors(this.stations[a], this.stations[b], disp / len);
 
       if (nextDist >= len - 1e-5) {
@@ -1247,11 +1249,13 @@ export class Ferry extends MechanismBase {
       if (this._curEdge && (i === this._curEdge.a || i === this._curEdge.b)) {
         waypoints = [startPt, target.clone()];
       } else {
+        // A continuous drag can finish two edges from its initial stop.
+        // Route the snap from the physical berth, without retracing the hub.
         const anchor = this._curEdge
           ? (this._curEdge.dist < this._curEdge.len * 0.5 ? this._curEdge.a : this._curEdge.b)
-          : this.index;
+          : this._atStation;
         const pathIdx = this._bfsPath(anchor, i);
-        waypoints = [startPt, ...pathIdx.slice(anchor === this.index ? 1 : 0).map(idx => this.stations[idx].clone())];
+        waypoints = [startPt, ...pathIdx.slice(this._curEdge ? 0 : 1).map(idx => this.stations[idx].clone())];
       }
       const segs = [];
       const cum = [0];

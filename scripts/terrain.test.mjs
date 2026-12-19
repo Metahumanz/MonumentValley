@@ -413,6 +413,44 @@ test('magnetic rails preserve the selected stop on descending and unequal segmen
   }
 });
 
+test('a T-canal holds the middle berth through finger overrun, and accepts a full through drag', async () => {
+  const { Ferry } = await import('../src/mechanisms.js');
+  const V = THREE.Vector3;
+  for (const size of [14,18,44]) for (const parts of [1,8,32]) {
+    const project = ({x,z}) => ({ x:(x-z)*size*Math.sqrt(.75), y:(x+z)*size*.5 });
+    for (const [from,to] of [[2,3],[3,2]]) {
+      const { b } = fixture();
+      const stations = [new V(4,0,2),new V(1,0,2),new V(1,0,4),new V(1,0,0)];
+      const m = new Ferry({builder:b, id:'ferry', position:stations[from], initialIndex:from,
+        stations, edges:[[0,1],[1,2],[1,3]]});
+      const move = (direction,pixels) => {
+        const dir = project(direction);
+        for (let j=0;j<parts;j++) m.dragByScreen(dir.x*pixels/size/parts,dir.y*pixels/size/parts,project);
+      };
+      const axis = new V(0,0,from===2 ? -1 : 1);
+      m.beginDrag();
+      move(axis,2*size + 14);
+      assert.equal(m.dragStop,1,'middle '+[size,parts,from]);
+      move(axis,2*size - 14);
+      assert.equal(m.dragStop,to);
+      move(axis.negate(),2*size);
+      assert.equal(m.dragStop,1);
+      move(new V(1,0,0),3*size);
+      assert.equal(m.dragStop,0);
+      assert.ok(m.group.position.distanceTo(stations[0]) < .001);
+      m.endDrag();
+      assert.equal(m.moving,false,'should not replay the junction on release');
+      assert.equal(m.index,0);
+      m.beginDrag();
+      move(new V(-1,0,0),3*size);
+      move(new V(0,0,1),size);
+      m.cancelDrag();
+      assert.equal(m.index,0);
+      assert.ok(m.group.position.equals(stations[0]));
+    }
+  }
+});
+
 test('a touch on a locked deck does not select a nearby unlocked handle', async () => {
   const { Picker } = await import('../src/systems/Picker.js');
   const { b } = fixture();
