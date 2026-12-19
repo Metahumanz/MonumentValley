@@ -762,6 +762,10 @@ function inspectRoutes(game, chapter, visited) {
           : ['wind_pier_0','high_seal',view===3 && !graph.blocked.has('wind_pier_0')];
         assert.equal(graph.isLinked(a,b),open);
         assert.equal(graph.isLinked(b,a),open);
+        if (chapter===4) {
+          assert.ok(!graph.isLinked('belf_1','lift_b_top'), 'Belfry cannot bypass the return crossing');
+          assert.ok(!graph.isLinked('lift_b_top','belf_1'));
+        }
       }
       if (chapter===10 && graph.activeAct===3) {
         const angle = id => game.builder.mechanisms.find(m=>m.id===id).stepIndex;

@@ -40,7 +40,9 @@ export async function captureViews(cdp, dir) {
         routes[1] = routes[1].replace('-dual_slider act_portal', '-dual_slider slide_high #upper_arm sanc_1 slide_high -upper_arm act_portal');
         routes[2] = routes[2].replace('north_lift_top', 'north_b #north_lift sum_db north_b -north_lift north_lift_top');
         // Revisit the tips where a half-turn used to carry the rider past the hub.
-        routes[3]=routes[3].replace('#top_arm t1','#top_arm top_w top_c t1');
+        routes[3]=routes[3].replace('#top_arm t1','#top_arm top_w top_c t1')
+          .replace('clutch_tile lift_a_top @1 m3 @0 #lift_b',
+            'clutch_tile #lift_b belf_1 @1 lift_b_top lift_a_top m3 @0 -lift_b #lift_b');
         routes[4] = routes[4].replace('gb_c', 'gb_c #gear_b -gear_b');
         routes[5] = routes[5].replace('#east_shuttle sh_e','#east_shuttle sh_e hold_plate sh_e').replace('west5', 'west5 #rook_pillar -rook_pillar');
         routes[6] = routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall')
@@ -474,6 +476,8 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
   for (const action of ['', ...route.split(' ')]) {
     step++;
     current = action;
+    const aroundCorner = id===4 && action==='lift_b_top' && g.ida.currentTileId==='belf_1';
+    const walked = aroundCorner ? ['belf_1'] : null;
     phase = action.startsWith('@') ? 'orbit' : /^[#-]/.test(action) ? 'mechanism' : 'walk';
     if (/^[#-]/.test(action)) {
       const [name, station] = action.slice(1).split(':');
@@ -545,6 +549,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       time += 0.02;
       g.syncRider();
       g.syncMechanismHandles(false);
+      if (walked && walked.at(-1)!==g.ida.currentTileId) walked.push(g.ida.currentTileId);
       if (movie && n%2===1) record(action);
       const names = [];
       if (strokes && id===10 && action==='goal' && g.levelFlow.victoryFired) {
@@ -602,6 +607,10 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         g._onFrame(time, 0.02);
         frames.push({ name: names.join('+'), png: g.renderer.domElement.toDataURL().split(',')[1] });
       }
+    }
+    if (walked) {
+      report.cornerWalk = walked;
+      if (walked.join('/')!=='belf_1/lift_a_top/m3/lift_b_top') throw Error('Wrong corner crossing '+walked);
     }
     if (/^[#@-]/.test(action) || /^act[12]?_portal$/.test(action)) stroke('dock');
     if (movie) record(action,0);

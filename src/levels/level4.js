@@ -118,6 +118,28 @@ export const level4 = {
     }).attach();
     liftA.addTile(0, 0, 0, 'lift_a_top', gold, { thickness: 0.34, w:.96, d:.96 });
 
+    // The return crossing is next to a false join in the same view.
+    // Two stone inlays form one lozenge only at the correct height
+    // and projection. They travel with the actual slabs, even mid-drag.
+    function splitInlay(parent,x,y,z,side) {
+      const piece = new THREE.Group();
+      piece.position.set(x+side*.463,y+.018,z);
+      piece.rotation.x = -Math.PI/2;
+      const stone = new THREE.Shape();
+      stone.moveTo(0,-.34);
+      stone.lineTo(-side*.34,0);
+      stone.lineTo(0,.34);
+      stone.lineTo(0,.17);
+      stone.lineTo(-side*.17,0);
+      stone.lineTo(0,-.17);
+      stone.closePath();
+      piece.add(new THREE.Mesh(new THREE.ShapeGeometry(stone),new THREE.MeshBasicMaterial({color:0x884432})));
+      piece.visible = false;
+      parent.add(piece);
+      return piece;
+    }
+    const returnInlays = [splitInlay(liftA.group,0,0,0,1),splitInlay(b.group,6,2,0,-1)];
+
     const liftB = new Elevator({
       builder: b, id: 'lift_b', lockColor: 0x9a4a2c, lockTrim: 0xffdda0, position: new THREE.Vector3(6, 4, -1),
       axis: 'y', positions: [2, 4], initialIndex: 1,
@@ -312,6 +334,7 @@ export const level4 = {
           liftB.positions.unshift(0);
           liftB.index++;
           sealPressed = true;
+          for (const half of returnInlays) half.visible = true;
           belfryTerrain.syncNodes();
           bellPier.syncNodes();
           b.graph.refresh();
