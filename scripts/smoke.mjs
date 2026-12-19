@@ -218,6 +218,14 @@ async function run() {
     await cdp.send('Log.enable');
 
     const home = `http://127.0.0.1:${port}/index.html`;
+    // Exercise sequential unlocks before even visiting local free select.
+    if (process.env.MV_JOURNEY) {
+      const { playJourney } = await import('./journey.mjs');
+      await playJourney(cdp, new URL('/?journey', home).href, process.env.MV_JOURNEY);
+      assert(!pageExceptions.length && !consoleErrors.length,
+        'Journey errors: ' + JSON.stringify({pageExceptions, consoleErrors}));
+      return;
+    }
     await cdp.send('Page.navigate', { url: home + '?preview' });
     for (let i=0; i<60; i++) {
       if (await cdp.evalJs("!!document.querySelector('#level-modal.active .level-card')")) break;
@@ -291,6 +299,13 @@ async function run() {
     assert(curtainDismissed.inputLocked === false, 'Expected inputLocked === false after dismiss');
     assert(curtainDismissed.hudHidden === false, 'Expected HUD visible after dismiss');
 
+    if (process.env.MV_INTERRUPTS) {
+      const { interruptInputs } = await import('./interruptions.mjs');
+      await interruptInputs(cdp,process.env.MV_INTERRUPTS);
+      assert(!pageExceptions.length && !consoleErrors.length,
+        'Interruption errors: ' + JSON.stringify({pageExceptions, consoleErrors}));
+      return;
+    }
     if (process.env.MV_PLAYBENCH) {
       const { playBenchmark } = await import('./benchmark.mjs');
       await playBenchmark(cdp, process.env.MV_PLAYBENCH);
@@ -380,6 +395,7 @@ async function run() {
       return null;
     })()`);
     assert(walkTarget !== null, 'Expected a walkable neighbor from startNodeId in Level 1');
+    const lastTap = await cdp.evalJs('window.gameInstance.levelFlow.sound._lastTap ?? null');
 
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: walkTarget.x, y: walkTarget.y });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: walkTarget.x, y: walkTarget.y, button: 'left', clickCount: 1 });
@@ -399,8 +415,12 @@ async function run() {
     }
     assert(walked, `Expected Ida to walk to ${walkTarget.targetId} and record _levelSteps >= 1`);
 
-    assert(await cdp.evalJs('Number.isFinite(window.gameInstance.levelFlow.sound._lastTap)'),
-      'Path click should trigger the audio cue');
+    const audioTap = await cdp.evalJs(`(() => {
+      const s = window.gameInstance.levelFlow.sound;
+      return { state:s.ctx?.state, clock:s.ctx?.currentTime, tap:s._lastTap };
+    })()`);
+    assert(Number.isFinite(audioTap.tap) && audioTap.tap !== lastTap && audioTap.state === 'running',
+      'Path click should trigger the audio cue: ' + JSON.stringify(audioTap));
 
     // e. Mechanism interaction on Level 1: click must NOT trigger; real CDP drag must rotate
     const handleTarget = await cdp.evalJs(`(() => {
