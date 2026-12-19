@@ -556,6 +556,16 @@ export class Rotator extends MechanismBase {
       this._lockCap = lockCap;
 
       this.b.pickers.push({ object: d, kind: 'handle', ref: d, mechanism: this, act: this.act });
+      if (opts.faceRadius) {
+        // A front-facing pick surface follows the axle, not the camera-facing grip.
+        const disc = new THREE.Mesh(new THREE.CircleGeometry(opts.faceRadius, 48),
+          new THREE.MeshBasicMaterial({ visible:false }));
+        if (this.axis === 'x') disc.rotation.y = Math.PI / 2;
+        disc.position[this.axis] = .012;
+        disc.userData.noFrame = true;
+        this.group.add(disc);
+        this.b.pickers.push({object:disc, kind:'handle', ref:d, mechanism:this, act:this.act, faceOnly:true});
+      }
     }
   }
 

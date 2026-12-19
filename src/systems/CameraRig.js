@@ -80,8 +80,8 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle 
         o.getWorldPosition(v);
         const r = v.dot(right), u = v.dot(up), radius = compass.baseRadius;
         const drop = compass.lowY == null ? 0 : Math.max(0, o.position.y - compass.lowY);
-        minR = Math.min(minR, r - radius - .76);
-        maxR = Math.max(maxR, r + radius + .76);
+        minR = Math.min(minR, r - radius - .38);
+        maxR = Math.max(maxR, r + radius + .38);
         minU = Math.min(minU, u - drop * up.y - radius * dir.y - 1.1);
         maxU = Math.max(maxU, u + radius * dir.y + .85);
         return;
@@ -124,7 +124,7 @@ export function computeFrame(rootGroup, { activeAct = 0, aspect = 1, orbitAngle 
 
   const basePad = opts.padding || 1.22;
   const safeAspect = aspect > 0 ? aspect : 1;
-  const pad = safeAspect < 0.85 ? Math.min(basePad, 1.12) : basePad;
+  const pad = Math.min(basePad, safeAspect < 0.85 ? 1.06 : 1.075);
   const w = Math.max((maxR - minR) * pad, 7.2);
   const h = Math.max((maxU - minU) * pad, 5.8);
   const zoom = Math.min((FRUSTUM * safeAspect) / w, FRUSTUM / h);
@@ -206,7 +206,6 @@ export class CameraRig {
     const rotPad = opts.padding ? Math.min(opts.padding, 1.18) : 1.16;
     const stableOpts = { ...opts, padding: rotPad };
     const cur = this.computeFrame(builder, activeAct, stableOpts, orbitAngle);
-    const pivot = compassCenter(builder, activeAct, cur.target);
     const samples = [];
     for (let k = 0; k < 8; k++) {
       const ang = k * (Math.PI / 4);
@@ -216,32 +215,9 @@ export class CameraRig {
     for (const { f } of samples) {
       if (f.zoom > unifiedZoom) unifiedZoom = f.zoom;
     }
-    // Keep zoom identical across all 4 settled views while accounting for rigid drag offset around pivot
-    for (let b = 0; b < 8; b += 2) {
-      const base = samples[b];
-      for (const { ang, f } of samples) {
-        const dragTgt = base.f.target.clone().sub(pivot).applyAxisAngle(vertical, -(ang - base.ang)).add(pivot);
-        const d = f.target.clone().sub(dragTgt);
-        const dir = getCamDir(ang);
-        const right = getCamRight(ang);
-        const up = new THREE.Vector3().crossVectors(dir, right).normalize();
-        const extraR = 2 * Math.abs(d.dot(right)) / Math.max(0.25, this.aspect);
-        const extraU = 2 * Math.abs(d.dot(up));
-        // Account for the drag margin only on the axis where it occurs.
-        // A wide scene can still have unused space above and below it.
-        unifiedZoom = Math.max(unifiedZoom, (f.width ?? f.zoom) + extraR, (f.height ?? f.zoom) + extraU);
-      }
-      // Free orbit has no fixed water-ring centre. Keep the projected sweep
-      // of each handle inside the side edges between quarter-turn views.
-      if (!builder.compassRings.length) {
-        for (const m of builder.mechanisms) {
-          if (!m.handle || (m.act && m.act !== activeAct)) continue;
-          const pos = m.group.position;
-          const radius = Math.hypot(pos.x - base.f.target.x, pos.z - base.f.target.z) + 1.25;
-          unifiedZoom = Math.max(unifiedZoom, 2 * radius / this.aspect);
-        }
-      }
-    }
+    // Frame the actual sweep once. Opposite views never need to fit
+    // simultaneously: move the target with the turn, keep scale fixed.
+    this._sweep = samples.map(sample => sample.f.target);
     return { target: cur.target, zoom: unifiedZoom };
   }
 
@@ -277,6 +253,8 @@ export class CameraRig {
     this._orbitAnchor = this.orbitAngle;
     this._pivot = compassCenter(builder, activeAct, this.cameraTarget);
     this._dragOffset = this.cameraTarget.clone().sub(this._pivot);
+    this._dragSweep = this._sweep;
+    this._dragStart = this.cameraTarget.clone();
     this.turn = turnDrag(0, Math.PI / 2, 4);
   }
 
@@ -285,6 +263,14 @@ export class CameraRig {
     this.turn = turnDrag(deltaRadians, Math.PI / 2, 4, this.turn.notch, pixelsPerRadian);
     this.orbitAngle = this._orbitAnchor + this.turn.angle;
     this.cameraTarget.copy(this._dragOffset).applyAxisAngle(vertical, -this.turn.angle).add(this._pivot);
+    if (this._dragSweep) {
+      const phase = THREE.MathUtils.euclideanModulo(this.orbitAngle * 4 / Math.PI, 8);
+      const i = Math.floor(phase);
+      const blend = Math.min(1, Math.abs(this.turn.angle) * 4 / Math.PI);
+      this.cameraTarget.lerpVectors(this._dragSweep[i], this._dragSweep[(i+1)%8], phase-i)
+        .addScaledVector(this._dragStart, 1-blend)
+        .addScaledVector(this._dragSweep[THREE.MathUtils.euclideanModulo(Math.round(this._orbitAnchor*4/Math.PI),8)], blend-1);
+    }
     this._syncCameraPose();
     return this.turn;
   }

@@ -74,7 +74,7 @@ export class Picker {
     let best = null;
     let bestDist = maxDist;
     for (const p of builder.pickers) {
-      if (!this.isPickerActive(p, activeAct) || p.kind !== 'handle') continue;
+      if (p.faceOnly || !this.isPickerActive(p, activeAct) || p.kind !== 'handle') continue;
       if (!p.mechanism || p.mechanism.locked || p.mechanism._handleHidden) continue;
       p.object.getWorldPosition(wp);
       const sc = this.worldToScreen(wp);
@@ -187,6 +187,10 @@ export class Picker {
         while (o && !this._pickerMap.has(o)) o = o.parent;
         const p = o ? this._pickerMap.get(o) : null;
         if (p && p.kind === 'handle') {
+          if (p.faceOnly) {
+            if (central?.picker.mechanism === p.mechanism) return central;
+            if (p.mechanism.locked || h.distance > topDist + .05) continue;
+          }
           return { picker: p, distance: h.distance, point: h.point, tap: central?.picker.ref };
         }
       }

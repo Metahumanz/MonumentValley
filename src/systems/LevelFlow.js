@@ -1,7 +1,7 @@
 // Level lifecycle, walking orchestration, orbit viewpoint sync, victory, and subtree disposal.
 
 import { installParapets } from '../core/parapets.js';
-import { Builder } from '../core/builder.js';
+import { Builder, prepareRigidParts } from '../core/builder.js';
 import { setAtmosphere } from '../core/materials.js';
 import { buildScenicVista } from '../core/vista.js';
 import { getLevelById, levels } from '../levels/registry.js';
@@ -236,6 +236,7 @@ export class LevelFlow {
       });
     }
 
+    prepareRigidParts(this.builder.group);
     const problems = this.builder.validate();
     if (problems.length) {
       console.warn(`[level ${levelId}] ${problems.length} interpenetration issue(s):`);
@@ -401,7 +402,20 @@ export class LevelFlow {
     this.runStats.recordCompletion(levelId, elapsedMs);
     const isFinale = this.allCleared;
     const summary = this.runStats.getSummary();
-    this.ida.celebrate();
+    const rig = this.cameraRig;
+    if (this.builder.goalArtifact) {
+      // Follow the rising crown only when its top would cross the safe edge.
+      const top = this.ida.group.position.clone();
+      top.y += 3.35;
+      const excess = top.project(rig.camera).y - .91;
+      if (excess > 0) {
+        const height = FRUSTUM / rig.camera.zoom;
+        const up = new THREE.Vector3().setFromMatrixColumn(rig.camera.matrixWorld, 1);
+        const target = rig.cameraTarget.clone().addScaledVector(up, excess * height / 2);
+        rig.flyCameraTo(target, height, 810);
+      }
+    }
+    this.ida.celebrate(this.builder.goalArtifact);
     this.spawnPulse(this.builder.graph.pos(this.levelRuntime.goalNodeId), 0xffed99);
     this.victoryTimer = setTimeout(() => {
       this.victoryTimer = null;

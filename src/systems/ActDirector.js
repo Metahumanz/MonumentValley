@@ -51,6 +51,9 @@ export class ActDirector {
     rig.stopTween();
     const start = this.ida.group.position.clone();
     builder.group.attach(carrier);
+    // The departure dock lies outside the incoming court. Its moving deck
+    // must not push the destination camera back or off centre.
+    carrier.userData.noFrame = true;
     const fromCam = rig.cameraTarget.clone();
     const fromZoom = rig.camera.zoom;
     const angle = Math.atan2(Math.sin(rig.orbitAngle), Math.cos(rig.orbitAngle));

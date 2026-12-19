@@ -360,7 +360,7 @@ async function motionFrames(id, route, pointer, probe, movie) {
         picker.updatePointer(u,v);
         const hit = picker.pick({builder:g.builder,activeAct:g.activeAct,idaTileId:g.ida.currentTileId,
           clientX:u,clientY:v,isTouch:true});
-        if (hit?.picker.ref?.userData.tileId !== tile) continue;
+        if ((hit?.tap || hit?.picker.ref)?.userData.tileId !== tile) continue;
         finger('down',u,v);
         finger('up',u,v);
         return;
@@ -375,7 +375,10 @@ async function motionFrames(id, route, pointer, probe, movie) {
     if (upper) station = undefined;
     const grip = upper ? g.builder.pickers.find(p => p.kind === 'handle' && p.mechanism === m && p.object !== m.handle).object :
       m.stations && !m.handle ? m.tiles[0].object : m.handle;
-    const from = grip.getWorldPosition(new THREE.Vector3());
+    const face = g.builder.pickers.find(p => p.mechanism === m && p.faceOnly);
+    const from = face && probe
+      ? face.object.localToWorld(new THREE.Vector3(0, 1.08, 0))
+      : grip.getWorldPosition(new THREE.Vector3());
     const start = g.worldToScreen(from);
     const sign = action[0] === '-' ? -1 : 1;
     let dx = sign * (g.cameraRig.getCamDir()[m.axis] < 0 ? -1 : 1) * 68*m.snapAngle*.9;
@@ -391,6 +394,19 @@ async function motionFrames(id, route, pointer, probe, movie) {
     }
     finger('down',start.x,start.y);
     if (g.input.gesture?.mechanism !== m) throw Error('Pickup '+action+' at '+JSON.stringify(start));
+    if (face && probe) {
+      let point;
+      const center = face.object.getWorldPosition(new THREE.Vector3());
+      const axis = new THREE.Vector3();
+      axis[m.axis] = 1;
+      for (let j=1; j<=12; j++) {
+        point = g.worldToScreen(from.clone().sub(center).applyAxisAngle(axis,sign*m.snapAngle*j/12).add(center));
+        finger('move',point.x,point.y);
+        g.syncRider();
+      }
+      finger('up',point.x,point.y);
+      return;
+    }
     const threshold = 14 / Math.hypot(dx,dy);
     for (let j=0;j<=8;j++) {
       finger('move',start.x+dx*(threshold+j/8),start.y+dy*(threshold+j/8));

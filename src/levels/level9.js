@@ -14,7 +14,7 @@
 //     align View 3 to the floating Star Crown Sanctuary.
 
 import {
-  arch, dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, prismRelay,
+  arch, archNiche, dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, prismRelay,
   portalDoor, goalAltar, cypress, water, gearRing, armillaryRing, floatingObelisk,
   opticalMarker, couplingCollar
 } from '../core/props.js';
@@ -80,6 +80,11 @@ export const level9 = {
     // Cantilevered Belvedere Spire Roof above Atrium Cube (y ∈ [2, 4])
     const belvedere = b.terrain({ name: 'belvedere', palette: 'marble', grounded: false, support: 'z-', act: 1 });
     belvedere.cell(0, 3, 1, { walkable: false, palette: 'violet' });
+    // A shadowed window closes the bay above the drum. Only the
+    // violet runner and brass edges continue across the turning face.
+    const blindBay = archNiche({width:.5,height:.69,pal:indigo,face:'z+'});
+    blindBay.position.set(0,2.15,1.515);
+    act1.group.add(blindBay);
     const spireRoof = belvedere.cell(0, 4, 1, { id: 'spire_roof' });
 
     // North Cloister Exit Pier (0, 4, -6) + submerged plinth beneath star_wing (z = -3)
@@ -99,19 +104,19 @@ export const level9 = {
 
     // ---- 4. Integrated Escher Gravity Galleries (clean carved marble, curved 90° transitions)
     // South Facade (z = 1.5, normal +Z): curved concave quarter-pipe from s_walk2
-    b.wallTile(0, 0.5, 1.5, Z_POS, { id: 'wall_s1', pal: marble, inlayPal: marble, steps: true, walkDir: UP, railPal: gold, trimStart: 0.42, act: 1 });
+    b.wallTile(0, 0.5, 1.5, Z_POS, { id: 'wall_s1', pal: marble, inlayPal: violet, steps: true, walkDir: UP, railPal: gold, trimStart: 0.42, act: 1 });
     b.gravityCornerTrim(new V(0, 0, 1.5), UP, Z_POS, gold, act1.group, 1, {
       kind: 'concave', radius: 0.46, stonePal: marble, runnerPal: violet, clickTileId: 'wall_s1'
     });
 
     // East Gallery (x = 0.5, normal +X): continuous curbed wall walk to pressure seal
-    b.wallTile(0.5, 1.5, 0, X_POS, { id: 'wall_e1', pal: marble, inlayPal: marble, walkDir: new V(0, 0, -1), railPal: gold, act: 1 });
+    b.wallTile(0.5, 1.5, 0, X_POS, { id: 'wall_e1', pal: marble, inlayPal: violet, walkDir: new V(0, 0, -1), railPal: gold, act: 1 });
     // Ride the minute hand from the horizontal gallery to the lip of the
     // roof. Its walking normal stays perpendicular to the facade.
     const clock = new Rotator({
       builder:b, id:'wall_clock', act:1, position:new V(.5,2.5,-1),
       axis:'x', steps:4, initialStep:0, carryGravity:true, noRiderMove:false,
-      dial:true, dialPos:new V(.27,0,0), dialColor:0x423774, trimColor:0xffc664
+      dial:true, faceRadius:1.42, dialPos:new V(.27,0,0), dialColor:0x423774, trimColor:0xffc664
     }).attach(act1.group);
     const face = new THREE.Mesh(new THREE.CylinderGeometry(1.43,1.43,.006,48).rotateZ(Math.PI/2), indigo.material);
     face.position.copy(clock.group.position);
@@ -125,7 +130,7 @@ export const level9 = {
     const hand = new THREE.Mesh(new THREE.BoxGeometry(.004,.98,.14),gold.material);
     hand.position.set(.018,-.45,0);
     clock.group.add(hand);
-    const clockPanel=clock.addTile(.029,-1,0,'wall_e2',marble,{normal:X_POS,thickness:.13,w:.83,d:.83});
+    const clockPanel=clock.addTile(.029,-1,0,'wall_e2',violet,{normal:X_POS,thickness:.13,w:.83,d:.83});
     clockPanel.scale.y=.04;
     clock.updateNodes();
     b.wallTile(.5,3.5,-2,X_POS,{id:'wall_e_seal',pal:marble,inlayPal:gold,walkDir:UP,railPal:gold,trimEnd:.16,act:1});
@@ -159,7 +164,7 @@ export const level9 = {
     }).attach(act1.group);
     atriumCube.group.add(new THREE.Mesh(facet(new THREE.CylinderGeometry(0.45, 0.45, 0.90, 16)), indigo.material));
     atriumCube.group.add(new THREE.Mesh(facet(new THREE.CylinderGeometry(0.475, 0.475, 0.14, 16)), gold.material));
-    atriumCube.addTile(0, 0, 0.5, 'drum_face', marble, {
+    atriumCube.addTile(0, 0, 0.5, 'drum_face', violet, {
       normal: Z_POS, thickness: 0.12, w: 0.84, d: 0.84, inlay: false
     });
     atriumCube.updateNodes();
@@ -456,8 +461,8 @@ export const level9 = {
     });
     b.decor(dome({ roof: 'star', radius: 0.44, height: 1.15, bodyPal: violet, gold: 0xffe0a0 }),
       { x: 0, y: 7, z: -10, w: 0.88, h: 1.65, d: 0.88, parent: skyTable, name: 'goalDome', act: 2 });
-    b.decor(cypress({ height: 1.5, color: 0x6f5f9e }),
-      { x: 1, y: 7, z: -9, w: 0.58, h: 1.5, d: 0.58, parent: skyTable, name: 'goalTree', act: 2 });
+    b.decor(cypress({ height: .64, color: 0x6f5f9e }),
+      { x: 1, y: 7, z: -9, w: 0.58, h: .64, d: 0.58, parent: skyTable, name: 'goalTree', act: 2 });
 
     b.decor(armillaryRing({ radius: 1.8, color: 0xebc063, accent: 0xa48ee0 }),
       { x: -3.6, y: 7.4, z: -11.5, w: 3.8, h: 3.8, d: 3.8, name: 'a2Armillary', soft: true, noFrame: true, act: 2 });
@@ -655,8 +660,8 @@ export const level9 = {
       { x: 0, y: 9, z: -9, w: 0.9, h: 1.7, d: 0.9, parent: a3SkyTable, name: 'a3GoalAltar', soft: true, act: 3 });
     b.decor(dome({ roof: 'star', radius: 0.44, height: 1.15, bodyPal: violet, gold: 0xffe0a0 }),
       { x: 0, y: 9, z: -10, w: 0.88, h: 1.65, d: 0.88, parent: a3SkyTable, name: 'a3GoalDome', act: 3 });
-    b.decor(cypress({ height: 1.5, color: 0x6f5f9e }),
-      { x: 1, y: 9, z: -9, w: 0.58, h: 1.5, d: 0.58, parent: a3SkyTable, name: 'a3GoalTree', act: 3 });
+    b.decor(cypress({ height: .64, color: 0x6f5f9e }),
+      { x: 1, y: 9, z: -9, w: 0.58, h: .64, d: 0.58, parent: a3SkyTable, name: 'a3GoalTree', act: 3 });
 
     b.decor(armillaryRing({ radius: 1.8, color: 0xebc063, accent: 0xa48ee0 }),
       { x: -3.6, y: 9.4, z: -11.5, w: 3.8, h: 3.8, d: 3.8, name: 'a3Armillary', soft: true, noFrame: true, act: 3 });

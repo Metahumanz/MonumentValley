@@ -126,7 +126,7 @@ export class Ida {
     this.legs = [-1, 1].map(side => {
       const foot = new THREE.Group();
       const shoe = new THREE.Mesh(facet(new THREE.SphereGeometry(1, 10, 6)), bootMat);
-      shoe.scale.set(0.049, 0.038, 0.085);
+      shoe.scale.set(0.054, 0.038, 0.096);
       shoe.position.set(0, 0.038, 0.024);
       foot.add(shoe);
       const thigh = limb(0.041, 0.03), shin = limb(0.031, 0.025);
@@ -357,8 +357,8 @@ export class Ida {
   poseLeg(leg, z, lift, swing, footYaw = 0) {
     const { foot, thigh, shin, side, arm } = leg;
     const hip = new THREE.Vector3(side * 0.064 + this.body.position.x, 0.35 + this.body.position.y, 0);
-    foot.position.set(side * 0.069 * Math.cos(footYaw), lift, z - side * 0.069 * Math.sin(footYaw));
-    foot.rotation.set(swing * 0.27, footYaw, 0, 'YXZ');
+    foot.position.set(side * 0.079 * Math.cos(footYaw), lift, z - side * 0.079 * Math.sin(footYaw));
+    foot.rotation.set(swing * (0.19 - 1.05 * z), footYaw, 0, 'YXZ');
     arm.rotation.x = z * 2.9;
     arm.rotation.z = side * 0.21;
     const ankle = foot.position.clone();
@@ -387,7 +387,7 @@ export class Ida {
         const front = Math.max(0, z * 5);
         // Bias the raised front fold toward the passing knee. Keep the waist fixed.
         position.setXYZ(i / 3, x - free * sway * 0.023,
-          y + free * (front * lift * (0.026 - x * sway * 0.08) + x * sway * 0.042),
+          y + free * (0.027 * lift + front * lift * (0.026 - x * sway * 0.08) + x * sway * 0.042),
           z + free * (front * lift * 0.025 - trail * 0.023));
       }
       position.needsUpdate = true;
@@ -975,7 +975,7 @@ export class Ida {
             const rise = target.y - prev.y;
             const vertical = !onStairs ? smooth(f) : rise > 0 ? 1 - (1 - f) ** 2 : f * f;
             const clearance = onStairs && Math.abs(rise) > 0.01
-              ? (Math.abs(rise) > 0.4 ? 0.076 : 0.14) : 0.087;
+              ? (Math.abs(rise) > 0.4 ? 0.076 : 0.14) : 0.112;
             const lift = planted ? support.y : prev.y + rise * vertical + swing * clearance;
             this.poseLeg(leg, (z - p) * distance / IDA_SCALE, (lift - ground) / IDA_SCALE, planted ? 0 : swing);
           }
@@ -1012,7 +1012,7 @@ export class Ida {
     return true;
   }
 
-  celebrate() {
+  celebrate(artifact) {
     this.stopImmediate({ keepFacing: true });
     this._celebrating = true;
     sound.playWin();
@@ -1021,6 +1021,14 @@ export class Ida {
       .onUpdate(({ y }) => this._fadeBrimShadow(THREE.MathUtils.smoothstep(y, .10, .22)))
       .easing(TWEEN.Easing.Back.Out)
       .start();
+    // The crown clears the lifted hat before the body floats off the dais.
+    if (artifact) {
+      artifact.userData.rise = 0;
+      this._activeTweens.push(new TWEEN.Tween(artifact.userData)
+        .to({ rise: 1.08 }, 1150)
+        .easing(TWEEN.Easing.Quadratic.InOut)
+        .start());
+    }
     const t2 = new TWEEN.Tween(this.group.position)
       .to({ y: this.group.position.y + 0.65 }, 1500)
       .easing(TWEEN.Easing.Quadratic.InOut)
@@ -1029,7 +1037,7 @@ export class Ida {
       .to({ y: this.group.rotation.y + Math.PI * 2.5 }, 1800)
       .easing(TWEEN.Easing.Quadratic.InOut)
       .start();
-    this._activeTweens = [t1, t2, t3];
+    this._activeTweens.push(t1, t2, t3);
   }
 }
 

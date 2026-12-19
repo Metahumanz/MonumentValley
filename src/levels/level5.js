@@ -81,9 +81,11 @@ export const level5 = {
     const keystone = keyTerrain.cell(7, 4, -4, { id: 'keystone' });
 
     const stairHigh = rock.stairs(7, 5, -5, 'z+', 1, { palette: 'moss' });
-    const actPortal = rock.cell(8, 5, -5, { id: 'act_portal' });
-    rock.cell(9, 5, -5, { walkable: false });
-    rock.cell(8, 5, -6, { walkable: false });
+    // Finish the climb before turning into the doorway.
+    const landing = rock.cell(7, 5, -6, { id: 'upper_landing', palette: 'moss' });
+    const actPortal = rock.cell(8, 5, -6, { id: 'act_portal' });
+    rock.cell(9, 5, -6, { walkable: false });
+    rock.cell(8, 5, -7, { walkable: false });
 
     const sky1 = b.terrain({ name: 'sky1', palette: 'deep', baseY: -12, act: 1 });
     sky1.cell(1, 3, -8, { walkable: false });
@@ -112,7 +114,7 @@ export const level5 = {
     g.portal(portalA, portalB);
     g.chain([portalB, bellWalk, bellSeal]);
     g.chain([upperA, upperB]);
-    g.chain([stairHigh[0], actPortal]);
+    g.chain([stairHigh[0], landing, actPortal]);
 
     // View 3 (sx = +1, sz = -1): c (1,0,2) + (0,0,-1) + 2*(+1,+1,-1) = (3,2,-1) = mid_a
     g.rule([c, midA], () => ctx.getViewIndex() === 3);
@@ -132,7 +134,7 @@ export const level5 = {
     b.decor(portalDoor({ color: 0x9fe8c2, pal: jade, back: 'x-' }),
       { x: -1, y: 4, z: -3, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB', soft: true, act: 1 });
     b.decor(portalDoor({ color: 0xffd54f, pal: jade, back: 'x+' }),
-      { x: 8, y: 5, z: -5, w: 0.8, h: 0.95, d: 0.8, name: 'actDoor', soft: true, act: 1 });
+      { x: 8, y: 5, z: -6, w: 0.8, h: 0.95, d: 0.8, name: 'actDoor', soft: true, act: 1 });
 
     const sealProp = pressurePlate({ color: 0x2f7d5c, pal: gold });
     b.decor(sealProp, { x: -1, y: 4, z: -5, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true, act: 1 });
@@ -146,9 +148,9 @@ export const level5 = {
     b.decor(minaret({ height: 1.55, radius: 0.24, pal: jade, gold: 0xffd98a }),
       { x: -3, y: 3, z: 0, w: 0.65, h: 2.1, d: 0.65, name: 'skySpire', noFrame: true, act: 1 });
     b.decor(dome({ roof: 'turbine', radius: 0.44, height: 1.05, bodyPal: moss, gold: 0xffe0a0 }),
-      { x: 9, y: 5, z: -5, w: 0.9, h: 1.55, d: 0.9, name: 'topDome', act: 1 });
+      { x: 9, y: 5, z: -6, w: 0.9, h: 1.55, d: 0.9, name: 'topDome', act: 1 });
     b.decor(lantern({ color: 0xbdf0d2, post: 0.45 }),
-      { x: 8, y: 5, z: -6, w: 0.4, h: 0.9, d: 0.4, name: 'summitLampR', act: 1 });
+      { x: 8, y: 5, z: -7, w: 0.4, h: 0.9, d: 0.4, name: 'summitLampR', act: 1 });
     b.decor(cypress({ height: 1.25, color: 0x74a37f }),
       { x: -1, y: 0, z: 3, w: 0.55, h: 1.25, d: 0.55, name: 'tree2', act: 1 });
     b.decor(banner({ height: 1.4, color: 0x2f7d5c, pal: moss }),

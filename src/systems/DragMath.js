@@ -12,6 +12,30 @@ export function applyMechanismDrag(mech, g, e, picker, camDir = null) {
     const axisSign = camDir?.[mech.axis] < 0 ? 1 : -1;
     const rx = e.clientX - sc.x;
     const ry = e.clientY - sc.y;
+    if (g.picker?.faceOnly && g.grabDist > 5) {
+      // Undo the orthographic projection of the wheel plane. A quarter
+      // turn on the foreshortened rim should advance exactly one stop.
+      if (!g.faceAxes) {
+        const origin = g.picker.object.getWorldPosition(new THREE.Vector3());
+        const axis = dir => {
+          const p = picker.worldToScreen(origin.clone().add(dir));
+          return { x:p.x-sc.x, y:p.y-sc.y };
+        };
+        g.faceAxes = [axis(mech.axis === 'x' ? new THREE.Vector3(0,0,-1) : new THREE.Vector3(1,0,0)),
+          axis(new THREE.Vector3(0,1,0))];
+      }
+      const [u,v] = g.faceAxes;
+      const bearing = (x,y) => Math.atan2(u.x*y-u.y*x, x*v.y-y*v.x);
+      const dx = rx-stepDx, dy = ry-stepDy;
+      if (Math.min(Math.hypot(dx,dy),Math.hypot(rx,ry)) > 4) {
+        const a = bearing(rx,ry)-bearing(dx,dy);
+        const delta = Math.atan2(Math.sin(a), Math.cos(a));
+        const limit = (mech.steps-1)*mech.snapAngle+.6;
+        if (Math.abs(delta)<2) g.accumAngle = THREE.MathUtils.clamp(g.accumAngle+delta,-limit,limit);
+      }
+      mech.dragBy(g.accumAngle,g.grabDist);
+      return;
+    }
     const rSq = rx * rx + ry * ry;
     const r = Math.sqrt(rSq);
     const R0 = 26;

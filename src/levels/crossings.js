@@ -244,6 +244,7 @@ export function buildPalaceWallWing(wing, {
   roofPrefix = null
 } = {}) {
   const leaf = wing.leaf;
+  leaf.userData.rigidParts = true;
   const trimMat = trimPal ? trimPal.material : wallPal.material;
   const floorMat = (floorPal || wallPal).material;
   const roofMat = (roofPal || floorPal || wallPal).material;
@@ -251,6 +252,36 @@ export function buildPalaceWallWing(wing, {
   const roofIds = [];
   const zAxis = wing.axis === 'z';
   const offsets = Array.from({ length: width }, (_, i) => i - (width - 1) / 2);
+
+  // Only the centre is a path. Keep its ends clear of the raised cornices.
+  function paving(y, dir) {
+    function panel(u, v, w, h, mat, plane, tilt = 0) {
+      const geo = new THREE.BoxGeometry(w, h, .024);
+      geo.rotateZ(tilt);
+      if (zAxis) geo.rotateY(Math.PI / 2);
+      const p = new THREE.Mesh(geo, mat);
+      if (zAxis) p.position.set(plane * dir, v, u);
+      else p.position.set(u, v, plane);
+      leaf.add(p);
+    }
+    const low = Math.max(.205, y - .475);
+    const high = Math.min(height - .16, y + .475);
+    panel(0, (low + high)/2, .82, high-low, roofMat, -.038);
+    if (width <= 1 || y !== .5) return;
+    // A pair of reliefs cut into the flanks instead of six false stepping stones.
+    for (const side of [-1, 1]) {
+      const u = side * .91;
+      panel(u, height/2, .71, height-.48, floorMat, -.042);
+      if (roofPrefix) {
+        panel(u, height/2, .09, height-.65, trimMat, -.014);
+        for (const k of [-1,0,1])
+          panel(u, height/2+k*.69, .34,.34, wallPal.material,.013, Math.PI/4);
+      } else {
+        for (const k of [-1,1])
+          panel(u, height/2+k*.45, .41,.41, trimMat, -.014, Math.PI/4);
+      }
+    }
+  }
 
   if (zAxis) {
     const dir = wing.openAngle < 0 ? -1 : 1;
@@ -282,11 +313,7 @@ export function buildPalaceWallWing(wing, {
     // Inner stone terrace paving + center walkable runway tiles
     for (let k = 0; k < height; k++) {
       const yPos = 0.5 + k;
-      for (const zPos of offsets) {
-        const paver = new THREE.Mesh(facet(new THREE.BoxGeometry(0.03, 0.86, 0.86)), zPos === 0 ? roofMat : floorMat);
-        paver.position.set(-0.045 * dir, yPos, zPos);
-        leaf.add(paver);
-      }
+      paving(yPos, dir);
       const fid = `${floorPrefix}_${k + 1}`;
       wing.addTile(0, yPos, 0, fid, floorPal || wallPal, {
         normal: new V(dir, 0, 0),
@@ -344,11 +371,7 @@ export function buildPalaceWallWing(wing, {
 
     for (let k = 0; k < height; k++) {
       const yPos = 0.5 + k;
-      for (const xPos of offsets) {
-        const paver = new THREE.Mesh(facet(new THREE.BoxGeometry(0.86, 0.86, 0.03)), xPos === 0 ? roofMat : floorMat);
-        paver.position.set(xPos, yPos, -0.045);
-        leaf.add(paver);
-      }
+      paving(yPos, 1);
       const fid = `${floorPrefix}_${k + 1}`;
       wing.addTile(0, yPos, 0, fid, floorPal || wallPal, {
         normal: new V(0, 0, 1),

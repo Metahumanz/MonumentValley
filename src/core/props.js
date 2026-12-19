@@ -43,6 +43,7 @@ const roofSections = {
 /** Sculpted Mughal onion dome with lathe ogee silhouette, ribs, stepped collar, and gold finial. */
 export function dome({ radius = 0.7, height = 1.5, body = 0x000000, bodyPal = null, roof = null, gold = 0xffd54f } = {}) {
   const g = new THREE.Group();
+  g.userData.rigidParts = true;
   const pal = bodyPal || { material: new THREE.MeshBasicMaterial({ color: body }) };
   const gPal = goldPalette(gold);
 
@@ -193,6 +194,7 @@ export function archNiche({ width = 0.7, height = 1.1, pal, face = 'z+', tone = 
 /** Column with stepped base, fluted shaft, astragal ring, and stepped capital. */
 export function pillar({ height = 2, radius = 0.22, pal, plinth = true }) {
   const g = new THREE.Group();
+  g.userData.rigidParts = true;
   const shaft = solid(new THREE.CylinderGeometry(radius * 0.92, radius * 1.04, height, 10), pal);
   shaft.position.y = height / 2;
   g.add(shaft);
@@ -256,6 +258,7 @@ export function lantern({ color = 0xffca28, post = 0.7, scale = 1 }) {
 /** Stylised 4-tier faceted cypress / juniper tree with gentle wind sway. */
 export function cypress({ height = 1.5, color = 0x4e7a5e, trunkColor = 0x6d4c41 }) {
   const g = new THREE.Group();
+  g.userData.rigidParts = true;
   const trunkPal = makePalette(trunkColor, { plain: true, aoStrength: 0.08 });
   const leafPal = makePalette(color, { plain: true, aoStrength: 0.10 });
 
@@ -783,7 +786,8 @@ export function goalAltar({ gem = 0xffd54f, pal, halo = 0xffffff }) {
   g.userData.beamPulse = beam;
 
   const swing = new THREE.Group();
-  swing.position.y = 1.08;
+  // Keep the entire shell above the hat at the low point of its bob.
+  swing.position.y = 1.65;
   g.add(swing);
 
   const core = solid(new THREE.OctahedronGeometry(0.24, 0), gemPal);
@@ -917,6 +921,8 @@ export function towerFoot(parent, x, waterY, z, stone, cap, scale = 1) {
 /** A solid walkable girder tile used by rotating arms, elevators and rafts. */
 export function girder({ pal, thickness = 0.7, w = 1, d = 1, inlay = true, rideable = true }) {
   const g = new THREE.Group();
+  // The collision audit and the moving deck use the slab and moulding separately.
+  g.userData.rigidParts = true;
   g.userData.rideable = rideable;
   const geom = new THREE.BoxGeometry(w, thickness, d);
   geom.translate(0, -thickness / 2, 0);
@@ -929,6 +935,7 @@ export function girder({ pal, thickness = 0.7, w = 1, d = 1, inlay = true, ridea
   );
   trim.position.y = -thickness - 0.032;
   g.add(trim);
+  g.children[0].userData.deckPart = trim.userData.deckPart = true;
 
   if (inlay) {
     if (rideable) {
@@ -1008,7 +1015,7 @@ export function girder({ pal, thickness = 0.7, w = 1, d = 1, inlay = true, ridea
  */
 export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f, spokes = 4, rideable = true, grip = 'round' }) {
   const g = new THREE.Group();
-  g.userData = { isHandle: true, rideable };
+  g.userData = { isHandle: true, rideable, rigidParts: true };
 
   // Keep the four grasp points in the same places on every mechanism.
   const tip = r => {
@@ -1110,7 +1117,7 @@ export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f
  */
 export function sliderHandle({ pal, color = 0xffd54f, rideable = true, insetRing = false }) {
   const g = new THREE.Group();
-  g.userData = { isHandle: true, rideable };
+  g.userData = { isHandle: true, rideable, rigidParts: true };
 
   if (insetRing) {
     const brass = goldPalette(color);
@@ -1177,7 +1184,7 @@ export function sliderHandle({ pal, color = 0xffd54f, rideable = true, insetRing
  */
 export function dotRailGrip({ count = 4, axis = 'y', pal, color = 0xffd54f, glowColor = 0xfff6d2, rideable = true } = {}) {
   const g = new THREE.Group();
-  g.userData = { isHandle: true, rideable };
+  g.userData = { isHandle: true, rideable, rigidParts: true };
 
   const baseHex = rideable ? 0x683e2e : 0x135465;
   const trimHex = color;
@@ -1252,6 +1259,7 @@ export function slidingArchTower({
   pilaster = 'x+'
 } = {}) {
   const g = new THREE.Group();
+  g.userData.rigidParts = true;
   const baseP = pal || makePalette(0x513d87);
   const topP = roofPal || baseP;
   const trimP = trimPal || goldPalette(0xf0c14b);
@@ -1369,6 +1377,7 @@ export function aqueductPierLift({ shaftDepth = 5.5, pal, accentPal, trimPal } =
  */
 export function monolithCounterweightLift({ shaftDepth = 5.5, pal, trimPal } = {}) {
   const g = new THREE.Group();
+  g.userData.rigidParts = true;
   const baseP = pal || makePalette(0x2a6663);
   const trimP = trimPal || goldPalette(0xffd54f);
   const deckBottom = -0.34;

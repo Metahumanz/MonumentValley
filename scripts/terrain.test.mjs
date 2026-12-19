@@ -520,3 +520,38 @@ test('projection parapets yield to real edges and traversable seams', async () =
   g.link('upper','lower');
   assert.deepEqual(rails(), []);
 });
+
+test('projected rim drags follow both axes and both directions even at phone scale', async () => {
+  const { applyMechanismDrag } = await import('../src/systems/DragMath.js');
+  const picker = { worldToScreen: v => ({x:14*(v.x-v.z), y:7*(v.x+v.z-2*v.y)}) };
+  for (const axis of ['x','z']) for (const sign of [-1,1]) {
+    const disc = new THREE.Group();
+    const start = picker.worldToScreen(new THREE.Vector3(0,1,0));
+    const g = {picker:{faceOnly:true,object:disc}, centerScreen:{x:0,y:0},
+      lastX:start.x, lastY:start.y, grabDist:14, accumAngle:0};
+    let angle;
+    const m = {axis, dragMode:'rotate', steps:4, snapAngle:Math.PI/2, dragBy:a=>{angle=a;}};
+    for (let i=1; i<=12; i++) {
+      const v = new THREE.Vector3(0,1,0);
+      const normal = new THREE.Vector3();
+      normal[axis] = 1;
+      const end = picker.worldToScreen(v.applyAxisAngle(normal, sign*i*Math.PI/24));
+      applyMechanismDrag(m, g, {clientX:end.x,clientY:end.y}, picker);
+    }
+    assert.ok(Math.abs(angle-sign*Math.PI/2)<1e-6);
+  }
+});
+
+test('level geometry pool compares transformed buffers and does not retain previous levels', async () => {
+  const { prepareRigidParts } = await import('../src/core/builder.js');
+  function load() {
+    const group = new THREE.Group();
+    for (const x of [0,0,.01]) group.add(new THREE.Mesh(new THREE.BoxGeometry().translate(x,0,0)));
+    prepareRigidParts(group);
+    const [a,b,c] = group.children;
+    assert.equal(a.geometry,b.geometry);
+    assert.notEqual(a.geometry,c.geometry);
+    return a.geometry;
+  }
+  assert.notEqual(load(),load());
+});

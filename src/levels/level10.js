@@ -195,6 +195,12 @@ export const level10 = {
       handleFace:'fixed',hideBarrel:true,dialColor:0x194945,trimColor:0xffcd72}).attach(a.group);
     buildPalaceWallWing(fan,{height:3,width:1,wallPal:jade,trimPal:gold,
       floorPal:paper,roofPal:paper,floorPrefix:'fan'});
+    // Bronze journals anchor both ends of the folding screen to the pier.
+    for (const side of [-1,1]) {
+      mesh(a.group,new THREE.CylinderGeometry(.115,.115,.13,12).rotateX(Math.PI/2),
+        gold,2.5,2.985,-5+side*.45);
+      box(a.group,ink,.25,.28,.095,2.54,2.83,-5+side*.43);
+    }
     fan.locked=true;
     fan.updateNodes();
     door(a,-1,3,-5);
@@ -255,7 +261,7 @@ export const level10 = {
     b.gravityCornerTrim(new V(-2,0,2.5),up,front,gold,c.group,3,{
       kind:'concave',radius:.46,stonePal:paper,runnerPal:jade,clickTileId:'toe'});
     const wheel=new Rotator({builder:b,id:'sun_wheel',position:new V(-2,2.5,2.5),
-      axis:'z',steps:4,initialStep:0,dial:true,dialPos:new V(0,0,.27),
+      axis:'z',steps:4,initialStep:0,dial:true,faceRadius:1.42, dialPos:new V(0,0,.27),
       dialColor:0x174b49,trimColor:0xffda79,carryGravity:true,noRiderMove:false,act:3}).attach(c.group);
     mesh(c.group,new THREE.CylinderGeometry(1.41,1.41,.008,36).rotateX(Math.PI/2),wood,-2,2.5,2.506);
     // The sun wheel rises above the parapet. Give the exposed segment

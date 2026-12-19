@@ -98,9 +98,10 @@ export class Builder {
       if (object3D.userData.artifact) {
         const art = object3D.userData.artifact;
         const baseY = art.position.y;
+        if (object3D.userData.isGoal) this.goalArtifact = art;
         this.animators.push(t => {
           art.rotation.y = t * 0.65;
-          art.position.y = baseY + Math.sin(t * 1.6) * 0.08;
+          art.position.y = baseY + Math.sin(t * 1.6) * 0.08 + (art.userData.rise || 0);
         });
       }
       if (object3D.userData.glow) {
@@ -878,10 +879,10 @@ export class Terrain {
   }
 }
 
-function batchStonework(group) {
+function batchStonework(group, rigid = false) {
   const batches = new Map();
   for (const mesh of group.children) {
-    if (!mesh.isMesh || !mesh.visible || mesh.userData.walkable || !mesh.geometry || !mesh.geometry.index) continue;
+    if (!mesh.isMesh || !mesh.visible || mesh.userData.walkable || mesh.userData.deckPart || !mesh.geometry || (!rigid && !mesh.geometry.index) || mesh.children.length || !mesh.geometry.attributes.normal || mesh.userData.noFrame) continue;
     if (!batches.has(mesh.material)) batches.set(mesh.material, []);
     batches.get(mesh.material).push(mesh);
   }
@@ -890,10 +891,10 @@ function batchStonework(group) {
     if (meshes.length < 2) continue;
     const geometry = new THREE.BufferGeometry();
     const vertices = meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0);
-    const count = meshes.reduce((n, m) => n + m.geometry.index.count, 0);
+    const count = meshes.reduce((n, m) => n + (m.geometry.index?.count ?? m.geometry.attributes.position.count), 0);
     const positions = new Float32Array(vertices * 3);
     const normals = new Float32Array(vertices * 3);
-    const uv = material.userData.carved ? new Float32Array(vertices * 2) : null;
+    const uv = (material.userData.carved || (rigid && meshes.every(m => m.geometry.attributes.uv))) ? new Float32Array(vertices * 2) : null;
     const indices = vertices > 65535 ? new Uint32Array(count) : new Uint16Array(count);
     const v = new THREE.Vector3();
     const normalMatrix = new THREE.Matrix3();
@@ -908,7 +909,11 @@ function batchStonework(group) {
         v.fromBufferAttribute(attributes.normal, i).applyNormalMatrix(normalMatrix).toArray(normals, offset);
       }
       if (uv) uv.set(attributes.uv.array, base * 2);
-      for (const i of index.array) indices[cursor++] = base + i;
+      if (index) {
+        for (const i of index.array) indices[cursor++] = base + i;
+      } else {
+        for (let i = 0; i < attributes.position.count; i++) indices[cursor++] = base + i;
+      }
       base += attributes.position.count;
       group.remove(mesh);
       mesh.geometry.dispose();
@@ -921,6 +926,43 @@ function batchStonework(group) {
     batch.userData.stonework = true;
     group.add(batch);
   }
+}
+
+// Only marked groups have fixed child transforms. Keep the parent as the
+// pick and animation root, including when a whole wing or dial rotates.
+export function prepareRigidParts(root) {
+  const parts = [];
+  root.traverse(o => { if (o.userData.rigidParts) parts.push(o); });
+  for (const part of parts) batchStonework(part, true);
+
+  // Level-local pool: immutable identical vertex buffers live exactly as long
+  // as this level. Compare actual data, since the same primitive parameters
+  // may have been translated, cut, rotated or faceted during construction.
+  const pool = new Map();
+  root.traverse(mesh => {
+    const geo = mesh.geometry;
+    if (!mesh.isMesh || !geo || geo.isInstancedBufferGeometry || geo.groups.length && Array.isArray(mesh.material) ||
+        Object.keys(geo.morphAttributes).length || geo.drawRange.count !== Infinity) return;
+    const names = Object.keys(geo.attributes);
+    const attrs = names.map(name => geo.attributes[name]);
+    if (geo.index) attrs.push(geo.index);
+    if (attrs.some(a => a.isInterleavedBufferAttribute || a.usage !== THREE.StaticDrawUsage)) return;
+    let key = geo.type + ':' + names.join() + ':' + !!geo.index;
+    for (const a of attrs) {
+      const data = a.array;
+      key += ':' + data.constructor.name + ':' + a.itemSize + ':' + a.normalized + ':' +
+        data.length + ':' + data[0] + ':' + data[data.length >> 1] + ':' + data[data.length-1];
+    }
+    let bucket = pool.get(key);
+    if (!bucket) pool.set(key, bucket = []);
+    const match = bucket.find(entry => entry.attrs.every((attr, n) => {
+      const a = attr.array, b = attrs[n].array;
+      for (let i=0; i<a.length; i++) if (a[i] !== b[i]) return false;
+      return true;
+    }));
+    if (match) mesh.geometry = match.geo;
+    else bucket.push({geo, attrs});
+  });
 }
 
 export const DIRS = {

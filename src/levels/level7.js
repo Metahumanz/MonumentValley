@@ -312,14 +312,14 @@ export const level7 = {
       position: new THREE.Vector3(0, 3, -2.5),
       axis: 'x', closedAngle: 0, openAngle: -Math.PI / 2,
       initialOpen: false,
-      handlePos: new THREE.Vector3(1.56, 0.20, 0.15),
+      handlePos: new THREE.Vector3(.60, 0.20, 0.15),
       handleFace: 'fixed',
       hideBarrel: true,
       dialColor: 0x2d2636, trimColor: 0x7ff0dc, lockRingColor: 0x7ff0dc,
       act: 2
     }).attach(act2.group);
     buildPalaceWallWing(northWing, {
-      height: 3, width: 3, wallPal: slate, trimPal: gold, floorPal: ivory, roofPal: sand,
+      height: 3, width: 1, wallPal: slate, trimPal: gold, floorPal: ivory, roofPal: sand,
       floorPrefix: 'nw'
     });
     northWing.locked = true;
@@ -511,14 +511,14 @@ export const level7 = {
       position: new THREE.Vector3(1.5, 0, -1),
       axis: 'z', closedAngle: 0, openAngle: -Math.PI / 2,
       initialOpen: false,
-      handlePos: new THREE.Vector3(-0.12, 0.24, 1.60),
+      handlePos: new THREE.Vector3(-0.12, 0.24, .63),
       handleFace: 'fixed',
       hideBarrel: true,
       dialColor: 0x735622, trimColor: 0xffe49c, lockRingColor: 0xe6b655,
       act: 3
     }).attach(act3.group);
     buildPalaceWallWing(a3EastWing, {
-      height: 3, width: 3, wallPal: sand, trimPal: gold, floorPal: ivory, roofPal: sand,
+      height: 3, width: 1, wallPal: sand, trimPal: gold, floorPal: ivory, roofPal: sand,
       floorPrefix: 'a3_ew'
     });
     a3EastWing.locked = true;

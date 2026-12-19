@@ -291,6 +291,12 @@ async function run() {
     assert(curtainDismissed.inputLocked === false, 'Expected inputLocked === false after dismiss');
     assert(curtainDismissed.hudHidden === false, 'Expected HUD visible after dismiss');
 
+    if (process.env.MV_BENCH) {
+      const { benchmark } = await import('./benchmark.mjs');
+      await benchmark(cdp, process.env.MV_BENCH);
+      return;
+    }
+
     if (process.env.MV_VIEWS) {
       const { captureViews } = await import("./visual.mjs");
       await captureViews(cdp, process.env.MV_VIEWS);

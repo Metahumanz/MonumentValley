@@ -6,7 +6,7 @@
 
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, goalAltar, cypress, banner, water, towerFoot, arch,
-  couplingCollar, monolithCounterweightLift, lotusBeacon, opticalMarker
+  couplingCollar, lotusBeacon, opticalMarker
 } from '../core/props.js';
 import { orbitControl } from '../core/orbitControls.js';
 import { Elevator, Rotator, coupleElevators } from '../mechanisms.js';
@@ -116,26 +116,44 @@ export const level4 = {
       gripStyle: 'dots', gripDots: 3, orientGrip: true,
       handlePalette: 'rust', handleOffset: { x: 0.54, y: -.38, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f
     }).attach();
-    liftA.addTile(0, 0, 0, 'lift_a_top', clay, { thickness: 0.34 });
-    const collarA = couplingCollar({ radius: 0.54, color: 0xffd54f });
-    collarA.position.y = -0.83;
-    liftA.group.add(collarA);
+    liftA.addTile(0, 0, 0, 'lift_a_top', gold, { thickness: 0.34, w:.96, d:.96 });
 
     const liftB = new Elevator({
       builder: b, id: 'lift_b', lockColor: 0x9a4a2c, lockTrim: 0xffdda0, position: new THREE.Vector3(6, 4, -1),
       axis: 'y', positions: [2, 4], initialIndex: 1,
       gripStyle: 'dots', gripDots: 3, orientGrip: true,
-      handlePalette: 'rust', handleOffset: { x: 0, y: -.29, z: 0.54 }, handleColor: 0xffd54f
+      handlePalette: 'rust', handleOffset: { x: 0, y: -.38, z: 0.54 }, handleColor: 0xffd54f
     }).attach();
     liftB.locked = true;
-    liftB.addTile(0, 0, 0, 'lift_b_top', clay, { thickness: 0.34 });
-    const collarB = couplingCollar({ radius: 0.54, color: 0xffd54f });
-    collarB.position.y = -0.83;
-    liftB.group.add(collarB);
+    liftB.addTile(0, 0, 0, 'lift_b_top', gold, { thickness: 0.34, w:.96, d:.96 });
 
-    for (const lift of [liftA, liftB]) {
-      lift.group.add(monolithCounterweightLift({ shaftDepth: 9, pal: rust, trimPal: clay }));
-    }
+    // Two matching fluted pistons with an octagonal capital beneath a square deck.
+    const [collarA, collarB] = [liftA, liftB].map(lift => {
+      const shaft = new THREE.Group();
+      shaft.userData.rigidParts = true;
+      lift.group.add(shaft);
+      function course(top, bottom, h, y, pal) {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(top,bottom,h,8),pal.material);
+        ring.rotation.y = Math.PI / 8;
+        ring.position.y = y;
+        shaft.add(ring);
+      }
+      course(.514,.514,.08,-.444,gold);
+      course(.495,.38,.26,-.614,clay);
+      const collar = couplingCollar({radius:.407});
+      collar.rotation.y = Math.PI / 8;
+      collar.position.y = -.79;
+      lift.group.add(collar);
+      course(.356,.356,9,-5.33,rust);
+      for (let i=0;i<8;i++) {
+        const a = i*Math.PI/4;
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(.065,8.96,.039),clay.material);
+        rib.rotation.y = a;
+        rib.position.set(.335*Math.sin(a),-5.33,.335*Math.cos(a));
+        shaft.add(rib);
+      }
+      return collar;
+    });
 
     // Summit Rotator at (6, 4, -4) — locked until clutch is released
     const topArm = new Rotator({
