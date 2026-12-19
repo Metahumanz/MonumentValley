@@ -174,8 +174,14 @@ export const level3 = {
     const prismProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0xc9a6ff, pal: plum });
     b.decor(prismProp, { x: 0, y: 0, z: 2, w: 0.88, h: 0.65, d: 0.88, name: 'prismProp', parent: prismCourt, soft: true });
 
-    const relayProp = prismRelay({ colors: [0xffd54f, 0xc9a6ff], pal: plum });
-    b.decor(relayProp, { x: -1, y: 0, z: 2, w: 0.72, h: 1.0, d: 0.72, name: 'relayProp', parent: prismCourt });
+    // A single crystal for the bell, two for the spire. The same split is
+    // visible on the selector and on the lintel that changes destination.
+    const routePrism = (paired=false) => prismRelay({
+      colors:[0xffd54f,0xe4ceff], pal:plum, split:true, mode:+paired
+    });
+    const relayProp = routePrism();
+    relayProp.name = 'prismSelector';
+    b.decor(relayProp, { x: -1, y: 0, z: 2, w: 0.86, h: 1.02, d: 0.86, name: 'relayProp', parent: prismCourt });
 
     const sealProp = pressurePlate({ color: 0xffd54f, pal: plum });
     b.decor(sealProp, { x: 2, y: 0, z: 3, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true });
@@ -188,13 +194,23 @@ export const level3 = {
 
     const pDoorA = portalDoor({ color: 0xffd54f, pal: plum, back: 'z-', initialOpen: true });
     b.decor(pDoorA,
-      { x: 7, y: 2, z: 1, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorA', parent: eastGroup, soft: true });
+      { x: 7, y: 2, z: 1, w: 0.8, h: 1.55, d: 0.8, name: 'pDoorA', parent: eastGroup, soft: true });
     const pDoorB1 = portalDoor({ color: 0xffd54f, pal: plum, back: 'x-', initialOpen: true });
     b.decor(pDoorB1,
-      { x: -2, y: 3, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB1', soft: true });
+      { x: -2, y: 3, z: -2, w: 0.8, h: 1.55, d: 0.8, name: 'pDoorB1', soft: true });
     const pDoorB2 = portalDoor({ color: 0xc9a6ff, pal: plum, back: 'z-', initialOpen: false });
     b.decor(pDoorB2,
-      { x: 6, y: 2, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB2', soft: true });
+      { x: 6, y: 2, z: -2, w: 0.8, h: 1.55, d: 0.8, name: 'pDoorB2', soft: true });
+    function keystone(door,paired) {
+      const crest = routePrism(paired);
+      crest.position.copy(door.userData.intoArch).setY(.93);
+      crest.scale.setScalar(.61);
+      door.add(crest);
+      return crest;
+    }
+    const portalPrism = keystone(pDoorA,false);
+    keystone(pDoorB1,false);
+    keystone(pDoorB2,true);
 
     const altar = goalAltar({ gem: 0xc9a6ff, pal: plum, halo: 0xf3ecff });
     b.decor(altar, { x: 2, y: 2, z: -5, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true });
@@ -272,6 +288,7 @@ export const level3 = {
       portalMode = portalMode === 0 ? 1 : 0;
       prismProp.userData.setState(portalMode === 1);
       relayProp.userData.setMode(portalMode);
+      portalPrism.userData.setMode(portalMode);
       const col = portalMode === 0 ? 0xffd54f : 0xc9a6ff;
       pDoorA.userData.setColor(col);
       pDoorB1.userData.setActive(portalMode === 0);

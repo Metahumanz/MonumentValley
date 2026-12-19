@@ -571,6 +571,12 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       if (walked && walked.at(-1)!==g.ida.currentTileId) walked.push(g.ida.currentTileId);
       if (movie && n%2===1) record(action);
       const names = [];
+      if (strokes && id===3 && action==='prism_btn' && g.ida.currentTileId===action) {
+        const key='prism-'+step;
+        const t=(age.get(key)||0)+1;
+        age.set(key,t);
+        if (t===11) names.push(key+'-split');
+      }
       if (strokes && id===10 && action==='goal' && g.levelFlow.victoryFired) {
         const t = (age.get('coda') || 0) + 1;
         age.set('coda',t);

@@ -33,7 +33,9 @@ export function browserRoutes(detours, reverse) {
       ['plate2 summit_lift_top', 'plate2 #summit_lift db_tile plate2 -summit_lift summit_lift_top']);
     routes[1] = reroute(routes[1],
       ['-dual_slider act_portal', '-dual_slider slide_high #upper_arm sanc_1 slide_high -upper_arm act_portal']);
-    routes[2] = reroute(routes[2], ['north_lift_top', 'north_b #north_lift sum_db north_b -north_lift north_lift_top']);
+    routes[2] = reroute(routes[2],
+      ['prism_btn', 'prism_btn p1 prism_btn p1 prism_btn'],
+      ['north_lift_top', 'north_b #north_lift sum_db north_b -north_lift north_lift_top']);
     // Revisit the tips where a half-turn used to carry the rider past the hub.
     routes[3] = 'entry_opt #lift_a @1 -lift_a lift_a_top entry_opt ' + routes[3];
     routes[3] = reroute(routes[3],

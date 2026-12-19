@@ -595,34 +595,60 @@ export function toggleCrystal({ colorA = 0xffd54f, colorB = 0x52e0d4, pal } = {}
 }
 
 /**
- * Prism Relay Obelisk: decorative beacon beside a Portal Router that shifts
- * colour and snaps 45° whenever the active portal route changes.
+ * A rotating prism over a stone seat. A split prism can also indicate a
+ * portal destination by the number of crystals suspended above the seat.
  */
-export function prismRelay({ colors = [0xffd54f, 0xc9a6ff], pal } = {}) {
+export function prismRelay({ colors = [0xffd54f, 0xc9a6ff], pal, split=false, mode=0 } = {}) {
   const g = new THREE.Group();
   const frameMat = new THREE.MeshBasicMaterial({ color: pal ? pal.shade.getHex() : 0x6d5a96 });
   const base = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.28, 0.34, 0.22, 6)), frameMat);
   base.position.y = 0.11;
   g.add(base);
 
-  const coreMat = new THREE.MeshBasicMaterial({ color: colors[0] });
+  const coreMat = new THREE.MeshBasicMaterial({ color: colors[mode] });
   const core = new THREE.Mesh(facet(new THREE.OctahedronGeometry(0.22, 0)), coreMat);
   core.position.y = 0.62;
   g.add(core);
 
-  const haloMat = new THREE.MeshBasicMaterial({ color: colors[0], wireframe: true, transparent: true, opacity: 0.7 });
+  const haloMat = new THREE.MeshBasicMaterial({ color: colors[mode], wireframe: true, transparent: true, opacity: 0.7 });
   const halo = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), haloMat);
   halo.position.y = 0.62;
   g.add(halo);
 
+  let divide;
+  if (split) {
+    const twin = core.clone(), shell = halo.clone();
+    core.name = twin.name = 'routeCrystal';
+    g.add(twin,shell);
+    const state = {t:mode};
+    const pose = () => {
+      const t = state.t;
+      for (const part of [core,halo,twin,shell]) {
+        const other = part===twin || part===shell;
+        const s = other ? .74*t : 1-.26*t;
+        const x = (other ? 1 : -1)*.193*t;
+        part.visible = s>0;
+        part.position.set(x,.62,-x);
+        part.scale.set(s,s*1.22,s);
+      }
+    };
+    pose();
+    let spread;
+    divide = target => {
+      spread?.stop();
+      spread = new TWEEN.Tween(state).to({t:target},420)
+        .easing(TWEEN.Easing.Cubic.InOut).onUpdate(pose).start();
+    };
+  }
   g.userData = {
     prismCore: core,
-    mode: 0,
+    mode,
     setMode(idx) {
       this.mode = idx % colors.length;
       const hex = colors[this.mode];
       coreMat.color.set(hex);
       haloMat.color.set(hex);
+      divide?.(this.mode);
       new TWEEN.Tween(halo.rotation).to({ y: halo.rotation.y + Math.PI / 2 }, 320).easing(TWEEN.Easing.Back.Out).start();
     }
   };

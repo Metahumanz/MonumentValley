@@ -774,7 +774,9 @@ const alternatives = [
 const recovery = [
   [1, reroute(routes[0], ['plate1', 'plate1 -corner_arm #corner_arm'])],
   [2, reroute(routes[1], ['plate', 'plate -dual_slider #dual_slider'])],
-  [3, reroute(routes[2], ['bell_seal', 'bell_seal #palace_arm -palace_arm'])],
+  [3, reroute(routes[2],
+    ['bell_seal', 'bell_seal #palace_arm -palace_arm'],
+    ['prism_btn', 'prism_btn p1 prism_btn p1 prism_btn'])],
   [4, reroute(routes[3], ['clutch_tile', 'belf_1 -lift_a clutch_tile -lift_b'])],
   [5, reroute(routes[4], ['gb_c', 'gb_c #gear_b -gear_b'])],
   [6, reroute(routes[5],
@@ -1237,6 +1239,23 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         assert.deepEqual(lvlGraph.findPath('start', 'prism_btn'), ['start', 'p1', 'prism_btn']);
         assert.equal(lvlGraph.findPath('east_b', 'lift_seal'), null, 'prism must redirect the portal');
         assert.equal(lvlGraph.findPath('north_b', 'north_lift_top'), null, 'one beacon is insufficient');
+      }
+      if (id===3 && (token==='prism_btn' || token==='bell_seal')) {
+        const double = tokens.slice(0,idx+1).filter(t=>t==='prism_btn').length%2;
+        const target = double ? 'portal_b2' : 'portal_b1';
+        assert.equal(lvlGraph.getPortalTarget('portal_a'),target);
+        const crystals = root => {
+          let count=0;
+          root.traverseVisible(node=>{ if (node.name==='routeCrystal') count++; });
+          return count;
+        };
+        assert.equal(crystals(game.builder.group.getObjectByName('prismSelector')),1+double);
+        assert.equal(game.builder.portalDoors.length,3);
+        for (const {tileId,object} of game.builder.portalDoors) {
+          const open = tileId==='portal_a' || tileId===target;
+          assert.equal(object.userData.doorLeaf.visible,!open);
+          assert.equal(crystals(object),open ? 1+double : 2-double);
+        }
       }
       if (id === 7 && game.activeAct === 1 && token === '#west_wall') {
         assert.ok(!lvlGraph.blocked.has('fw_1') && lvlGraph.blocked.has('rw_1'));
