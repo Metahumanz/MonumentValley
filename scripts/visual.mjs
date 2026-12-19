@@ -45,6 +45,8 @@ export async function captureViews(cdp, dir) {
         routes[5] = routes[5].replace('#east_shuttle sh_e','#east_shuttle sh_e hold_plate sh_e').replace('west5', 'west5 #rook_pillar -rook_pillar');
         routes[6] = routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall');
         routes[7] = routes[7].replace('#tower_latch -float_barge core_seal','#tower_latch quay_5 -float_barge dry_3 #float_barge -float_barge core_seal').replace('high_seal #gate_mid','high_seal -gate_bridge #gate_bridge #gate_mid').replace('#tower_latch', '#float_barge -float_barge #tower_latch');
+        routes[7] = routes[7].replace('core_seal tide_toggle #float_barge #sluice',
+          'core_seal tide_toggle #sluice #float_barge #float_barge -float_barge #sluice #sluice');
         routes[8] = routes[8].replace('a3_north_pier #a3_star_wing @3 -a3_astro','a3_north_pier @3 -a3_astro #a3_star_wing -a3_star_wing #a3_star_wing').replace('-star_wing', '-star_wing #star_wing -star_wing');
         routes[9]=routes[9].replace('#crown_bar #sun_wheel','#crown_bar crown_bar0 crown_bar1 -sun_wheel:far #sun_wheel #sun_wheel:far')
           .replace('ferry','#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
@@ -55,8 +57,8 @@ export async function captureViews(cdp, dir) {
       }
       if (id === 8 && process.env.MV_REVERSE) {
         routes[7] = routes[7].replace('#roof_arm','-roof_arm').replace('#core_arm','-core_arm')
-          .replace('#float_barge #tower_latch -float_barge core_seal tide_toggle',
-            'dry_3 #float_barge #tower_latch core_seal tide_toggle -float_barge');
+          .replace('#float_barge #tower_latch -float_barge core_seal tide_toggle #float_barge',
+            'dry_3 #float_barge #tower_latch core_seal tide_toggle');
       }
       const probe = !!process.env.MV_EXPLORE;
       const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(routes[id - 1])},${pointer},${probe},${movie},false,${!!process.env.MV_MOUSE},${!!process.env.MV_STROKES})`);

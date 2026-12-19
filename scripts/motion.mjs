@@ -55,6 +55,7 @@ export function trackStone(Terrain) {
 
 export function inspector(g) {
   const tracked = g.builder;
+  const cargo = tracked.group.getObjectByName('lockFloat');
   const hits = new Map(), seen = new Set(), hidden = new Map();
   const docks = new Set(), gaps = new Map();
   let frames = 0, elapsed = 0;
@@ -120,6 +121,13 @@ export function inspector(g) {
       }
     }
     const decks = [];
+    if (cargo && activeAct===2) {
+      const mover = mechanisms.find(m => m.id==='sluice' && m.inTransit) ||
+        mechanisms.find(m => m.id==='float_barge');
+      cargo.traverseVisible(mesh => {
+        if (mesh.isMesh) decks.push(box(mesh,'lockFloat',mover));
+      });
+    }
     for (const m of mechanisms) {
       if (m.handle?.userData.pullGrip && m.handle.visible) {
         if (m.inTransit) seen.add(m.id);

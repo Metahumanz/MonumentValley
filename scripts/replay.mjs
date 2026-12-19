@@ -499,6 +499,30 @@ changeTide();
 assert.ok(!canCross());
 changeTide();
 assert.ok(arch.locked && canCross());
+game.levelRuntime.onEnterNode('core_seal');
+settle();
+const barrels = game.builder.group.getObjectByName('lockFloat');
+const sluiceGrip = game.builder.mechanisms.find(m => m.id === 'sluice');
+sluiceGrip.beginDrag();
+sluiceGrip.dragBy(.77);
+assert.ok(barrels.position.y>0 && !game.levelRuntime.puzzleState()[4]);
+sluiceGrip.cancelDrag();
+settle();
+assert.equal(barrels.position.y,-.5);
+changeTide(2);
+assert.ok(!game.levelRuntime.puzzleState()[4]);
+assert.equal(barrels.position.x,0);
+assert.ok(game.builder.graph.pos('buoy_gate').y<.5);
+changeTide(1);
+changeTide(1);
+assert.ok(game.levelRuntime.puzzleState()[4]);
+berth(2);
+assert.equal(barrels.position.x,-2);
+assert.equal(game.builder.graph.pos('buoy_gate').y,1);
+changeTide(0);
+changeTide(0);
+assert.equal(barrels.position.x,2);
+assert.ok(game.levelRuntime.puzzleState()[4]);
 
 // A fresh chapter needs repair again. Solve directly by swiping the hub
 // on a narrow phone, including release and the tower's landing callback.
@@ -510,6 +534,7 @@ changeTide();
 berth(0);
 game._onFrame(1,0);
 const freshArch = game.builder.mechanisms.find(m => m.id === 'tide_arch');
+assert.equal(game.levelRuntime.puzzleState()[4],false);
 assert.ok(!freshArch.locked && !canCross());
 const freshTower = game.builder.mechanisms.find(m => m.id === 'fallen_tower');
 const upright = freshTower.group.rotation.z;
@@ -678,8 +703,8 @@ const alternatives = [
   [6, routes[5].replace('#roost_flip', '-roost_flip').replace('#a2_belfry_flip', '-a2_belfry_flip')],
   [7, routes[6].replace('#totem_ferry:1 #totem_ferry:2 nw_tower', '#totem_ferry:1 #totem_ferry:2 -west_wall #west_wall nw_tower')],
   [8, routes[7].replace('#roof_arm','-roof_arm').replace('#core_arm','-core_arm').replace('#tide_arch #tide_arch #tide_arch', '-tide_arch')],
-  [8, routes[7].replace('#float_barge #tower_latch -float_barge core_seal tide_toggle',
-    'dry_3 #float_barge #tower_latch core_seal tide_toggle -float_barge')],
+  [8, routes[7].replace('#float_barge #tower_latch -float_barge core_seal tide_toggle #float_barge',
+    'dry_3 #float_barge #tower_latch core_seal tide_toggle')],
   [9, routes[8].replace('-orr_a a2_portal_floor', '#orr_a a2_portal_floor').replace('a2_top -orr_a','a2_top #orr_a')],
   [10, routes[9].replace('#reed_bar','-reed_bar').replace('#east_reed','-east_reed')
     .replace('sky_roof #west_reed choir_seal','sky_roof #west_reed west_reed0 #sun_wheel choir_seal')
@@ -696,6 +721,8 @@ const recovery = [
   [6, routes[5].replace('west5', 'west5 #rook_pillar -rook_pillar').replace('a2_m3 -a2_lift_a', 'a2_m3 -a2_lift_a #a2_lift_a -a2_lift_a')],
   [7, routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall').replace('-north_wing', '-north_wing #north_wing -north_wing')],
   [8, routes[7].replace('#tower_latch', '#float_barge -float_barge #tower_latch').replace('core_seal', 'core_seal #float_barge -float_barge')],
+  [8, routes[7].replace('core_seal tide_toggle #float_barge #sluice',
+    'core_seal tide_toggle #sluice #float_barge #float_barge -float_barge #sluice #sluice')],
   [9, routes[8].replace('-star_wing', '-star_wing #star_wing -star_wing').replace('a2_roof_n', 'a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_roof_n')],
   [10, routes[9].replace('ferry', '#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
     .replace('far_top', '-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a')
@@ -807,6 +834,7 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
   const [id, route] = run;
   const recovering = recovery.includes(run);
   const visited = new Set();
+  let carrying = false;
   const index = id - 1;
   const alternate = route !== routes[index];
   // The inspector records references to individual foundations on creation.
@@ -958,7 +986,13 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         if(low) assert.equal(Math.abs(lvlGraph.pos('dry_4').y)<.01,station===0||visited.has('core_seal'));
         assert.equal(control('tide_arch').locked, !(low && intact && station === 0));
         assert.equal(control('tower_latch').locked, !(low && intact && station === 1 && control('tide_arch').stepIndex === 0));
-        assert.equal(control('core_arm').locked, !(visited.has('core_seal') && !low && station === 2));
+        if (token==='#sluice' && !low && station===1 && visited.has('core_seal')) carrying = true;
+        assert.equal(runtime.puzzleState()[4],carrying);
+        const loaded = visited.has('core_seal') && carrying && !low && station===2;
+        assert.equal(control('core_arm').locked,!loaded);
+        assert.equal(lvlGraph.isLinked('a2_portal_a','buoy_gate'),loaded);
+        assert.equal(Math.abs(lvlGraph.pos('buoy_gate').y-1)<.01,loaded);
+        assert.equal(game.builder.group.getObjectByName('lockFloat').position.x,carrying ? 2-2*station : 0);
         const lift = mechanisms.find(m => m.id === 'core_lift');
         if (token === 'tide_toggle' || token === 'core_seal') assert.ok(lift.locked);
         if (here() === 'core_lift_top') assert.ok(!lift.locked);

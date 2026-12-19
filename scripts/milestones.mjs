@@ -15,6 +15,10 @@ export const milestones = [
 // The landing must still require a stroke after arrival, even if a player
 // spends as long as they like setting up the machinery beforehand.
 export const returnStrokes = {
+  8: [
+    ['core_seal','buoy_gate','float_barge'],
+    ['core_seal','buoy_gate','sluice']
+  ],
   10: [
     ['far_top','landing','reed_bar'],
     ['choir_seal','gallery','west_reed'],

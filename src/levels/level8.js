@@ -7,10 +7,10 @@
 //        emerging beside the Tide Crystal.
 //     2. Drain the Tide (y = 0) to expose the submerged Sluice Causeway and
 //        restore the mural arch to lower the tower, then reach the North Lock Seal.
-//     3. Re-flood the Tide to raise the Buoyant Gate, return through the Portal,
-//        cross the aqueduct and stand on the lift to engage it.
+//     3. Catch the twin floats on the rising tide, then tow them into
+//        the western gate and cross the aqueduct to the lift.
 
-import { tideRuin } from './tideRuin.js';
+import { lockFloat, tideRuin } from './tideRuin.js';
 import { brokenBelfry } from '../core/ruins.js';
 import {
   dome, arch, minaret, pillar, lantern, cypress, banner,
@@ -284,6 +284,9 @@ export const level8 = {
     act2.group.add(buoyGroup);
     const buoyTerrain = b.terrain({ name: 'buoy', palette: 'gold', baseY: -9, grounded: false, parent: buoyGroup, act: 2 });
     const buoyGate = buoyTerrain.cell(-3, 1, -1, { id: 'buoy_gate' });
+    const floats = lockFloat(act2.group,{ warm,gold,deep },block);
+    block(buoyGroup,deep,.12,.42,.57,-2.56,.72,-1.1);
+    for (const y of [.57,.71]) block(buoyGroup,gold,.16,.063,.6,-2.57,y,-1.1);
 
     // South-East Tide Balcony (y = 1) -> Stair down to Low Tide Basin (y = 0)
     const a2PortalB = core.cell(7, 1, 2, { id: 'a2_portal_b' });
@@ -429,6 +432,7 @@ export const level8 = {
 
     let tideHigh = true;
     let coreUnlocked = false;
+    let carrying = false;
     g.rule([a2Entry, a2E0], () => tideHigh);
     g.portal(a2PortalA, a2PortalB);
     g.chain([a2PortalB, tideToggle, a2Stair[0]]);
@@ -441,8 +445,7 @@ export const level8 = {
 
     g.rule([a2E0, 'fb_tile'], () => tideHigh && floatBarge.index === 0);
     g.rule(['fb_tile', a2PortalA], () => tideHigh && floatBarge.index === 2);
-    // At high tide the empty barge drives the gangway at the west dock.
-    const gangwayReady = () => coreUnlocked && tideHigh && !floatBarge.inTransit && floatBarge.index === 2;
+    const gangwayReady = () => carrying && tideHigh && !floatBarge.inTransit && floatBarge.index === 2;
     g.rule([a2PortalA, buoyGate], gangwayReady);
     g.rule([buoyGate, 'ca_w'], () => gangwayReady() && coreArm.stepIndex === 0);
     g.rule([buoyGate, 'ca_e'], () => gangwayReady() && coreArm.stepIndex === 2);
@@ -595,9 +598,13 @@ export const level8 = {
       }
     };
 
+    const overHooks = () => coreUnlocked && floatBarge.index===1 && !floatBarge.inTransit;
     const syncGangway = low => {
-      const west = coreUnlocked ? THREE.MathUtils.clamp(-floatBarge.group.position.x / 2, 0, 1) : 0;
-      buoyGroup.position.y = -1.12 * (1 - west * (1-low));
+      const x = floatBarge.group.position.x;
+      // A partial stroke previews the lift without committing a catch.
+      floats.sync(x,low,carrying || (!tideHigh && overHooks()));
+      const west = coreUnlocked ? THREE.MathUtils.smoothstep(-x,1.08,2) : 0;
+      buoyGroup.position.y = -1.12 * (1 - west * (1-low) * (carrying ? 1 : .46));
       buoyTerrain.syncNodes();
     };
     syncGangway(0);
@@ -661,6 +668,10 @@ export const level8 = {
         floatBarge.updateNodes();
       },
       arrive: low => {
+        if (!low && overHooks() && !carrying) {
+          carrying = true;
+          sound.playRotateSnap();
+        }
         tideHigh = !low;
         floatBarge.stations.forEach(s => { s.y = 1 - tideTravel * low; });
         sound.playTide();
@@ -679,6 +690,7 @@ export const level8 = {
     const activateCoreSeal = () => {
       if (coreUnlocked) return;
       coreUnlocked = true;
+      floats.raise();
       syncGangway(1);
       // The player can wait on the inner quay before shifting the barge
       // to the middle stop. Raise the missing step before engaging the pawl.
@@ -720,7 +732,7 @@ export const level8 = {
         }
         if (id === tideToggle) holdSluice(false);
       },
-      puzzleState: () => [midUnlocked,tideHigh,coreUnlocked,locked],
+      puzzleState: () => [midUnlocked,tideHigh,coreUnlocked,locked,carrying],
       onEnterNode(id) {
         if (id === 'high_seal') unlockMidGate();
         else if (id === 'plate') releaseGate();

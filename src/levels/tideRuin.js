@@ -2,6 +2,61 @@ import { pull } from './crossings.js';
 import { HingedBridge, Rotator } from '../mechanisms.js';
 import { facet } from '../core/materials.js';
 
+// Two banded floats nest over the cam of the ferry. The upper hooks can
+// catch a rising cam, but a ferry arriving above them slides straight past.
+export function lockFloat(parent, { warm, gold, deep }, block) {
+  const carrier = new THREE.Group();
+  carrier.name = 'lockFloat';
+  carrier.userData.noFrame = true;
+  carrier.position.z = -1.1;
+  parent.add(carrier);
+  const barrels = new THREE.Group();
+  carrier.add(barrels);
+  const ring = (x, y, radius, height, pal) => {
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,height,12),pal.material);
+    mesh.position.set(x,y,0);
+    barrels.add(mesh);
+    return mesh;
+  };
+  block(barrels,deep,.84,.18,.49,0,-.46,0);
+  block(barrels,gold,.88,.09,.51,0,-.37,0);
+  for (const side of [-1,1]) {
+    const x = side*.223;
+    ring(x,-.015,.18,.65,warm);
+    for (const y of [-.245,.175,.255]) ring(x,y,.195,.045,gold);
+    ring(x,.33,.134,.066,deep);
+    ring(x,.388,.086,.054,gold);
+    block(barrels,gold,.105,.076,.34,x,-.287,.282);
+    // Narrow keels keep both floats seated in the water when under tow.
+    block(barrels,deep,.11,.38,.38,side*.365,-.74,0);
+  }
+  // A pair of bands on the pedestal, the floats and the receiving shoe
+  // stay distinguishable even when the scene is viewed in greyscale.
+  const socket = new THREE.Group();
+  socket.position.set(0,-.5,-1.1);
+  socket.userData.noFrame = true;
+  parent.add(socket);
+  block(socket,deep,.55,.96,.45,0,-1.04,0);
+  for (const y of [-.61,-.745]) block(socket,gold,.606,.055,.48,0,y,0);
+  for (const part of [barrels, socket]) {
+    part.visible = false;
+    part.position.y -= 1.4;
+  }
+  return {
+    raise() {
+      for (const part of [barrels, socket]) {
+        part.visible = true;
+        new TWEEN.Tween(part.position).to({y:part === barrels ? 0 : -.5},540)
+          .easing(TWEEN.Easing.Cubic.InOut).start();
+      }
+    },
+    sync(x, low, caught) {
+      carrier.position.x = caught ? x : 0;
+      carrier.position.y = -.5 + (caught ? 1.5 : .62)*(1-low);
+    }
+  };
+}
+
 // Unlike a one-cell drawbridge, this shaft turns about its foot. The
 // bounding radius of the outermost corner stays inside the 1.95-unit gap.
 class FallingTower extends HingedBridge {
