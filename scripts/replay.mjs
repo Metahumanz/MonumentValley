@@ -785,6 +785,7 @@ const recovery = [
     .replace('far_top', '-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a')
     .replace('choir_seal -west_reed #east_reed','choir_seal #east_reed -west_reed gallery choir_seal #west_reed -west_reed')
     .replace('#crown_bar #sun_wheel @1','#crown_bar -sun_wheel @1 #sun_wheel #sun_wheel')
+    .replace('reed_key_0 #sun_wheel summit_top','reed_key_0 -sun_wheel @0 #sun_wheel #sun_wheel @1 north_seal reed_key_0 summit_top')
     .replace('shuttle','#cloud_slide -cloud_slide shuttle')]
 ];
 // A stop may split the map into islands. Within each island there must
@@ -821,6 +822,17 @@ function inspectRoutes(game, chapter, visited) {
         const tip = 'crown_bar'+(angle('crown_bar')===1 ? 2 : 0);
         assert.equal(graph.isLinked(tip,'north_seal'), high && view===1 && angle('crown_bar')%2===1);
         assert.equal(graph.pos('north_seal').y>3.99,high);
+        const elbow = view===1 && angle('sun_wheel')===3;
+        const low = game.builder.mechanisms.find(m=>m.id==='summit').index===0;
+        assert.equal(graph.isLinked('north_seal','summit_top'),elbow && low);
+        assert.equal(graph.isLinked('reed_key_0','north_seal'),elbow && !graph.blocked.has('reed_key_0'));
+        assert.equal(graph.isLinked('reed_key_0','summit_top'),false);
+        if (elbow) {
+          const p = graph.pos('north_seal');
+          const k = graph.pos('reed_key_0').y-p.y;
+          assert.ok(Math.abs(k-2)<.001);
+          assert.ok(p.clone().add(new THREE.Vector3(-k,k,k)).distanceTo(new THREE.Vector3(4,5,-5))<.001);
+        }
       }
       // Flood from the player without crossing the next required tile.
       // A later landmark in that component is a shortcut, even off-script.
@@ -932,7 +944,12 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
   const here = () => game.ida.currentTileId;
   const runtime = game.levelRuntime;
   const enter = runtime.onEnterNode;
+  let crossedElbow = false;
   runtime.onEnterNode = (tile, previous) => {
+    if (id===10 && tile==='north_seal' && visited.has('reed_key_0')) {
+      assert.ok(visited.has(tile));
+      crossedElbow = true;
+    }
     visited.add(tile);
     enter?.call(runtime, tile, previous);
   };
@@ -1037,6 +1054,7 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
           }
           assert.ok(Math.abs(lvlGraph.pos('sky_roof').y-lvlGraph.pos('lip').y-.5)<1e-5);
           assert.ok(control('sun_wheel').isBlockedByRider('north_seal'));
+          if (here()==='summit_top') assert.ok(crossedElbow);
         }
       }
       if(id===9 && game.activeAct===3){
@@ -1221,6 +1239,10 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
     assert.equal(summary.clearedCount, alternate ? levels.length : order.indexOf(index) + 1);
     assert.equal(game.levelFlow.allCleared, alternate || index === order.at(-1));
     if (id===10) {
+      assert.ok(crossedElbow);
+      const pipes=[];
+      game.builder.group.traverse(o=>{ if (o.name==='pipeHead') pipes.push(o); });
+      assert.equal(pipes.length,10);
       // A rotation or keyboard resize during the final cadence must
       // retain the instrument and the full rise of the crown.
       for (const [w,h] of [[390,844],[844,390],[1280,800]]) {
@@ -1228,7 +1250,8 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         game._onFrame(1,0);
         for (const point of [game.ida.group.position.clone(),
           game.builder.goalArtifact.getWorldPosition(new THREE.Vector3()),
-          new THREE.Vector3(-.6,7,-4)]) {
+          new THREE.Vector3(.4,7,-6),
+          ...pipes.map(tip=>tip.localToWorld(new THREE.Vector3(0,.11,0)))]) {
           point.project(game.cameraRig.camera);
           assert.ok(Math.abs(point.x)<.93 && Math.abs(point.y)<.93, 'coda cropped '+w);
         }

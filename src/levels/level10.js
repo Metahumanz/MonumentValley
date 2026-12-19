@@ -59,7 +59,7 @@ export const level10 = {
       group.add(lake);
       const ring = orbitControl({style:'floating_armillary',radius:r,color:0xffcd72,accent:0xce553c,stoneColor:0x1b5249});
       ring.position.set(x,act===3?-1.94:-1.48,z);
-      const piers = [[[-4,3],[3,-5],[-2,-5]], [[4,2],[-5,-3],[-5,1]], [[-2,4],[7,-8],[2,-5]]];
+      const piers = [[[-4,3],[3,-5],[-2,-5]], [[4,2],[-5,-3],[-5,1]], [[-2,4],[7,-8],[1,-6]]];
       for (const [px,pz] of piers[act-1]) towerFoot(group,px,lake.position.y,pz,ink,wood);
       group.add(ring);
       const ornament = (object,x,y,z,name,h=1) => b.decor(object,{x,y,z,w:.88,d:.88,h,name,act,soft:true});
@@ -108,6 +108,7 @@ export const level10 = {
       box(rack,gold,.98,.07,.74,0,.36,0);
       const voices=WIN_NOTES.map((_,i)=>{
         const reed=new THREE.Group(), tip=new THREE.Group();
+        tip.name='pipeHead';
         const row=i%2, column=Math.floor(i/2);
         const length=1.08+.23*Math.min(column,4-column)+row*.39;
         rack.add(reed);
@@ -395,7 +396,7 @@ export const level10 = {
     // Ride up on the east counterweight. One end of the crown reaches
     // a projected seam, the other returns across a physical bridge.
     const hoist=lift(c,'east_hoist','east_pier',6,-2,3,1);
-    const tower=lift(c,'summit','summit_top',3,-4,5);
+    const tower=lift(c,'summit','summit_top',3,-5,5);
     coupleElevators(hoist,tower,{inverse:true});
     g.rule(['gallery_end','east_pier'],()=>hoist.index===0);
     const crown=spindle(c,'crown_bar',6,5,-4,0);
@@ -449,6 +450,17 @@ export const level10 = {
       }
     });
     const bridge=risingWalk(b,3,'reed_key','jade',[[4,5,-4]]);
+    // Matching mortises on the two fixed edges and the corner of the pan.
+    function joint(group,x,y,z,dx,dz) {
+      for (const offset of [-.245,.245]) {
+        box(group,ink,dx ? .145 : .108,.035,dz ? .145 : .108,
+          x+dx*.427+dz*offset,y+.017,z+dz*.427+dx*offset);
+      }
+    }
+    joint(bridge.group,4,5,-4,0,-1);
+    joint(northPedal,0,0,0,0,1);
+    joint(northPedal,0,0,0,-1,0);
+    joint(tower.group,0,0,0,1,0);
     let voiced=false;
     for(const i of [0,2]){
       g.rule(['east_pier','crown_bar'+i],()=>hoist.index===1&&crown.stepIndex===1+i);
@@ -456,18 +468,22 @@ export const level10 = {
         wheel.stepIndex===2 && ctx.getViewIndex()===1);
       g.rule([bridge.ids[0],'crown_bar'+i],()=>crown.stepIndex===i);
     }
-    g.rule([bridge.ids[0],'summit_top'],()=>tower.index===0);
-    c.tile('goal',2,7,-4);
-    c.pavilion(2,5,-5,3);
-    const soundOrgan=c.pipes(1,5,-4);
-    c.ornament(goalAltar({gem:0xffda74,pal:wood,halo:0xffedcf}),2,7,-4,'finial',1.6);
+    // The same pan that sounded the key at noon becomes the missing
+    // corner at nine. From the west, (6,3,-7) projects to (4,5,-5).
+    const elbow = () => wheel.stepIndex===3 && ctx.getViewIndex()===1;
+    g.rule([bridge.ids[0],'north_seal'],elbow);
+    g.rule(['north_seal','summit_top'],()=>elbow() && tower.index===0);
+    c.tile('goal',3,7,-6);
+    c.pavilion(1,2,-6,3);
+    const soundOrgan=c.pipes(2,5,-6);
+    c.ornament(goalAltar({gem:0xffda74,pal:wood,halo:0xffedcf}),3,7,-6,'finial',1.6);
     g.rule(['summit_top','goal'],()=>tower.index===1);
     function depress(p) {
       new TWEEN.Tween(p.userData.pad.position).to({y:.02},180).start();
     }
     return {
       initialAct:1,rotatable:true,startNodeId:actEntries[1].entryNodeId,goalNodeId:'goal',frame,actEntries,
-      victoryFrame:{target:new V(1.65,7.32,-4),width:7.8,height:8.7},
+      victoryFrame:{target:new V(2.65,7.32,-6),width:7.8,height:8.7},
       puzzleState: () => [primed,voiced,coupled],
       onLeaveNode(id) {
         if(id==='crown_bar1') hub.userData.pad.position.y=hub.userData.restHeight;

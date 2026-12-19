@@ -73,7 +73,8 @@ export async function captureViews(cdp, dir) {
         routes[9]=routes[9].replace('#crown_bar #sun_wheel','#crown_bar crown_bar0 crown_bar1 -sun_wheel:far #sun_wheel #sun_wheel:far')
           .replace('ferry','#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
           .replace('far_top','-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a')
-          .replace('choir_seal -west_reed #east_reed','choir_seal #east_reed -west_reed gallery choir_seal #west_reed -west_reed');
+          .replace('choir_seal -west_reed #east_reed','choir_seal #east_reed -west_reed gallery choir_seal #west_reed -west_reed')
+          .replace('reed_key_0 #sun_wheel summit_top','reed_key_0 -sun_wheel @0 #sun_wheel:far #sun_wheel @1 north_seal reed_key_0 summit_top');
         routes[3] = 'entry_opt #lift_a @1 -lift_a lift_a_top entry_opt ' + routes[3];
         routes[3]=routes[3].replace('@1 m3 @0','@1 m3 lift_a_top m3 @0');
       }
@@ -471,6 +472,11 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     if (g.input.gesture?.mechanism !== m) throw Error('Pickup '+action+' at '+JSON.stringify(start));
     if (face && probe) {
       let point;
+      const prior=m.stepIndex;
+      const dragState=g.input.gesture;
+      if (dragState.picker!==face) {
+        throw Error('Rim face missed '+JSON.stringify([action,step,start,dragState.centerScreen]));
+      }
       const center = face.object.getWorldPosition(new THREE.Vector3());
       const axis = new THREE.Vector3();
       axis[m.axis] = 1;
@@ -481,6 +487,11 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         if (j===6) stroke('drag');
       }
       finger('up',point.x,point.y);
+      if (m.stepIndex!==(prior+sign+m.steps)%m.steps) {
+        throw Error('Rim did not turn one notch '+JSON.stringify({step,action,prior,actual:m.stepIndex,
+          start,center:dragState.centerScreen,angle:dragState.accumAngle,dist:dragState.grabDist,
+          hitFace:dragState.picker===face}));
+      }
       return;
     }
     const threshold = 14 / Math.hypot(dx,dy);
@@ -700,8 +711,10 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       report.rimBlocked=action;
     }
     if (probe && action !== 'goal' && !(id===6 && action==='sh_e' && !seen.has('guard-wait'))) inspect(action);
-    if (pointer && (id <= 4 || (id === 10 && ['wind_seat','high_seal','far_top','clock_seat','sky_roof','east_pier'].includes(action))) && /^[a-z]/.test(action) && action !== 'act_portal' && g.ida.currentTileId !== action) {
-      throw Error('Tap on ' + action + ' ended at ' + g.ida.currentTileId);
+    if (pointer && (id <= 4 || (id === 10 && ['wind_seat','high_seal','far_top','clock_seat','sky_roof','east_pier','north_seal','reed_key_0','summit_top'].includes(action))) && /^[a-z]/.test(action) && action !== 'act_portal' && g.ida.currentTileId !== action) {
+      const pose = mechanisms.filter(m => m.act===g.activeAct).map(m => m.id+'='+(m.stepIndex ?? m.index));
+      throw Error('Tap on ' + action + ' ended at ' + g.ida.currentTileId +
+        ' (step '+step+', view '+g.cameraRig.viewIndex+', '+pose.join(', ')+')');
     }
     if (pointer && action.startsWith('@') && g.cameraRig.viewIndex !== Number(action.slice(1))) {
       throw Error('Orbit did not settle at ' + action + ' in chapter ' + id);
@@ -713,7 +726,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     const checkpoint = (pointer && (action === 'goal' || action === '' ||
       (id <= 4 && ['plate1','plate2','plate','a2_seal','bell_seal','prism_btn','lift_seal','east_seal','clutch_tile','@1','t1','m3','top_w','#top_arm'].includes(action)))) || (id === 8
       ? ['high_seal','-gate_bridge','#gate_mid','quay_5','dry_3','-float_barge','#float_barge','#sluice','#core_arm','core_seal','core_lift_top','buoy_gate'].includes(action)
-      : id === 9 ? ['a3_north_pier','#a3_star_wing','-a3_astro'].includes(action) : id === 10 && ['ferry','wind_seat','high_seal','near_top','far_top','bowl_a','clock_seat','sky_roof','choir_seal','east_pier','north_seal','wind_seal','crown_bar1','summit_top','@3'].includes(action));
+      : id === 9 ? ['a3_north_pier','#a3_star_wing','-a3_astro'].includes(action) : id === 10 && ['ferry','wind_seat','high_seal','near_top','far_top','bowl_a','clock_seat','sky_roof','choir_seal','east_pier','north_seal','reed_key_0','wind_seal','crown_bar1','summit_top','@3'].includes(action));
     if (checkpoint) {
       g._onFrame(time, .02);
       const name = !action ? 'start' : action === 'goal' ? 'finish' : 'step-' + String(frames.length).padStart(2,'0') + '-' + action.replace('#','up-').replace('@','view-');

@@ -87,7 +87,7 @@ export function risingWalk(b, act, name, palette, cells, color = 0xffcf70) {
     }
     if (up) deck.syncNodes();
   };
-  return { ids, move };
+  return { ids, move, group:parent };
 }
 
 // Append a follower without replacing another load or clutch on this axis.

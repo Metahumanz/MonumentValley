@@ -3,7 +3,7 @@
 // A wait advances one eligible patrol to its next resting cell.
 import { readFileSync } from 'node:fs';
 import { runInThisContext } from 'node:vm';
-import { milestones, returnStrokes } from './milestones.mjs';
+import { milestones, returnStrokes, revisits } from './milestones.mjs';
 import assert from 'node:assert/strict';
 for (const file of ['three.min', 'tween.umd']) {
   runInThisContext(readFileSync(`libs/${file}.js`, 'utf8'));
@@ -241,20 +241,28 @@ function explore(id) {
   // one drive disconnected. Counting shortest walks cannot detect a long
   // route that pre-sets a later crossing.
   const requiredReturns=returnStrokes[id] || [];
-  for (const [start,end,...drives] of requiredReturns) {
+  const requiredRevisits=revisits[id] || [];
+  function requireBetween(start,end,label,excluded) {
     const before=new Set([root]), after=new Set();
     for (const n of before) for (const {next} of n.next) {
       (next.tile===start ? after : before).add(next);
     }
     assert.ok(after.size && states.some(n=>n.tile===end), 'Missing cut point '+start+' / '+end);
-    for (const drive of drives) assert.ok(events.has(drive),'Unknown drive '+drive);
     for (const n of after) {
       if (n.tile===end) {
-        shortcuts.push(start+' -> '+end+' without '+drives.join('/'));
+        shortcuts.push(start+' -> '+end+' without '+label);
         break;
       }
-      for (const {next,a} of n.next) if (!drives.includes(a.control)) after.add(next);
+      for (const edge of n.next) if (!excluded(edge)) after.add(edge.next);
     }
+  }
+  for (const [start,end,...drives] of requiredReturns) {
+    for (const drive of drives) assert.ok(events.has(drive),'Unknown drive '+drive);
+    requireBetween(start,end,drives.join('/'),({a})=>drives.includes(a.control));
+  }
+  for (const [start,end,tile] of requiredRevisits) {
+    assert.ok(milestones[id-1].indexOf(tile)>=0 && milestones[id-1].indexOf(tile)<milestones[id-1].indexOf(start));
+    requireBetween(start,end,'revisiting '+tile,({a,next})=>next.tile===tile || a.via===tile);
   }
   const skipped=[], reordered=[];
   for(const tile of milestones[id-1]){
@@ -294,7 +302,7 @@ function explore(id) {
   const shortestRoutes=countSequences('surfaces');
   const shortestWalks=countSequences('locations');
   const report={id,shortestRoutes,minimumActions:length,shortestWalks,reordered,skipped,shortcuts,worlds:worlds.size,states:states.length,edges:states.reduce((s,n)=>s+n.next.length,0),
-    goals:terminal.length,dead:dead.length,bypass,requiredReturns,shortest:trace(terminal[0]),
+    goals:terminal.length,dead:dead.length,bypass,requiredReturns,requiredRevisits,shortest:trace(terminal[0]),
     trap:trace(dead.find(n=>n.prev.some(p=>live.has(p)))||dead[0])};
   console.log(JSON.stringify(report));
   if(shortestRoutes!==1||reordered.length||skipped.length||shortcuts.length||dead.length||!terminal.length)process.exitCode=1;
