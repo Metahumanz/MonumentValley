@@ -70,7 +70,7 @@ MonumentValley/
 | **04** | 衡塔 · *The Spire* | 东印升起钟楼并开放西柱顶档，离合锁住西柱并抬起东侧接台，转动视角跨上白廊，再乘东塔登顶（Suspended） |
 | **05** | 迷城 · *The Labyrinth* | 解除双齿轮联动，乘第二齿轮转到唯一的错视接台（Dorian） |
 | **06** | 鸦巢 · *The Rookery* | 收回渡台和升降柱困住巡逻鸦，钟楼的两只乌鸦都被截住后翻桥（Mystic） |
-| **07** | 同行者 · *The Totem* | 图腾驱动折翼，末幕依次开启西、东祭坛，再登上北廊（Lydian / Major） |
+| **07** | 同行者 · *The Companion* | 图腾与屋顶踏板分担重量，两翼配重托起对岸接台，借图腾回到高廊（Lydian / Major） |
 | **08** | 潮汐匣 · *The Box* | 踩下屋顶印后，横梁让入口闸与中闸一升一降，低潮调筏修拱、放塔，再回东泊位顶起缺口，踩印锁定桥面，涨潮后靠岸接通引桥，踏上升台解锁抓手（Dorian / Suspended） |
 | **09** | 观星台 · *The Observatory* | 站上东墙转盘，随指针换到上层墙路，解开双星盘离合，穿过折翼后从北岸收翼，配合星盘抬起天台（Suspended / Celestial） |
 | **10** | 风鸣庭 · *The Wind Organ* | 乘偏心转臂往返两岸，踩印升起断台，借透视接上折屏。乘吊篮换岸，再沿墙面风轮登上双转桥。末段乘东柱上升，去北侧踩印，回到桥心换向，乘西柱抵达顶层（Celestial） |
@@ -107,15 +107,17 @@ npm run smoke                        # Headless Chrome CDP 冒烟测试
 python3 -B scripts/heartbeat_test.py # 本地服务刷新防误退出测试
 ```
 
-另有两组独立 Chrome 实测。每次使用新输出目录，串行运行。Windows 先把 `CHROME_PATH` 指向本机 chrome.exe，按 PowerShell 的 `$env:变量名='值'` 写法在各自进程设置环境变量。
+常规冒烟用回车揭幕，在首个落脚点检查音频设备运行状态和新点击音的时间。另有三组独立 Chrome 实测。每次使用新输出目录，串行运行。Windows 先把 `CHROME_PATH` 指向本机 chrome.exe，按 PowerShell 的 `$env:变量名='值'` 写法在各自进程设置环境变量。
 
 ```sh
 MV_NATIVE_GL=1 MV_JOURNEY=dist/journey npm run smoke
 MV_NATIVE_GL=1 MV_INTERRUPTS=dist/interruptions npm run smoke
+MV_COLD_TAP=1 npm run smoke
 ```
 
 - `MV_JOURNEY` 从空白存档的 `/?journey` 标题页开始，以真实时钟和浏览器鼠标事件走完十章。脚本读取已知路线、画面投影和巡逻状态，依次点击开始、幕布和下一章。每章验证解锁和音频时钟，刷新后逐项比对存档。输出包含界面的截图、`path.jsonl` 和 `complete.json`。属于知情复测。
-- `MV_INTERRUPTS` 直接载入测试场景，覆盖拖动切标签、连拖、楼梯改道、吸附时重开、过幕时点击与旋屏。另在载具过幕时重开，检查旧回调没有改变新场景。
+- `MV_INTERRUPTS` 直接载入测试场景，覆盖拖动切标签、连拖、楼梯改道、吸附时重开、过幕时点击与旋屏。另在载具过幕时重开，检查旧回调没有改变新场景。用 Chrome 触摸事件检查图腾转弯与中途取消、侧栏旁的滑台和方屏选项菜单。
+- `MV_COLD_TAP` 保留程序直接撤幕、点路时才唤醒音频的冷设备测试。设备启动超过 150 毫秒时游戏会丢弃过期点音，该测试会报错。
 
 ### 视觉检查
 
@@ -152,6 +154,7 @@ MV_ACTORS=1 MV_VIEWS=/tmp/mv-actors npm run smoke
 - 第二条命令保存每个机关首次运动时的一张场景图，联动机关同屏记录。可用 `MV_CHAPTERS=6,7,10` 指定章节。
 - 在 `MV_MOTION=1 MV_POINTER=1` 下设置 `MV_STROKES=1` 可增加每次拖动中段、吸附后和幕间交接截图。设置 `MV_MOUSE=1` 改用鼠标，`MV_VIEWPORT=390x844` 或 `844x390` 模拟手机尺寸。
 - `MV_EXPLORE` 按章保存 JSON。地块按下次数计入 `attempts`，断路实际松手计入 `blocked`，安全往返计入 `walks`。检查 `misses` 与 `overlap-` 截图。把手中心未命中时，`alternateGrips` 记录实际命中的侧边或其他操作面。
+- 同一份 JSON 的 `hud.overlaps` 列出人物头部、晶体、可走格中心和主把手与界面按钮区的投影重叠。`MV_POINTER=1 MV_HUD=1 MV_VIEWPORT=667x375 MV_VIEWS=dist/hud npm run smoke` 输出带界面的各幕定帧以及 `layout.json` 的实际按钮尺寸。移动尺寸默认模拟触屏，`MV_MOUSE=1` 保持鼠标。
 - 两条 `MV_TIDE` 命令分段录制第八章内庭，使用同一个输出目录。文件从 `0000.jpg` 开始，按每秒 10 帧播放。
 - `MV_ACTORS` 分别采集第一章转角、第六章乌鸦过桥和第七章图腾载人的近景，每段 12 帧。
 

@@ -284,9 +284,19 @@ async function run() {
     assert(curtainShown.curtainActive === true, 'Expected curtainActive === true');
     assert(curtainShown.inputLocked === true, 'Expected inputLocked === true during curtain');
 
+    // A player must first dismiss the curtain. A real keypress also wakes
+    // Web Audio on browsers that require activation. Keep the programmatic
+    // path for isolated render runs and the explicit cold-device stress test.
+    const coldTap = !!process.env.MV_COLD_TAP;
+    if (coldTap || process.env.MV_VIEWS || process.env.MV_BENCH || process.env.MV_PLAYBENCH || process.env.MV_INTERRUPTS) {
+      await cdp.evalJs('window.gameInstance.dismissCurtain()');
+    } else {
+      for (const type of ['keyDown','keyUp']) {
+        await cdp.send('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter'});
+      }
+    }
     const curtainDismissed = await cdp.evalJs(`(() => {
       const g = window.gameInstance;
-      g.dismissCurtain();
       return {
         curtainVisible: document.getElementById('chapter-curtain')?.classList.contains('visible'),
         curtainActive: g.curtainActive,
@@ -322,6 +332,8 @@ async function run() {
     if (process.env.MV_VIEWS) {
       const { captureViews } = await import("./visual.mjs");
       await captureViews(cdp, process.env.MV_VIEWS);
+      assert(!pageExceptions.length && !consoleErrors.length,
+        'Visual test errors: ' + JSON.stringify({pageExceptions, consoleErrors}));
       return;
     }
 
@@ -396,6 +408,9 @@ async function run() {
     })()`);
     assert(walkTarget !== null, 'Expected a walkable neighbor from startNodeId in Level 1');
     const lastTap = await cdp.evalJs('window.gameInstance.levelFlow.sound._lastTap ?? null');
+    const audioBefore = await cdp.evalJs('window.gameInstance.levelFlow.sound.ctx?.state ?? null');
+    assert(coldTap ? audioBefore !== 'running' : audioBefore === 'running',
+      'Unexpected audio state before path click: '+audioBefore);
 
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: walkTarget.x, y: walkTarget.y });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: walkTarget.x, y: walkTarget.y, button: 'left', clickCount: 1 });

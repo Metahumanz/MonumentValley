@@ -23,9 +23,19 @@ export async function captureViews(cdp, dir) {
   if (pointer && process.env.MV_VIEWPORT) {
     const [width,height] = process.env.MV_VIEWPORT.split('x').map(Number);
     await cdp.send('Emulation.setDeviceMetricsOverride', { width,height,deviceScaleFactor:1,mobile:true });
+    if (!process.env.MV_MOUSE) await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
     await cdp.evalJs('window.gameInstance._handleResize(' + width + ',' + height + '); true');
   } else if (!pointer) {
     await cdp.evalJs('window.gameInstance._handleResize(960,540); true');
+  }
+  if (process.env.MV_HUD) {
+    await cdp.evalJs('new Promise(resolve=>setTimeout(resolve,520))');
+    const layout = await cdp.evalJs(`({
+      size:[innerWidth,innerHeight], coarse:matchMedia('(pointer:coarse)').matches,
+      buttons:[...document.querySelectorAll('.game-header button,#btn-hint-toggle')]
+        .map(e => [e.id,e.getBoundingClientRect().toJSON()])
+    })`);
+    writeFileSync(join(dir,'layout.json'),JSON.stringify(layout,null,2));
   }
   for (let id = 1; id <= 10; id++) {
     if (process.env.MV_CHAPTERS && !process.env.MV_CHAPTERS.split(',').includes(String(id))) continue;
@@ -122,7 +132,8 @@ export async function captureViews(cdp, dir) {
           g._onFrame(1,0);
           return g.renderer.domElement.toDataURL().split(',')[1];
         })()`);
-        writeFileSync(join(dir, `${String(id).padStart(2,'0')}-${act}-${view}.png`), Buffer.from(png,'base64'));
+        const data = process.env.MV_HUD ? (await cdp.send('Page.captureScreenshot')).data : png;
+        writeFileSync(join(dir, `${String(id).padStart(2,'0')}-${act}-${view}.png`), Buffer.from(data,'base64'));
       }
     }
     console.log('captured', id, acts.length * views);
@@ -268,6 +279,22 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     report.walks.push([key,...endpoints]);
   }
   const report = window.floorReport = { stops: [], walks: [], attempts: 0, blocked: 0, grips: [], alternateGrips: [], misses: [], contacts: [], edgeTaps: [] };
+  // Canvas dispatch bypasses HTML hit testing. Compare the projected controls,
+  // landmarks and walk targets against the actual CSS layout independently.
+  const hud = report.hud = { checks:0, overlaps:[], nearest:{} };
+  const bars = probe && [...document.querySelectorAll('.header-actions,#btn-tools,#btn-hint-toggle')]
+    .filter(e => e.getClientRects().length)
+    .map(e => ({name:e.id || e.className,rect:e.getBoundingClientRect()}));
+  function checkHud(key, name, {x,y}, radius=0) {
+    hud.checks++;
+    for (const {name:bar,rect:r} of bars) {
+      const d = Math.hypot(Math.max(0,r.left-x,x-r.right),Math.max(0,r.top-y,y-r.bottom)) - radius;
+      const kind = name.split(':')[0];
+      const row = [Math.round(d*10)/10,key,name,bar,Math.round(x),Math.round(y)];
+      if (d <= 0) hud.overlaps.push(row);
+      if (!hud.nearest[kind] || d < hud.nearest[kind][0]) hud.nearest[kind] = row;
+    }
+  }
   if (probe) g.renderer.setPixelRatio(1);
   function inspect(action) {
     const rig = g.cameraRig, graph = g.builder.graph;
@@ -291,10 +318,16 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       const gripsBefore = report.grips.length;
       const {sx,sz} = rig.getViewSigns();
       const nodes = [...graph.nodes.values()].filter(n => graph.isNodeActive(n));
+      const unit = canvas.clientHeight * rig.camera.zoom / (rig.camera.top - rig.camera.bottom);
+      const screen = obj => g.worldToScreen(obj.getWorldPosition(new THREE.Vector3()));
+      checkHud(key,'head',screen(g.ida.head),.16*unit);
+      if (g.builder.goalArtifact && nodes.some(n=>n.id===g.levelRuntime.goalNodeId))
+        checkHud(key,'gem',screen(g.builder.goalArtifact),.38*unit);
       let newEdge=false;
       for (const a of nodes) {
         const p = g.worldToScreen(a.position);
         const path = graph.findPath(origin,a.id);
+        if (path?.length > 1) checkHud(key,'walk:'+a.id,p);
         finger('down',p.x,p.y);
         const hit = g.input.gesture?.pendingTap?.userData.tileId;
         const pick = g.input.gesture?.picker;
@@ -345,6 +378,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         const grip = m.handle || (m.stations && m.tiles[0]?.object);
         if (!grip || !grip.visible) continue;
         const p = g.worldToScreen(grip.getWorldPosition(new THREE.Vector3()));
+        checkHud(key,'grip:'+m.id,p,.19*unit);
         finger('down',p.x,p.y);
         const target = g.input.gesture?.mechanism?.id;
         report.grips.push([key,m.id,target]);
@@ -432,6 +466,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       dx = dest.x-start.x;
       dy = dest.y-start.y;
     }
+    if (!(Math.hypot(dx,dy)>0)) throw Error('Invalid stroke '+action+' from stop '+m.index+' at '+g.ida.currentTileId);
     finger('down',start.x,start.y);
     if (g.input.gesture?.mechanism !== m) throw Error('Pickup '+action+' at '+JSON.stringify(start));
     if (face && probe) {
@@ -482,6 +517,20 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     if (/^[#-]/.test(action)) {
       const [name, station] = action.slice(1).split(':');
       const m = mechanisms.find(m => m.id === name);
+      // The exploration probe deliberately lets the guard leave. Without
+      // a visit to its plate the bird needs one more patrol to press it.
+      if (probe && id===6 && action==='-east_shuttle' && seen.has('guard-away')) {
+        const occupied = () => g.builder.graph.blocked.has('hold_plate');
+        for (let i=0; i<240 && !occupied(); i++) {
+          window.motionTick();
+          time += .02;
+          g.levelRuntime.update(time,.02);
+        }
+        settleProbe();
+        if (!occupied()) throw Error('Guard did not return to hold_plate');
+        g._onFrame(time,0);
+        frames.push({name:'guard-back',png:canvas.toDataURL().split(',')[1]});
+      }
       if ((movie || live) && id===6) {
         // Close the crossing only after the sentry has reached the pressure plate.
         const ready = () => g.input.canOperateMechanism(m) &&

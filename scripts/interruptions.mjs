@@ -176,4 +176,98 @@ export async function interruptInputs(cdp,dir) {
   assert.ok(await read('!g.cameraRig.crossing && g.ida.currentTileId===g.levelRuntime.startNodeId'));
   await shot('restarted-during-crossing');
   console.log('restart during crossing ok');
+
+  // Browser hit testing, including the HTML controls, on a short touch screen.
+  await send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
+  await size(568,320);
+  await fixture(7);
+  await read('g.levelRuntime.onEnterNode("act_portal"),true');
+  const ferry = 'g.builder.mechanisms.find(m=>m.id==="totem2_ferry")';
+  await poll('g.activeAct===2 && !g.inputLocked && !'+ferry+'.locked');
+  const touch = (type,p) => send('Input.dispatchTouchEvent',{type,touchPoints:p?[{...p,id:1}]:[]});
+  const berths = await read(ferry+'.stations.map(p=>g.worldToScreen(p))');
+  async function tow(stops,expect,extra=0,cancel=false) {
+    const from = await read(ferry+'.index');
+    let p = berths[from];
+    await touch('touchStart',p);
+    for (const stop of stops) {
+      const dx = berths[stop].x-p.x, dy = berths[stop].y-p.y;
+      const scale = 1+extra/Math.hypot(dx,dy);
+      for (let j=1;j<=12;j++) {
+        await touch('touchMove',{x:p.x+dx*scale*j/12,y:p.y+dy*scale*j/12});
+      }
+      p = berths[stop];
+    }
+    assert.ok(await read(ferry+'.dragging'));
+    await shot('canal-'+from+'-'+expect);
+    await touch(cancel ? 'touchCancel' : 'touchEnd');
+    await idle();
+    assert.equal(await read(ferry+'.index'),expect,'Canal '+[from,stops,extra,cancel]);
+    assert.equal(await read('g.ida.currentTileId'),'totem2_top');
+    assert.ok(await read('g.ida.group.position.distanceTo(g.builder.graph.pos("totem2_top"))<.01'));
+  }
+  await touch('touchStart',berths[0]);
+  await touch('touchEnd');
+  await poll('g.ida.currentTileId==="totem2_top" && !g.ida.isMoving');
+  await tow([1,3],3);
+  await tow([1],1,14);
+  await tow([2],1,0,true);
+  await tow([2],2);
+  await tow([3],3);
+  await shot('canal-arrived');
+  console.log('touch turn, middle stop, cancellation and straight crossing ok');
+
+  await size(667,375);
+  await fixture(10);
+  await read('g.levelRuntime.onEnterNode("act1_portal"),true');
+  await poll('g.activeAct===2 && !g.inputLocked');
+  await read('g.orbitScene(-1),true');
+  await poll('g.cameraRig.viewIndex===3 && !g.cameraRig.isOrbiting');
+  const slide = 'g.builder.mechanisms.find(m=>m.id==="cloud_slide")';
+  const [to,from] = await read(slide+'.stations.map(p=>g.worldToScreen(p))');
+  await touch('touchStart',from);
+  await poll('g.input.gesture?.mechanism?.id==="cloud_slide"');
+  await touch('touchMove',to);
+  await touch('touchEnd');
+  await idle();
+  assert.equal(await read(slide+'.index'),0);
+  await shot('shuttle-touch');
+
+  await size(430,430);
+  await poll('document.querySelector("#btn-tools").offsetWidth>0');
+  await shot('tools-base');
+  const button = async id => {
+    // Wait for the compositor to receive the new hit regions after relayout.
+    await evalJs('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))');
+    const p = await read(`(()=>{const el=document.getElementById('${id}');
+      const {left,top,width,height}=el.getBoundingClientRect();
+      const x=left+width/2,y=top+height/2;
+      return el.contains(document.elementFromPoint(x,y)) ? {x,y} : null})()`);
+    assert.ok(p,'Hidden control '+id);
+    await touch('touchStart',p);
+    await touch('touchEnd');
+  };
+  await button('btn-tools');
+  await poll('document.querySelector("#btn-mute").offsetWidth>0');
+  await shot('tools-open');
+  const muted = await read('g.levelFlow.sound.muted');
+  await button('btn-mute');
+  await poll('document.querySelector("#btn-mute").offsetWidth===0');
+  assert.equal(await read('g.levelFlow.sound.muted'),!muted);
+  await button('btn-tools');
+  await poll('document.querySelector("#btn-menu").offsetWidth>0');
+  await touch('touchStart',{x:20,y:340});
+  await touch('touchEnd');
+  await poll('document.querySelector("#btn-menu").offsetWidth===0');
+  await shot('tools-closed');
+  const menuPoint = await read(`(()=>{const r=document.getElementById('btn-tools').getBoundingClientRect();
+    return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+  for (const cancel of [true,false]) {
+    await touch('touchStart',menuPoint);
+    if (!cancel) await touch('touchMove',{x:menuPoint.x+90,y:menuPoint.y});
+    await touch(cancel ? 'touchCancel' : 'touchEnd');
+    await wait(150);
+    assert.equal(await read('document.getElementById("btn-tools").getAttribute("aria-expanded")'),'false');
+  }
+  console.log('shuttle clear of home, compact menu, mute and outside dismissal ok');
 }

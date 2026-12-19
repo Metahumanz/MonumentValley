@@ -50,6 +50,7 @@ export class Screens {
     this.finaleModal = byId('finale-modal');
 
     this.btnHome = byId('btn-home');
+    this.btnTools = byId('btn-tools');
     this.btnOpenMenu = byId('btn-menu');
     this.btnCloseMenu = byId('btn-close-modal');
     this.btnRestart = byId('btn-restart');
@@ -121,6 +122,7 @@ export class Screens {
   syncOverlay({ isOnTitleScreen, curtainActive } = {}) {
     if (this.hud) {
       this.hud.classList.toggle('hidden-hud', !!isOnTitleScreen || !!curtainActive);
+      if (isOnTitleScreen || curtainActive) this.btnTools?.setAttribute('aria-expanded','false');
     }
     if (this.titleScreen) {
       this.titleScreen.classList.toggle('active', !!isOnTitleScreen);
@@ -249,6 +251,37 @@ export class Screens {
   _bindEvents() {
     const on = (el, fn) => { if (el) el.addEventListener('click', fn); };
 
+    // A browser can swallow the next compatibility click after a fast swipe
+    // on the canvas. Complete a single stationary touch on the same button,
+    // suppressing its synthetic mouse events. Mouse and keyboard use click.
+    let tap = null;
+    this.hud?.addEventListener('touchstart', e => {
+      const button = e.target.closest('button');
+      tap = button && e.touches.length === 1 ? {button,start:e.touches[0]} : null;
+    }, {passive:true});
+    const moved = (start,p) => !p || start.identifier !== p.identifier ||
+      Math.hypot(p.clientX-start.clientX,p.clientY-start.clientY)>10;
+    this.hud?.addEventListener('touchmove', e => {
+      if (tap && moved(tap.start,e.touches[0])) tap.cancelled = true;
+    }, {passive:true});
+    this.hud?.addEventListener('touchcancel', () => { tap = null; });
+    this.hud?.addEventListener('touchend', e => {
+      const pending = tap;
+      tap = null;
+      if (!pending || !e.cancelable || e.touches.length) return;
+      e.preventDefault();
+      const {button,start,cancelled} = pending;
+      const p = e.changedTouches[0];
+      if (cancelled || moved(start,p)) return;
+      if (button.contains(this.doc.elementFromPoint(p.clientX,p.clientY))) button.click();
+    }, {passive:false});
+
+    on(this.btnTools, () => {
+      const expanded = this.btnTools.getAttribute('aria-expanded') === 'true';
+      this.btnTools.setAttribute('aria-expanded',String(!expanded));
+    });
+    on(this.doc?.getElementById('game-tools'), () => this.btnTools?.setAttribute('aria-expanded','false'));
+
     on(this.btnHintToggle, (e) => {
       e.stopPropagation();
       if (this.hintDock) this.setHintExpanded(!this.hintDock.classList.contains('expanded'));
@@ -259,6 +292,9 @@ export class Screens {
     });
     if (this.win) {
       this.win.addEventListener('pointerdown', (e) => {
+        if (this.btnTools?.getAttribute('aria-expanded')==='true' && !this.btnTools.parentElement.contains(e.target)) {
+          this.btnTools.setAttribute('aria-expanded','false');
+        }
         if (this.hintDock && this.hintDock.classList.contains('expanded') && !this.hintDock.contains(e.target)) {
           this.setHintExpanded(false);
         }

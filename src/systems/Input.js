@@ -61,7 +61,7 @@ export class InputController {
       el.addEventListener('lostpointercapture', e => this.onLostCapture(e));
       el.addEventListener('pointercancel', (e) => this.onPointerCancel(e));
       el.addEventListener('pointerleave', () => this._clearHover());
-      el.addEventListener('touchmove', (e) => { e.preventDefault(); }, { passive: false });
+      el.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
       el.addEventListener('gesturestart', (e) => { e.preventDefault(); });
     }
   }

@@ -1,4 +1,4 @@
-// Level 7 · 魔盒圣殿 — The Reliquary Box
+// Level 7 · 同行者 — The Companion
 // Inspired by Monument Valley's iconic unfolding architectural box:
 //   Act I (闭盒与开壁): A sealed, monumental alabaster-and-terracotta temple cube
 //     floats in a quiet reflecting pool. Pull the bronze hinge dial to unfold
@@ -23,9 +23,9 @@ import { sound } from '../audio.js';
 
 export const level7 = {
   id: 7,
-  title: '第七章 · 魔盒',
-  subtitle: 'The Reliquary',
-  description: '一合遮穹宇，一启见乾坤。',
+  title: '第七章 · 同行者',
+  subtitle: 'The Companion',
+  description: '一人行廊上，一影渡水中。',
   theme: {
     grip: 'fold',
     masonry: 'sandstone', shadow: 0x3b2c44, breeze: 0.92,
