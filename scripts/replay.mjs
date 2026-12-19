@@ -261,9 +261,22 @@ for (const [width, height] of orbitSizes) {
         game.setActImmediate(act);
         game.reframe(game.levelRuntime.frame || {}, 0);
       }
+      let visibleOrbs = 0;
       for (let v = 0; v < 4; v++) {
         game._onFrame(0, 0);
         const ring = game.builder.compassRings[act ? act-1 : 0];
+        // The distant armillary fades on the near side. Check its full
+        // rotating envelope in both stable views where it stays visible.
+        if (id===9) game.builder.acts.get(act).group.traverseVisible(o=>{
+          if (!o.userData.armillary) return;
+          const {radius,tube} = o.userData.armillary.r1.geometry.parameters;
+          const cam = game.cameraRig.camera;
+          const envelope = (radius+tube)*height*cam.zoom/(cam.top-cam.bottom);
+          const p = game.worldToScreen(o.getWorldPosition(new THREE.Vector3()));
+          assert.ok(Math.min(p.x,width-p.x,p.y,height-p.y)>=envelope,
+            'Clipped armillary '+[width,height,act,v,p.x,p.y,envelope]);
+          visibleOrbs++;
+        });
         const grips = ring?.userData.compassRing.detents || [];
         assert.ok(grips.length, `Expected visible orbit grips for Ch ${id} act ${act} view ${v}`);
         const reachable = [];
@@ -338,6 +351,7 @@ for (const [width, height] of orbitSizes) {
         game._onFrame(0.1, 0.1);
         assert.ok(grips.every(d => d.grip.position.y > 0));
       }
+      if (id===9) assert.equal(visibleOrbs,2);
     }
   }
 }

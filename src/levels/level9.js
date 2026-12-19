@@ -228,7 +228,7 @@ export const level9 = {
     b.decor(opticalMarker(), { x: -2, y: 5, z: 2, w: 0.8, h: 0.02, d: 0.8, name: 'l9Opt1', soft: true, act: 1 });
 
     b.decor(armillaryRing({ radius: 1.6, color: 0xebc063, accent: 0xa48ee0 }),
-      { x: -3.4, y: 7.2, z: -9.4, w: 3.4, h: 3.4, d: 3.4, name: 'a1Armillary', soft: true, noFrame: true, act: 1 });
+      { x: 8.5, y: 1.75, z: -2.5, w: 3.4, h: 3.4, d: 3.4, name: 'a1Armillary', soft: true, noFrame: true, act: 1 });
 
     const a1ExitArch = arch({ span: 0.90, spring: 0.62, thick: 0.12, depth: 0.22, pal: gold });
     b.decor(a1ExitArch, { x: 0, y: 4, z: -6, w: 0.90, h: 1.25, d: 0.24, name: 'a1ExitArch', soft: true, act: 1 });
@@ -467,7 +467,7 @@ export const level9 = {
       { x: 1, y: 7, z: -9, w: 0.58, h: .64, d: 0.58, parent: skyTable, name: 'goalTree', act: 2 });
 
     b.decor(armillaryRing({ radius: 1.8, color: 0xebc063, accent: 0xa48ee0 }),
-      { x: -3.6, y: 7.4, z: -11.5, w: 3.8, h: 3.8, d: 3.8, name: 'a2Armillary', soft: true, noFrame: true, act: 2 });
+      { x: 2.5, y: 2.5, z: 9.5, w: 3.8, h: 3.8, d: 3.8, name: 'a2Armillary', soft: true, noFrame: true, act: 2 });
 
     const water2 = water({ size: 44, deep: 0x15102b, shallow: 0x2c2352, opacity: 0.92 });
     water2.position.y = -4.6;
@@ -761,7 +761,7 @@ export const level9 = {
       { x: 1, y: 9, z: -9, w: 0.58, h: .64, d: 0.58, parent: a3SkyTable, name: 'a3GoalTree', act: 3 });
 
     b.decor(armillaryRing({ radius: 1.8, color: 0xebc063, accent: 0xa48ee0 }),
-      { x: -3.6, y: 9.4, z: -11.5, w: 3.8, h: 3.8, d: 3.8, name: 'a3Armillary', soft: true, noFrame: true, act: 3 });
+      { x: -9.5, y: 6.75, z: -1.5, w: 3.8, h: 3.8, d: 3.8, name: 'a3Armillary', soft: true, noFrame: true, act: 3 });
 
     const water3 = water({ size: 44, deep: 0x15102b, shallow: 0x2c2352, opacity: 0.92 });
     water3.position.y = -4.6;
