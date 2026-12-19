@@ -54,7 +54,7 @@ export async function captureViews(cdp, dir) {
         routes[7] = routes[7].replace('#roof_arm','-roof_arm').replace('#core_arm','-core_arm');
       }
       const probe = !!process.env.MV_EXPLORE;
-      const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(routes[id - 1])},${pointer},${probe},${movie},false,${!!process.env.MV_MOUSE})`);
+      const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(routes[id - 1])},${pointer},${probe},${movie},false,${!!process.env.MV_MOUSE},${!!process.env.MV_STROKES})`);
       if (movie) {
         writeFileSync(join(dir,id+'.json'),JSON.stringify(await cdp.evalJs('window.movieLog')));
         const pcm = await cdp.evalJs(`(${renderCues})()`);
@@ -83,8 +83,14 @@ export async function captureViews(cdp, dir) {
           if (${view} === 0 && ${act}) {
             g.setActImmediate(${act});
             const graph = g.builder.graph;
-            const key = ${act} === 1 ? g.levelRuntime.startNodeId :
-              ['a${act}_entry','a${act}_start'].find(k=>graph.has(k));
+            const entry = g.levelRuntime.actEntries?.[${act}];
+            const key = entry?.entryNodeId ?? (${act} === 1 ? g.levelRuntime.startNodeId :
+              ['a${act}_entry','a${act}_start'].find(k=>graph.has(k)));
+            if (!graph.has(key)) throw Error('Unknown entry for chapter ${id}, act ${act}');
+            if (entry && ${act} !== 1) {
+              g.shiftAtmosphere(entry);
+              TWEEN.update(TWEEN.now()+2000);
+            }
             g.ida.currentTileId = key;
             g.ida.setPosition(...graph.pos(key).toArray());
             g.reframe(g.levelRuntime.frame || {},0);
@@ -169,7 +175,7 @@ async function renderCues() {
   return btoa(binary);
 }
 
-export async function motionFrames(id, route, pointer, probe, movie, live=false, mouse=false) {
+export async function motionFrames(id, route, pointer, probe, movie, live=false, mouse=false, strokes=false) {
   const g = window.gameInstance;
   if (!live) {
     const { virtualClock } = await import('/scripts/motion.mjs');
@@ -372,6 +378,14 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     }
     throw Error('No tappable point on '+tile+' from '+g.ida.currentTileId);
   }
+  // A mouse drag can already be almost complete when the release tween starts.
+  // Capture the actual drag as well, including return strokes of a reused axle.
+  function stroke(phase) {
+    if (!strokes) return;
+    const name = ['stroke',String(step).padStart(2,'0'),current.replace(/:/g,'-'),phase].join('-');
+    g._onFrame(time,0);
+    frames.push({ name, png:canvas.toDataURL().split(',')[1] });
+  }
   async function drag(m, action, station) {
     if (!live) g._onFrame(time,0);
     const rotate = m.dragMode === 'rotate';
@@ -407,6 +421,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         point = g.worldToScreen(from.clone().sub(center).applyAxisAngle(axis,sign*m.snapAngle*j/12).add(center));
         finger('move',point.x,point.y);
         g.syncRider();
+        if (j===6) stroke('drag');
       }
       finger('up',point.x,point.y);
       return;
@@ -415,6 +430,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     for (let j=0;j<=8;j++) {
       finger('move',start.x+dx*(threshold+j/8),start.y+dy*(threshold+j/8));
       g.syncRider();
+      if (j===4) stroke('drag');
       if (live) await new Promise(resolve=>setTimeout(resolve,20));
       if (movie) { time+=.04; record(action); }
     }
@@ -468,6 +484,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         finger('down',x,y);
         for (let i=1;i<=12;i++) {
           finger('move',x+dx*i/12,y);
+          if (i===6) stroke('drag');
           if (live) await new Promise(resolve=>setTimeout(resolve,20));
           if (movie) { time+=.04; record(action); }
         }
@@ -510,7 +527,8 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       g.syncMechanismHandles(false);
       if (movie && n%2===1) record(action);
       const names = [];
-      if ([2,5,9,10].includes(id) && g.inputLocked && /^act[12]?_portal$/.test(action)) {
+      const growth = id===1 && /^plate[12]$/.test(action) && g.ida.currentTileId===action;
+      if (growth || (g.inputLocked && /^act[12]?_portal$/.test(action))) {
         const tick = (age.get(action) || 0) + 1;
         age.set(action,tick);
         if (tick % 12 === 1) names.push(action + '-' + String(tick).padStart(2,'0'));
@@ -554,6 +572,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         frames.push({ name: names.join('+'), png: g.renderer.domElement.toDataURL().split(',')[1] });
       }
     }
+    if (/^[#@-]/.test(action) || /^act[12]?_portal$/.test(action)) stroke('dock');
     if (movie) record(action,0);
     if(probe && id===6 && (action==='sh_e'&&!seen.has('guard-away')||action==='hold_plate')){
       const waiting=action==='sh_e';

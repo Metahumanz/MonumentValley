@@ -34,6 +34,11 @@ export const level10 = {
     const gold = palette('gold',0xffe895,0xe9aa43,0xab692f,0x693a25);
     const g = b.graph;
     const frame = {floorY:-1.9,padding:1.1};
+    const actEntries = {
+      1:{entryNodeId:'start', ...air(1)},
+      2:{entryNodeId:'east_bank', ...air(2)},
+      3:{entryNodeId:'garden', ...air(3)}
+    };
     const mesh = (parent,geometry,pal,x,y,z) => {
       const m = new THREE.Mesh(geometry,pal.material);
       m.position.set(x,y,z);
@@ -326,7 +331,7 @@ export const level10 = {
       new TWEEN.Tween(p.userData.pad.position).to({y:.02},180).start();
     }
     return {
-      initialAct:1,rotatable:true,startNodeId:'start',goalNodeId:'goal',frame,
+      initialAct:1,rotatable:true,startNodeId:actEntries[1].entryNodeId,goalNodeId:'goal',frame,actEntries,
       puzzleState: () => [primed,voiced,coupled],
       onLeaveNode(id) {
         if(id==='crown_bar1') hub.userData.pad.position.y=hub.userData.restHeight;
@@ -339,8 +344,8 @@ export const level10 = {
         if(id==='choir_seal'&&coupled){depress(clutch);coupled=false;east.locked=false;}
         if(id==='act1_portal'||id==='act2_portal'){
           const fromAct=id==='act1_portal'?1:2;
-          ctx.transitionAct({fromAct,toAct:fromAct+1,entryNodeId:fromAct===1?'east_bank':'garden',
-            passage:fromAct===1?'balance':'orrery',frameOpts:frame,...air(fromAct+1)});
+          ctx.transitionAct({fromAct,toAct:fromAct+1,...actEntries[fromAct+1],
+            passage:fromAct===1?'balance':'orrery',frameOpts:frame});
         }
       }
     };
