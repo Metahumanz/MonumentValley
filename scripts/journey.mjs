@@ -17,20 +17,26 @@ function plan(action) {
     return {x:dx>0 ? 14 : innerWidth-14, y:104, dx, dy:0};
   }
   if (!/^[#-]/.test(action)) {
-    return {...g.worldToScreen(graph.pos(action)), landing:graph.getPortalTarget(action) || action};
+    const next = g.activeAct+1;
+    const landing = /^act[12]?_portal$/.test(action) ?
+      g.levelRuntime.actEntries?.[next]?.entryNodeId ?? 'a'+next+'_entry' :
+      graph.getPortalTarget(action) || action;
+    return {...g.worldToScreen(graph.pos(action)),landing};
   }
   const [name,station] = action.slice(1).split(':');
   const m = g.builder.mechanisms.find(m=>m.id===name);
   if (!g.input.canOperateMechanism(m)) return null;
   // Wait for the patrol to reach the crossing, including a second
   // circuit if we arrived late. The birds keep running on real time.
+  let patrol;
   if (g.currentLevel.id===6) {
-    const occupied = tile => graph.blocked.has(tile);
-    if (action==='-east_shuttle' && !occupied('hold_plate')) return null;
-    if (action==='-rook_pillar' && occupied('pil_low_n')) return null;
-    if (action==='-a2_lift_a' && occupied('a2_lb_tile')) return null;
-    if (name==='a2_diverter' && m.stepIndex!==1 &&
-        !occupied(m.stepIndex===2 ? 'dv_c' : 'a2_south_hold')) return null;
+    if (action==='-east_shuttle') patrol = ['hold_plate',true];
+    if (action==='-rook_pillar') patrol = ['pil_low_n',false];
+    if (action==='-a2_lift_a') patrol = ['a2_lb_tile',false];
+    if (name==='a2_diverter' && m.stepIndex!==1) {
+      patrol = [m.stepIndex===2 ? 'dv_c' : 'a2_south_hold',true];
+    }
+    if (patrol && graph.blocked.has(patrol[0])!==patrol[1]) return null;
   }
   const from = (m.handle || m.tiles[0].object).getWorldPosition(new THREE.Vector3());
   const {x,y} = g.worldToScreen(from);
@@ -55,7 +61,21 @@ function plan(action) {
   const room = (at,delta,extent) => !delta ? Infinity :
     (delta>0 ? extent-1-at : at)/Math.abs(delta);
   const travel = Math.min(scale,room(x,dx,innerWidth),room(y,dy,innerHeight));
-  return {x,y,dx:dx*travel,dy:dy*travel,grip:name,stop};
+  return {x,y,dx:dx*travel,dy:dy*travel,grip:name,stop,patrol};
+}
+
+// Require a complete missed window, not just a slow drag. Only sample
+// once the bird has landed and the control is available to the player.
+function observePatrol(grip, tile) {
+  const g = window.gameInstance;
+  const mechanism = g.builder.mechanisms.find(m=>m.id===grip);
+  if (!g.input.canOperateMechanism(mechanism)) return null;
+  return {
+    occupied:g.builder.graph.blocked.has(tile),
+    birds:g.levelRuntime.puzzleState().slice(-2).map(([cell])=>cell),
+    player:g.ida.currentTileId, stop:mechanism.stepIndex ?? mechanism.index,
+    time:performance.now()
+  };
 }
 
 function snapshot() {
@@ -165,6 +185,7 @@ export async function playJourney(cdp,url,dir) {
   }
   const pad = n=>String(n).padStart(2,'0');
   let checkpoint = 'title';
+  const delayed = new Set();
   try {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:touch});
     if (touch) await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
@@ -198,7 +219,28 @@ export async function playJourney(cdp,url,dir) {
       let step=0,act=start.act;
       for (const action of routes[id-1].split(' ')) {
         checkpoint = prefix+pad(++step)+'-'+action.replace(/:/g,'-');
-        const point = await until(checkpoint,()=>read(`(${plan})(${JSON.stringify(action)})`));
+        const target = ()=>read(`(${plan})(${JSON.stringify(action)})`);
+        let point = await until(checkpoint,target);
+        if (process.env.MV_LATE_PATROL && point.patrol) {
+          const [tile,occupied] = point.patrol;
+          const trail = [];
+          for (const phase of ['ready','away','back']) {
+            const key = checkpoint+'-'+phase;
+            const row = await until(key,async()=>{
+              const s = await read(`(${observePatrol})(${JSON.stringify(point.grip)},${JSON.stringify(tile)})`);
+              return s && s.occupied===(phase==='away' ? !occupied : occupied) && s;
+            });
+            trail.push(row);
+            appendFileSync(file('patrol.jsonl'),JSON.stringify({key,tile,...row})+'\n');
+            await capture(key);
+          }
+          for (const row of trail) {
+            assert.equal(row.stop,trail[0].stop);
+            assert.equal(row.player,trail[0].player);
+          }
+          delayed.add(tile);
+          point = await until(checkpoint,target);
+        }
         await gesture(point);
         const end = await until(checkpoint,async elapsed=>{
           const s = await state();
@@ -214,7 +256,8 @@ export async function playJourney(cdp,url,dir) {
         }
         appendFileSync(file('path.jsonl'),JSON.stringify({checkpoint,point,end})+'\n');
         assert.equal(end.id,id);
-        if (point.landing && end.act===act) assert.equal(end.tile,point.landing,checkpoint);
+        assert.equal(end.act,act+Number(/^act[12]?_portal$/.test(action)),checkpoint);
+        if (point.landing) assert.equal(end.tile,point.landing,checkpoint);
         if (point.grip) assert.equal(end.stop,point.stop,checkpoint);
         if (action.startsWith('@')) assert.equal(end.view,Number(action.slice(1)));
         if (end.act!==act || action.startsWith('@') || action==='goal' ||
@@ -226,6 +269,7 @@ export async function playJourney(cdp,url,dir) {
         act=end.act;
       }
       const modal = id===routes.length ? '#finale-modal' : '#victory-modal';
+      if (id===6 && process.env.MV_LATE_PATROL) assert.equal(delayed.size,5);
       await until(modal,()=>read(`!!document.querySelector('${modal}.active')`));
       await wait(500);
       await capture(prefix+'clear');
