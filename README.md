@@ -1,6 +1,6 @@
 # 纪念碑谷 · Monument Valley（Three.js 仿制版）
 
-[当前版本与阶段交接](HANDOFF.md) · [下一轮十章打磨任务书](NEXT_SESSION.md)
+[本机启动与交接](HANDOFF.md) · [本轮任务书](NEXT_SESSION.md) · [通关后查看验收记录（含解法）](VALIDATION.md)
 
 基于 Three.js（r128，本地 `libs/three.min.js`）与原生 ES Module 的《纪念碑谷》完整十章仿制作品：
 等轴测正交投影、视错觉空间缝合、多幕转场、可骑乘图腾与乌鸦守卫，以及 Web Audio 实时合成调式配乐。
@@ -68,8 +68,8 @@ MonumentValley/
 | **02** | 双门回廊 · *The Cloister* | 双层横移滑台、折桥半转与双门穿梭（Major / Lydian） |
 | **03** | 水宫 · *Water Palace* | 先敲响西塔，再切换棱镜前往东塔，双印点亮后登顶（Mystic） |
 | **04** | 衡塔 · *The Spire* | 东印升起钟楼并开放西柱顶档，离合锁住西柱并抬起东侧接台，转动视角跨上白廊，再乘东塔登顶（Suspended） |
-| **05** | 迷城 · *The Labyrinth* | 解除双齿轮联动，乘第二齿轮转到唯一的错视接台（Dorian） |
-| **06** | 鸦巢 · *The Rookery* | 收回渡台和升降柱困住巡逻鸦，钟楼的两只乌鸦都被截住后翻桥（Mystic） |
+| **05** | 迷城 · *The Labyrinth* | 两座桥经四枚齿轮反向传动，踩离合让中间两轮退出，再独转直桥、换视角接高台（Dorian） |
+| **06** | 鸦巢 · *The Rookery* | 观察巡逻鸦探身抬翼，在它停驻时撤走渡台或升降柱。钟楼的两只乌鸦都被截住后翻桥（Mystic） |
 | **07** | 同行者 · *The Companion* | 图腾与屋顶踏板分担重量，两翼配重托起对岸接台，借图腾回到高廊（Lydian / Major） |
 | **08** | 潮汐匣 · *The Box* | 双闸互为配重。退潮后借筏调拱、放塔，在中泊位接上浮筒。涨水后用筏托住浮闸，过桥再退筏抬升末台（Dorian / Suspended） |
 | **09** | 观星台 · *The Observatory* | 沿星盘转到墙面，改变浮岛的高度和远近。末幕上下转鼓同轴，重力转向后再借回程托起北岸，收翼接上天台（Suspended / Celestial） |
@@ -89,6 +89,16 @@ MonumentValley/
 
 ## 🚀 启动方式
 
+Windows 在仓库根目录用 PowerShell 启动本机版。
+
+```powershell
+python -X utf8 -B server.py --no-browser --port 8196
+```
+
+打开 [从标题开始](http://127.0.0.1:8196/?journey) 或 [本机自由选关](http://127.0.0.1:8196/?preview)。端口被占用时按终端提示修改端口。独立试玩建议用全新的浏览器配置，选关预览不写入关卡进度。
+
+macOS 和 Linux 也可以用启动脚本。
+
 ```bash
 ./start.sh          # 或 npm start / python3 -B server.py
 ```
@@ -98,6 +108,8 @@ macOS 上也可直接在访达（Finder）中双击 **`MonumentValley.command`**
 ---
 
 ## 🧪 回归测试
+
+**请在独立副本中使用支持 POSIX 命令的 shell 运行 `npm run build`。** 构建会清空所在项目的 `dist/`。本机原有截图、日志和验收资料都在这里，开发目录不执行这条命令。
 
 ```bash
 npm run check                        # 全模块语法与 package.json 校验
