@@ -679,7 +679,9 @@ const alternatives = [
   [7, routes[6].replace('#totem_ferry:1 #totem_ferry:2 nw_tower', '#totem_ferry:1 #totem_ferry:2 -west_wall #west_wall nw_tower')],
   [8, routes[7].replace('#roof_arm','-roof_arm').replace('#core_arm','-core_arm').replace('#tide_arch #tide_arch #tide_arch', '-tide_arch')],
   [9, routes[8].replace('-orr_a a2_portal_floor', '#orr_a a2_portal_floor').replace('a2_top -orr_a','a2_top #orr_a')],
-  [10, routes[9].replace('#reed_bar','-reed_bar').replace('#east_reed','-east_reed')]
+  [10, routes[9].replace('#reed_bar','-reed_bar').replace('#east_reed','-east_reed')
+    .replace('sky_roof #west_reed choir_seal','sky_roof #west_reed west_reed0 #sun_wheel choir_seal')
+    .replace('#crown_bar #sun_wheel @1','#crown_bar @1')]
 ];
 // Try wrong stops, abandon a partial crossing or send the ferry away.
 // Every recovery continues from the disrupted state without restarting.
@@ -695,6 +697,8 @@ const recovery = [
   [9, routes[8].replace('-star_wing', '-star_wing #star_wing -star_wing').replace('a2_roof_n', 'a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_roof_n')],
   [10, routes[9].replace('ferry', '#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
     .replace('far_top', '-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a')
+    .replace('choir_seal -west_reed #east_reed','choir_seal #east_reed -west_reed gallery choir_seal #west_reed -west_reed')
+    .replace('#crown_bar #sun_wheel @1','#crown_bar -sun_wheel @1 #sun_wheel #sun_wheel')
     .replace('shuttle','#cloud_slide -cloud_slide shuttle')]
 ];
 // A stop may split the map into islands. Within each island there must
@@ -720,6 +724,13 @@ function inspectRoutes(game, chapter, visited) {
           : ['wind_pier_0','high_seal',view===3 && !graph.blocked.has('wind_pier_0')];
         assert.equal(graph.isLinked(a,b),open);
         assert.equal(graph.isLinked(b,a),open);
+      }
+      if (chapter===10 && graph.activeAct===3) {
+        const angle = id => game.builder.mechanisms.find(m=>m.id===id).stepIndex;
+        const high = angle('sun_wheel')===2;
+        const tip = 'crown_bar'+(angle('crown_bar')===1 ? 2 : 0);
+        assert.equal(graph.isLinked(tip,'north_seal'), high && view===1 && angle('crown_bar')%2===1);
+        assert.equal(graph.pos('north_seal').y>3.99,high);
       }
       // Flood from the player without crossing the next required tile.
       // A later landmark in that component is a shortcut, even off-script.
@@ -968,7 +979,18 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
           assert.equal(control('east_hoist').index + control('summit').index, 1);
           assert.equal(lvlGraph.blocked.has('reed_key_0'), !visited.has('north_seal'));
           assert.equal(control('east_reed').locked, !visited.has('choir_seal'));
+          assert.equal(lvlGraph.blocked.has('gallery'), !!(control('west_reed').stepIndex%2));
+          assert.ok(control('west_reed').isBlockedByRider('gallery'));
+          if (here()==='choir_seal') {
+            assert.equal(!!lvlGraph.findPath(here(),'gallery'), control('west_reed').stepIndex%2===0);
+          }
           assert.equal(lvlGraph.isLinked('clock_seat','lip'), control('sun_wheel').stepIndex===1);
+          for(const tile of ['lip','sky_roof']) {
+            assert.equal(lvlGraph.blocked.has(tile), control('sun_wheel').stepIndex!==1);
+            assert.ok(control('sun_wheel').isBlockedByRider(tile));
+          }
+          assert.ok(Math.abs(lvlGraph.pos('sky_roof').y-lvlGraph.pos('lip').y-.5)<1e-5);
+          assert.ok(control('sun_wheel').isBlockedByRider('north_seal'));
         }
       }
       if (id === 6 && token === 'west5' && !recovering) {

@@ -8,7 +8,7 @@ export const milestones = [
   'shrine_seal e_roof_s nw_tower act_portal west_shrine e_top1 north_terrace act2_portal a3_west_shrine a3_east_shrine a3_wr_3 a3_roof_key goal',
   'high_seal plate act_portal fb_tile tide_toggle dry_2 dry_1 core_seal buoy_gate core_lift_top goal',
   'wall_e_seal west_wall_seal act_portal a2_wall_clutch ob_c a2_top act2_portal a3_wall_seal a3_north_pier goal',
-  'key_0 ferry wind_seat wind_seal wind_pier_0 high_seal act1_portal near_top reed_bar1 far_top landing west_bank shuttle act2_portal toe clock_seat sky_roof choir_seal east_pier crown_bar1 north_seal reed_key_0 summit_top goal'
+  'key_0 ferry wind_seat wind_seal wind_pier_0 high_seal act1_portal near_top reed_bar1 far_top landing west_bank shuttle act2_portal toe clock_seat sky_roof west_reed1 choir_seal gallery east_reed1 gallery_end east_pier crown_bar1 north_seal reed_key_0 summit_top goal'
 ].map(line => line.split(' '));
 
 // [first arrival, later landing, one or more equivalent controls].
@@ -16,6 +16,8 @@ export const milestones = [
 // spends as long as they like setting up the machinery beforehand.
 export const returnStrokes = {
   10: [
-    ['far_top','landing','reed_bar']
+    ['far_top','landing','reed_bar'],
+    ['choir_seal','gallery','west_reed'],
+    ['sky_roof','north_seal','sun_wheel']
   ]
 };

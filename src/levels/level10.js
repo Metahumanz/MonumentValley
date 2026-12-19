@@ -3,7 +3,7 @@ import { Elevator, Ferry, Rotator, FoldingWing, coupleElevators, coupleRotators 
 import { portalDoor, pressurePlate, goalAltar, water, towerFoot,
   monolithCounterweightLift } from '../core/props.js';
 import { orbitControl } from '../core/orbitControls.js';
-import { buildPalaceWallWing, drivenStep, pull, risingWalk } from './crossings.js';
+import { buildPalaceWallWing, drivenStep, followDrive, pull, risingWalk } from './crossings.js';
 
 
 const V = THREE.Vector3;
@@ -57,8 +57,8 @@ export const level10 = {
       lake.userData.noFrame = true;
       group.add(lake);
       const ring = orbitControl({style:'floating_armillary',radius:r,color:0xffcd72,accent:0xce553c,stoneColor:0x1b5249});
-      ring.position.set(x,-1.48,z);
-      const piers = [[[-4,3],[3,-5],[-2,-5]], [[4,2],[-5,-3],[-5,1]], [[-2,4],[6,-6],[2,-5]]];
+      ring.position.set(x,act===3?-1.94:-1.48,z);
+      const piers = [[[-4,3],[3,-5],[-2,-5]], [[4,2],[-5,-3],[-5,1]], [[-2,4],[7,-8],[2,-5]]];
       for (const [px,pz] of piers[act-1]) towerFoot(group,px,lake.position.y,pz,ink,wood);
       group.add(ring);
       const ornament = (object,x,y,z,name,h=1) => b.decor(object,{x,y,z,w:.88,d:.88,h,name,act,soft:true});
@@ -191,9 +191,10 @@ export const level10 = {
       // An organ trunk with two mitred runs feeds the socket under the keys.
       const {x:cx,y:cy,z:cz}=shaft.group.position;
       const h=Math.min(cy-1.38,rim-.49);
-      box(foot,wood,.39,.37,Math.abs(cz-z),cx,h,(cz+z)/2);
-      box(foot,wood,Math.abs(cx-x),.37,.39,(cx+x)/2,h,z);
-      tube(foot,gold,.29,.42,cx,h,z);
+      const elbowX=raisedAlongZ?cx:x, elbowZ=raisedAlongZ?z:cz;
+      box(foot,wood,.39,.37,Math.abs(cz-z),elbowX,h,(cz+z)/2);
+      box(foot,wood,Math.abs(cx-x),.37,.39,(cx+x)/2,h,elbowZ);
+      tube(foot,gold,.29,.42,elbowX,h,elbowZ);
       tube(foot,gold,.48,.14,cx,h,cz);
       for (const [obj,u,v,w] of [[piston,x,y,z],[shaft.group,0,0,0]]) {
         for (const s of [-1,0,1]) {
@@ -291,30 +292,45 @@ export const level10 = {
     g.rule(['shuttle','act2_portal'],()=>shuttle.index===1);
 
     // III. The wind wheel feeds two interlocked reeds above the wall.
-    const c=court(3,2,-1,8.05);
+    const c=court(3,2.5,-2,8.86);
     const up=new V(0,1,0), front=new V(0,0,1);
     c.tile('garden',-2,0,4);
     c.tile('step',-2,0,3);
-    for(let x=-3;x<=0;x++) c.tile(x===0?'sky_roof':null,x,3,2,x===0?'paper':'jade');
+    for(let x=-3;x<0;x++) c.tile(null,x,3,2,'jade');
     b.wallTile(-2,.5,2.5,front,{id:'toe',pal:paper,inlayPal:gold,walkDir:up,trimStart:.42,act:3});
     b.gravityCornerTrim(new V(-2,0,2.5),up,front,gold,c.group,3,{
       kind:'concave',radius:.46,stonePal:paper,runnerPal:jade,clickTileId:'toe'});
     const wheel=new Rotator({builder:b,id:'sun_wheel',position:new V(-2,2.5,2.5),
       axis:'z',steps:4,initialStep:0,dial:true,faceRadius:1.42, dialPos:new V(0,0,.27),
       dialColor:0x174b49,trimColor:0xffda79,carryGravity:true,noRiderMove:false,act:3}).attach(c.group);
-    mesh(c.group,new THREE.CylinderGeometry(1.41,1.41,.008,36).rotateX(Math.PI/2),wood,-2,2.5,2.506);
-    // The sun wheel rises above the parapet. Give the exposed segment
-    // a cast back, a recessed inner face and a continuous rolled edge.
-    mesh(c.group,new THREE.CylinderGeometry(1.4,1.4,.22,48).rotateX(Math.PI/2),
-      ink,-2,2.5,2.39);
-    mesh(c.group,new THREE.TorusGeometry(1.375,.034,6,48),gold,-2,2.5,2.49);
-    mesh(c.group,new THREE.RingGeometry(1.19,1.31,48).rotateY(Math.PI),wood,-2,2.5,2.277);
-    for(let i=0;i<4;i++) box(wheel.group,gold,.055,2.64,.005,0,0,.015).rotation.z=i*Math.PI/4;
+    // The pair of identical solar dials turn in phase. One carries a wall
+    // tile, the other a suspended pan, kept upright like the scales below.
+    function solarDial(rotor) {
+      const {x,y,z}=rotor.position;
+      mesh(c.group,new THREE.CylinderGeometry(1.41,1.41,.008,36).rotateX(Math.PI/2),wood,x,y,z+.006);
+      mesh(c.group,new THREE.CylinderGeometry(1.4,1.4,.22,48).rotateX(Math.PI/2),ink,x,y,z-.11);
+      mesh(c.group,new THREE.TorusGeometry(1.375,.034,6,48),gold,x,y,z-.01);
+      mesh(c.group,new THREE.RingGeometry(1.19,1.31,48).rotateY(Math.PI),wood,x,y,z-.223);
+      for(let i=0;i<4;i++) box(rotor,gold,.055,2.64,.005,0,0,.015).rotation.z=i*Math.PI/4;
+      box(rotor,jade,.18,.87,.013,0,-.44,.022);
+    }
+    solarDial(wheel.group);
     const wheelPanel=wheel.addTile(0,-1,.029,'clock_seat',paper,{normal:front,thickness:.12,w:.83,d:.83});
     wheelPanel.scale.y=.045;
     wheel.updateNodes();
-    b.wallTile(0,2.5,2.5,front,{id:'lip',pal:paper,inlayPal:gold,walkDir:up,trimEnd:.16,act:3});
-    b.gravityCornerTrim(new V(0,3,2.5),front,up,gold,c.group,3,{
+    // The right-hand crank lifts the whole curved cornice into the wall.
+    // Its wall face and roof always move as one, including on cancellation.
+    const shoe=drivenStep(b,wheel,'sky_roof',[0,3,2],'paper',1.2,
+      ()=>Math.max(0,Math.sin(wheel.group.rotation.z)));
+    c.tile(null,0,.78,2,'ink');
+    box(c.group,gold,.98,.11,.98,0,.78,2);
+    tube(shoe,wood,.37,1.3,0,1.35,2);
+    for(const a of [-1,1]) {
+      tube(shoe,gold,.064,1.3,a*.23,1.35,2.33);
+      tube(shoe,gold,.064,1.3,.33,1.35,2+a*.23);
+    }
+    const lip=b.wallTile(0,2.5,2.5,front,{id:'lip',pal:paper,inlayPal:gold,walkDir:up,trimEnd:.16,act:3,parent:shoe});
+    b.gravityCornerTrim(new V(0,3,2.5),front,up,gold,shoe,3,{
       kind:'convex',radius:.21,stonePal:paper,runnerPal:jade,clickTileId:'lip'});
     g.chain(['garden','step','toe']);
     g.rule(['toe','clock_seat'],()=>wheel.stepIndex===0);
@@ -327,13 +343,13 @@ export const level10 = {
     east.locked=true;
     c.tile('choir_seal',0,3,-2);
     const clutch=plate(c,0,3,-2);
-    c.tile('gallery',1,3,-2);
+    windChest(c,west,'gallery',1,3,-2,false);
     g.link('choir_seal','gallery');
     c.tile('gallery_end',5,3,-2);
     span(west,'sky_roof','choir_seal',1);
     span(east,'gallery','gallery_end',0);
-    // Every dock on the upper storey is a full physical edge. Ride up
-    // on the east counterweight and return across the crown to its twin.
+    // Ride up on the east counterweight. One end of the crown reaches
+    // a projected seam, the other returns across a physical bridge.
     const hoist=lift(c,'east_hoist','east_pier',6,-2,3,1);
     const tower=lift(c,'summit','summit_top',3,-4,5);
     coupleElevators(hoist,tower,{inverse:true});
@@ -346,13 +362,54 @@ export const level10 = {
     crown.group.add(hub);
     hub.position.set(0,0,0);
     hub.userData.restHeight=hub.userData.pad.position.y;
-    c.tile('north_seal',6,5,-6);
-    const northPedal=plate(c,6,5,-6);
+    c.tile(null,7,1.45,-8,'ink');
+    box(c.group,gold,.94,.09,.94,7,1.48,-8);
+    box(c.group,wood,.61,1.57,.54,7,2.3,-8.11);
+    box(c.group,gold,.25,.25,.45,7,3,-7.89);
+    const dial=new THREE.Group(), carrier=new THREE.Group();
+    dial.position.set(7,3,-7.58);
+    c.group.add(dial,carrier);
+    solarDial(dial);
+    const farGrip=wheel.handle.clone();
+    farGrip.position.z=.15;
+    dial.add(farGrip);
+    b.pickers.push({object:farGrip,kind:'handle',ref:farGrip,mechanism:wheel,act:3});
+    wheel.addFacePicker(dial,1.42,farGrip);
+    b.animators.push(()=>{
+      farGrip.scale.copy(wheel.handle.scale);
+      farGrip.visible=wheel.handle.visible;
+      farGrip.userData.pickDisabled=ctx.getViewIndex()>=2;
+    });
+    mesh(dial,new THREE.CylinderGeometry(.12,.12,.31,12).rotateX(Math.PI/2),gold,0,-1,.18);
+    const panDeck=b.terrain({act:3,name:'pendulum',palette:'paper',grounded:false,parent:carrier,support:'x'});
+    panDeck.cell(7,3,-7,{id:'north_seal'});
+    const northPedal=pressurePlate({color:0xffbf49,pal:wood});
+    carrier.add(northPedal);
+    northPedal.position.set(7,3,-7);
+    box(carrier,wood,.92,.12,.92,7,2.57,-7);
+    box(carrier,gold,.94,.06,.94,7,2.5,-7);
+    // When the pan is at twelve o'clock the missing square lies one
+    // storey below the tip, on the sightline from the west.
+    followDrive(wheel,['lip','north_seal'],()=>{
+      const angle=dial.rotation.z=wheel.group.rotation.z;
+      carrier.position.set(Math.sin(angle),-Math.cos(angle),0);
+      if (wheel.inTransit) {
+        if (!g.blocked.has('lip')) g.block('lip');
+        if (!g.blocked.has('north_seal')) g.block('north_seal');
+      } else {
+        lip.sync(false);
+        panDeck.syncNodes();
+        if (wheel.stepIndex===1) g.unblock('lip');
+        else if (!g.blocked.has('lip')) g.block('lip');
+        g.unblock('north_seal');
+      }
+    });
     const bridge=risingWalk(b,3,'reed_key','jade',[[4,5,-4]]);
     let voiced=false;
     for(const i of [0,2]){
       g.rule(['east_pier','crown_bar'+i],()=>hoist.index===1&&crown.stepIndex===1+i);
-      g.rule(['north_seal','crown_bar'+(2-i)],()=>crown.stepIndex===1+i);
+      g.rule(['north_seal','crown_bar'+(2-i)],()=>crown.stepIndex===1+i &&
+        wheel.stepIndex===2 && ctx.getViewIndex()===1);
       g.rule([bridge.ids[0],'crown_bar'+i],()=>crown.stepIndex===i);
     }
     g.rule([bridge.ids[0],'summit_top'],()=>tower.index===0);

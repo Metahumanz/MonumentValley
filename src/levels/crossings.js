@@ -85,6 +85,15 @@ export function risingWalk(b, act, name, palette, cells, color = 0xffcf70) {
   return { ids, move };
 }
 
+// Append a follower without replacing another load or clutch on this axis.
+export function followDrive(drive, tiles, update) {
+  const supports = drive.supportsTile;
+  const prior = drive.onChange;
+  drive.supportsTile = id => tiles.includes(id) || !!supports?.(id);
+  drive.onChange = self => { prior?.(self); update(); };
+  update();
+}
+
 // A reversible landing driven by a remote axle. Follow the physical angle,
 // including during a drag or a rollback. Only the upper detent is a path.
 export function drivenStep(b, drive, id, [x,y,z], palette, height, fraction) {
@@ -93,9 +102,7 @@ export function drivenStep(b, drive, id, [x,y,z], palette, height, fraction) {
   b.acts.get(act).group.add(parent);
   const deck = b.terrain({name:id, act, parent, palette, grounded:false});
   deck.cell(x,y,z,{id});
-  const supports = drive.supportsTile;
-  drive.supportsTile = tile => tile===id || !!supports?.(tile);
-  const update = () => {
+  followDrive(drive,[id],()=>{
     const t = THREE.MathUtils.clamp(fraction(),0,1);
     parent.position.y = (t-1)*height;
     const docked = !drive.inTransit && t > .99999;
@@ -104,10 +111,7 @@ export function drivenStep(b, drive, id, [x,y,z], palette, height, fraction) {
       deck.syncNodes();
       if (docked && b.graph.blocked.has(id)) b.graph.unblock(id);
     }
-  };
-  const prior = drive.onChange;
-  drive.onChange = self => { prior?.(self); update(); };
-  update();
+  });
   return parent;
 }
 

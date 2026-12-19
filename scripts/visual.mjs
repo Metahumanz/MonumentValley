@@ -46,9 +46,10 @@ export async function captureViews(cdp, dir) {
         routes[6] = routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall');
         routes[7] = routes[7].replace('#tower_latch -float_barge core_seal','#tower_latch quay_5 -float_barge dry_3 #float_barge -float_barge core_seal').replace('high_seal #gate_mid','high_seal -gate_bridge #gate_bridge #gate_mid').replace('#tower_latch', '#float_barge -float_barge #tower_latch');
         routes[8] = routes[8].replace('a3_north_pier #a3_star_wing @3 -a3_astro','a3_north_pier @3 -a3_astro #a3_star_wing -a3_star_wing #a3_star_wing').replace('-star_wing', '-star_wing #star_wing -star_wing');
-        routes[9]=routes[9].replace('#crown_bar north_seal','#crown_bar crown_bar0 crown_bar1 north_seal')
+        routes[9]=routes[9].replace('#crown_bar #sun_wheel','#crown_bar crown_bar0 crown_bar1 -sun_wheel:far #sun_wheel #sun_wheel:far')
           .replace('ferry','#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
-          .replace('far_top','-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a');
+          .replace('far_top','-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a')
+          .replace('choir_seal -west_reed #east_reed','choir_seal #east_reed -west_reed gallery choir_seal #west_reed -west_reed');
         routes[3] = 'entry_opt #lift_a @1 -lift_a lift_a_top entry_opt ' + routes[3];
         routes[3]=routes[3].replace('@1 m3 @0','@1 m3 lift_a_top m3 @0');
       }
@@ -391,11 +392,11 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
   async function drag(m, action, station) {
     if (!live) g._onFrame(time,0);
     const rotate = m.dragMode === 'rotate';
-    const upper = station === 'upper';
-    if (upper) station = undefined;
-    const grip = upper ? g.builder.pickers.find(p => p.kind === 'handle' && p.mechanism === m && p.object !== m.handle).object :
+    const alternate = station === 'upper' || station === 'far';
+    if (alternate) station = undefined;
+    const grip = alternate ? g.builder.pickers.find(p => p.kind === 'handle' && !p.faceOnly && p.mechanism === m && p.object !== m.handle).object :
       m.stations && !m.handle ? m.tiles[0].object : m.handle;
-    const face = g.builder.pickers.find(p => p.mechanism === m && p.faceOnly);
+    const face = g.builder.pickers.find(p => p.mechanism === m && p.faceOnly && p.ref===grip);
     const from = face && probe
       ? face.object.localToWorld(new THREE.Vector3(0, 1.08, 0))
       : grip.getWorldPosition(new THREE.Vector3());
