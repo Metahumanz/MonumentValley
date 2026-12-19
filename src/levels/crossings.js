@@ -85,6 +85,32 @@ export function risingWalk(b, act, name, palette, cells, color = 0xffcf70) {
   return { ids, move };
 }
 
+// A reversible landing driven by a remote axle. Follow the physical angle,
+// including during a drag or a rollback. Only the upper detent is a path.
+export function drivenStep(b, drive, id, [x,y,z], palette, height, fraction) {
+  const act = drive.act;
+  const parent = new THREE.Group();
+  b.acts.get(act).group.add(parent);
+  const deck = b.terrain({name:id, act, parent, palette, grounded:false});
+  deck.cell(x,y,z,{id});
+  const supports = drive.supportsTile;
+  drive.supportsTile = tile => tile===id || !!supports?.(tile);
+  const update = () => {
+    const t = THREE.MathUtils.clamp(fraction(),0,1);
+    parent.position.y = (t-1)*height;
+    const docked = !drive.inTransit && t > .99999;
+    if (!docked && !b.graph.blocked.has(id)) b.graph.block(id);
+    if (!drive.inTransit) {
+      deck.syncNodes();
+      if (docked && b.graph.blocked.has(id)) b.graph.unblock(id);
+    }
+  };
+  const prior = drive.onChange;
+  drive.onChange = self => { prior?.(self); update(); };
+  update();
+  return parent;
+}
+
 // A flush inlaid landing lifts free of its socket during the act change.
 export function passageDeck(parent, mode, palette, x, y, z) {
   const raft = mode === 'raft';

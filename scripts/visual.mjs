@@ -46,7 +46,9 @@ export async function captureViews(cdp, dir) {
         routes[6] = routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall');
         routes[7] = routes[7].replace('#tower_latch -float_barge core_seal','#tower_latch quay_5 -float_barge dry_3 #float_barge -float_barge core_seal').replace('high_seal #gate_mid','high_seal -gate_bridge #gate_bridge #gate_mid').replace('#tower_latch', '#float_barge -float_barge #tower_latch');
         routes[8] = routes[8].replace('a3_north_pier #a3_star_wing @3 -a3_astro','a3_north_pier @3 -a3_astro #a3_star_wing -a3_star_wing #a3_star_wing').replace('-star_wing', '-star_wing #star_wing -star_wing');
-        routes[9]=routes[9].replace('#crown_bar north_seal','#crown_bar crown_bar0 crown_bar1 north_seal').replace('ferry','#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan');
+        routes[9]=routes[9].replace('#crown_bar north_seal','#crown_bar crown_bar0 crown_bar1 north_seal')
+          .replace('ferry','#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
+          .replace('far_top','-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a');
         routes[3] = 'entry_opt #lift_a @1 -lift_a lift_a_top entry_opt ' + routes[3];
         routes[3]=routes[3].replace('@1 m3 @0','@1 m3 lift_a_top m3 @0');
       }

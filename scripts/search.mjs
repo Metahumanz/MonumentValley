@@ -3,7 +3,7 @@
 // A wait advances one eligible patrol to its next resting cell.
 import { readFileSync } from 'node:fs';
 import { runInThisContext } from 'node:vm';
-import { milestones } from './milestones.mjs';
+import { milestones, returnStrokes } from './milestones.mjs';
 import assert from 'node:assert/strict';
 for (const file of ['three.min', 'tween.umd']) {
   runInThisContext(readFileSync(`libs/${file}.js`, 'utf8'));
@@ -234,6 +234,26 @@ function explore(id) {
     for(const n of reached)for(const {next,a} of n.next)if(!linked.includes(a.control)) reached.add(next);
     if(terminal.some(t=>reached.has(t)))shortcuts.push(linked.join('+'));
   }
+  // Stop every possible prefix at its first arrival. From that frontier
+  // allow arbitrary detours, re-entry and camera changes, with only this
+  // one drive disconnected. Counting shortest walks cannot detect a long
+  // route that pre-sets a later crossing.
+  const requiredReturns=returnStrokes[id] || [];
+  for (const [start,end,...drives] of requiredReturns) {
+    const before=new Set([root]), after=new Set();
+    for (const n of before) for (const {next} of n.next) {
+      (next.tile===start ? after : before).add(next);
+    }
+    assert.ok(after.size && states.some(n=>n.tile===end), 'Missing cut point '+start+' / '+end);
+    for (const drive of drives) assert.ok(events.has(drive),'Unknown drive '+drive);
+    for (const n of after) {
+      if (n.tile===end) {
+        shortcuts.push(start+' -> '+end+' without '+drives.join('/'));
+        break;
+      }
+      for (const {next,a} of n.next) if (!drives.includes(a.control)) after.add(next);
+    }
+  }
   const skipped=[], reordered=[];
   for(const tile of milestones[id-1]){
     const reached=new Set([root]);
@@ -272,7 +292,7 @@ function explore(id) {
   const shortestRoutes=countSequences('surfaces');
   const shortestWalks=countSequences('locations');
   const report={id,shortestRoutes,minimumActions:length,shortestWalks,reordered,skipped,shortcuts,worlds:worlds.size,states:states.length,edges:states.reduce((s,n)=>s+n.next.length,0),
-    goals:terminal.length,dead:dead.length,bypass,shortest:trace(terminal[0]),
+    goals:terminal.length,dead:dead.length,bypass,requiredReturns,shortest:trace(terminal[0]),
     trap:trace(dead.find(n=>n.prev.some(p=>live.has(p)))||dead[0])};
   console.log(JSON.stringify(report));
   if(shortestRoutes!==1||reordered.length||skipped.length||shortcuts.length||dead.length||!terminal.length)process.exitCode=1;

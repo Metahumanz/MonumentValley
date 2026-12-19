@@ -3,7 +3,7 @@ import { Elevator, Ferry, Rotator, FoldingWing, coupleElevators, coupleRotators 
 import { portalDoor, pressurePlate, goalAltar, water, towerFoot,
   monolithCounterweightLift } from '../core/props.js';
 import { orbitControl } from '../core/orbitControls.js';
-import { buildPalaceWallWing, pull, risingWalk } from './crossings.js';
+import { buildPalaceWallWing, drivenStep, pull, risingWalk } from './crossings.js';
 
 
 const V = THREE.Vector3;
@@ -167,6 +167,40 @@ export const level10 = {
         g.rule([m.id+(2-i),right],()=>ready()&&m.stepIndex===(step+i)%4);
       }
     }
+    // A quarter turn of the bridge compresses a wind chest below the deck.
+    // Its paired reed pipes are visible both on the barrel and on the piston.
+    function windChest(c,shaft,id,x,y,z,raisedAlongZ) {
+      const drop=1.36;
+      const piston=drivenStep(b,shaft,id,[x,y,z],'jade',drop,()=>{
+        const a=shaft.group.rotation.y;
+        return (raisedAlongZ ? Math.sin(a) : Math.cos(a)) ** 2;
+      });
+      const foot=new THREE.Group();
+      c.group.add(foot);
+      foot.userData.rigidParts=piston.userData.rigidParts=true;
+      const rim=y-1-drop, base=-2.95;
+      box(foot,ink,.83,rim-base,.83,x,(rim+base)/2,z);
+      box(foot,wood,.94,.22,.94,x,rim-.15,z);
+      box(foot,gold,.95,.065,.95,x,rim-.035,z);
+      tube(piston,wood,.335,drop+.1,x,y-1.05-drop/2,z);
+      for (const s of [-1,1]) {
+        tube(piston,gold,.064,drop+.04,x+s*.18,y-1.02-drop/2,z+.31);
+        tube(piston,gold,.064,drop+.04,x+.31,y-1.02-drop/2,z+s*.18);
+      }
+      box(piston,gold,1.01,.065,1.01,x,y-.2,z);
+      // An organ trunk with two mitred runs feeds the socket under the keys.
+      const {x:cx,y:cy,z:cz}=shaft.group.position;
+      const h=Math.min(cy-1.38,rim-.49);
+      box(foot,wood,.39,.37,Math.abs(cz-z),cx,h,(cz+z)/2);
+      box(foot,wood,Math.abs(cx-x),.37,.39,(cx+x)/2,h,z);
+      tube(foot,gold,.29,.42,cx,h,z);
+      tube(foot,gold,.48,.14,cx,h,cz);
+      for (const [obj,u,v,w] of [[piston,x,y,z],[shaft.group,0,0,0]]) {
+        for (const s of [-1,0,1]) {
+          box(obj,gold,.084,.016,s===0?.61:.38,u+s*.15,v+.017,w);
+        }
+      }
+    }
     const plate = (c,x,y,z) => {
       const p=pressurePlate({color:0xffbf49,pal:wood});
       c.ornament(p,x,y,z,'latch'+c.act,.12);
@@ -233,7 +267,7 @@ export const level10 = {
     const bar=spindle(d,'reed_bar',1,2,2,1);
     g.rule(['east_bank','near_top'],()=>near.index===0);
     span(bar,'near_top','far_top',2,()=>near.index===1&&far.index===0);
-    d.tile('landing',-1,4,1);
+    windChest(d,bar,'landing',-1,4,1,true);
     g.rule(['far_top','landing'],()=>far.index===1);
     const pan=new Rotator({builder:b,id:'balance',position:new V(-3,4.5,1),
       axis:'z',steps:2,initialStep:0,dial:false,act:2}).attach(d.group);

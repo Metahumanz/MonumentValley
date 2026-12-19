@@ -693,7 +693,9 @@ const recovery = [
   [7, routes[6].replace('#west_wall', '#west_wall -west_wall #west_wall').replace('-north_wing', '-north_wing #north_wing -north_wing')],
   [8, routes[7].replace('#tower_latch', '#float_barge -float_barge #tower_latch').replace('core_seal', 'core_seal #float_barge -float_barge')],
   [9, routes[8].replace('-star_wing', '-star_wing #star_wing -star_wing').replace('a2_roof_n', 'a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_roof_n')],
-  [10, routes[9].replace('ferry', '#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan').replace('shuttle','#cloud_slide -cloud_slide shuttle')]
+  [10, routes[9].replace('ferry', '#wind_skiff -wind_skiff ferry').replace('high_seal','high_seal #paper_fan -paper_fan')
+    .replace('far_top', '-reed_bar #reed_bar far_top').replace('bowl_a','landing far_top #reed_bar -reed_bar bowl_a')
+    .replace('shuttle','#cloud_slide -cloud_slide shuttle')]
 ];
 // A stop may split the map into islands. Within each island there must
 // be at most one simple path, including portal and auto-linked edges.
@@ -949,7 +951,19 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
       if (id === 10) {
         const control = key => mechanisms.find(m => m.id === key);
         if (game.activeAct === 1) assert.equal(control('paper_fan').locked, !visited.has('high_seal'));
-        if (game.activeAct === 2) assert.equal(control('near_lift').index + control('far_lift').index, 1);
+        if (game.activeAct === 2) {
+          const axle=control('reed_bar'), far=control('far_lift');
+          const high=!!(axle.stepIndex%2);
+          assert.equal(control('near_lift').index + far.index, 1);
+          assert.equal(lvlGraph.blocked.has('landing'), !high);
+          assert.equal(lvlGraph.isLinked('far_top','landing'), high && far.index===1);
+          assert.equal(axle.isBlockedByRider('far_top',true,'landing'), true);
+          assert.equal(axle.isBlockedByRider('landing'), true);
+          if (token==='#far_lift') {
+            assert.equal(lvlGraph.findPath(here(),'bowl_a'), null);
+            assert.ok(lvlGraph.pos('landing').y < lvlGraph.pos('far_top').y-1);
+          }
+        }
         if (game.activeAct === 3) {
           assert.equal(control('east_hoist').index + control('summit').index, 1);
           assert.equal(lvlGraph.blocked.has('reed_key_0'), !visited.has('north_seal'));
