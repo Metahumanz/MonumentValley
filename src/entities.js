@@ -356,17 +356,23 @@ export class Ida {
   // by the planted shoe, so torso sway never drags the support foot along.
   poseLeg(leg, z, lift, swing, footYaw = 0) {
     const { foot, thigh, shin, side, arm } = leg;
-    const hip = new THREE.Vector3(side * 0.064 + this.body.position.x, 0.35 + this.body.position.y, 0);
+    // Both legs are solved sequentially. Only the transforms copied onto
+    // the meshes outlive this call, so reuse the solver's working vectors.
+    const { hip, ankle, axis, knee, direction } = this._legPose ??= {
+      hip: new THREE.Vector3(), ankle: new THREE.Vector3(), axis: new THREE.Vector3(),
+      knee: new THREE.Vector3(), direction: new THREE.Vector3()
+    };
+    hip.set(side * 0.064 + this.body.position.x, 0.35 + this.body.position.y, 0);
     foot.position.set(side * 0.079 * Math.cos(footYaw), lift, z - side * 0.079 * Math.sin(footYaw));
     foot.rotation.set(swing * (0.19 - 1.05 * z), footYaw, 0, 'YXZ');
     arm.rotation.x = z * 2.9;
     arm.rotation.z = side * 0.21;
-    const ankle = foot.position.clone();
+    ankle.copy(foot.position);
     ankle.y += 0.052;
-    const axis = ankle.clone().sub(hip);
+    axis.subVectors(ankle, hip);
     const bend = Math.sqrt(Math.max(0, 0.181 ** 2 - axis.lengthSq() / 4));
-    const knee = hip.clone().lerp(ankle, 0.5)
-      .addScaledVector(new THREE.Vector3(0, axis.z, -axis.y).normalize(), bend);
+    knee.copy(hip).lerp(ankle, 0.5)
+      .addScaledVector(direction.set(0, axis.z, -axis.y).normalize(), bend);
     // Keep the bent knee inside the skirt, especially when clearing a riser.
     knee.z = Math.min(knee.z, 0.072);
     knee.x = THREE.MathUtils.lerp(knee.x, hip.x, 0.72);

@@ -622,6 +622,19 @@ test('chapter changes reuse the ambient bed and retire scheduled callbacks', asy
     assert.equal(sources.length,3);
     assert.equal(sources[0].buffer,sources[2].buffer);
     assert.equal(audio.ambientTimers.size,2);
+    const voices = audio.ambientNodes;
+    const chord = [...voices].find(node => node.onended);
+    assert.ok(chord, 'scheduled chord voices must be tracked until they end');
+    chord.onended();
+    assert.ok(!voices.has(chord));
+    let disconnected = 0;
+    for (const voice of voices) voice.disconnect = () => { disconnected++; };
+    const remaining = voices.size;
+    audio.ctx.state = 'suspended';
+    audio._syncAmbient();
+    assert.equal(disconnected,remaining);
+    assert.equal(voices.size,0);
+    assert.equal(audio.ambientBus,null);
   } finally {
     audio.stopAmbient();
   }
@@ -689,5 +702,60 @@ test('gravity corner inlays share the rail shader and retain both faces', () => 
       const [x,y,z] = indices.slice(i,i+3);
       assert.deepEqual([...indices.slice(i+3,i+6)], [x,z,y]);
     }
+  }
+});
+
+test('suspended audio discards stale cues and starts only the latest chapter on resume', async () => {
+  const { sound } = await import('../src/audio.js');
+  const audio = new sound.constructor();
+  const original = globalThis.window;
+  const starts = [];
+  let change;
+  let resumes = 0;
+  try {
+    const ctx = {
+      state:'suspended', currentTime:0,
+      addEventListener(name, fn) { if (name === 'statechange') change = fn; },
+      async resume() { resumes++; }
+    };
+    globalThis.window = { AudioContext:class {}, navigator:{userActivation:{hasBeenActive:false}} };
+    audio.preparedContext = audio.readyContext = ctx;
+    audio._launchAmbient = (hz, mode) => { starts.push([hz, mode]); audio.ambientStarted = true; };
+    audio.init();
+    for (let i=1;i<=300;i++) {
+      audio.startAmbient(100+i,'lydian');
+      audio.playPathTap(1);
+    }
+    assert.deepEqual(starts,[]);
+    assert.equal(resumes,0);
+    assert.equal(audio.ambientTimers.size,0);
+    globalThis.window.navigator.userActivation.hasBeenActive = true;
+    audio.init();
+    audio.init();
+    assert.equal(resumes,1);
+    audio.playPathTap(1);
+    assert.equal(audio.pendingTap.distance,1);
+    audio.startAmbient(400,'lydian');
+    assert.equal(audio.pendingTap,null);
+    const cues = [];
+    audio._strike = hz => cues.push(hz);
+    audio.playPathTap(2);
+    audio.playPathTap(3);
+    assert.equal(cues.length,0);
+    ctx.state = 'running';
+    change();
+    change();
+    assert.equal(cues.length,2);
+    assert.equal(audio.pendingTap,null);
+    assert.deepEqual(starts,[[400,'lydian']]);
+    ctx.state = 'suspended';
+    change();
+    assert.equal(audio.ambientStarted,false);
+    ctx.state = 'running';
+    change();
+    assert.equal(starts.length,2);
+  } finally {
+    if (original === undefined) delete globalThis.window;
+    else globalThis.window = original;
   }
 });

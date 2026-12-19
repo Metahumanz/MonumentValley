@@ -433,6 +433,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       last = end;
     };
     await next();
+    if (window.restoreLoop) window.frameRecording = true;
   }
   for (const action of ['', ...route.split(' ')]) {
     step++;
@@ -492,6 +493,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         if (!g.levelFlow.victoryFired) throw Error('Missed goal at '+g.ida.currentTileId);
         await new Promise(resolve=>setTimeout(resolve,700));
         g.renderer.render = render;
+        if (window.restoreLoop) window.frameRecording = false;
         return frames;
       }
       continue;

@@ -58,42 +58,95 @@ export async function playBenchmark(cdp, dir) {
   const routes = readFileSync('scripts/routes.txt','utf8').trim().split(/\r?\n/);
   const { motionFrames } = await import('./visual.mjs');
   const totals = [];
+  let traceDone;
+  if (process.env.MV_FRAME_TRACE) {
+    cdp.on('Tracing.tracingComplete', event => traceDone?.(event));
+  }
+  if (!process.env.MV_LOCKED_AUDIO) {
+    // DOM-dispatched pointer events cannot unlock Chrome's audio clock.
+    for (const type of ['mousePressed','mouseReleased']) {
+      await cdp.send('Input.dispatchMouseEvent',{type, x:5, y:5, button:'left', clickCount:1});
+    }
+    await cdp.evalJs(`(async () => {
+      const audio = window.gameInstance.levelFlow.sound;
+      const initial = audio.ctx?.currentTime ?? 0;
+      for (let n=0; n<100 && !(audio.ctx?.currentTime>initial); n++)
+        await new Promise(resolve=>setTimeout(resolve,20));
+      if (audio.ctx?.state!=='running' || !(audio.ctx.currentTime>initial)) {
+        throw Error('Audio clock is not running: '+audio.ctx?.state);
+      }
+      return true;
+    })()`);
+  }
   if (process.env.MV_MEMORY_ONLY) {
     // Match the state after a playthrough, including the audio graph.
     await cdp.evalJs('window.gameInstance.levelFlow.sound.init(); true');
   }
   for (const id of process.env.MV_MEMORY_ONLY ? [] : chapters) {
-    if (process.env.MV_FRAME_DETAIL) {
+    const pass = totals.filter(row => row.id===id).length+1;
+    const key = pass === 1 ? id : id+'-'+pass;
+    const trace = process.env.MV_FRAME_TRACE === 'all' || Number(process.env.MV_FRAME_TRACE) === id;
+    let complete;
+    if (trace) {
+      complete = new Promise(resolve => { traceDone = resolve; });
+      await cdp.send('Tracing.start', {
+        categories:'devtools.timeline,v8,blink.user_timing,disabled-by-default-v8.gc',
+        transferMode:'ReturnAsStream'
+      });
+    }
+    if (process.env.MV_FRAME_DETAIL || trace) {
       await cdp.evalJs(`(() => {
         window.frameDetail = [];
         const g = window.gameInstance;
-        if (window.trackingLoop) return;
-        window.trackingLoop = true;
+        // Scope the probe to gameplay, excluding CDP serialization after victory.
+        window.frameRecording = false;
         const clock = g.loop.clock;
-        const tick = clock.getDelta.bind(clock);
+        const tick = clock.getDelta;
         const frame = g.loop.onFrame;
         let start, last;
-        clock.getDelta = () => { start = performance.now(); return tick(); };
+        clock.getDelta = () => { start = performance.now(); return tick.call(clock); };
         g.loop.onFrame = (...args) => {
           const update = performance.now();
           frame(...args);
           const end = performance.now();
           // Separate browser/input wait, tween time and game update incl. rendering.
+          if (!window.frameRecording) { last = end; return; }
+          if (last && end-last>10) performance.mark('slow:'+g.ida?.currentTileId+':'+(end-last).toFixed(1));
           if (last && end-last>8) window.frameDetail.push([
             g.ida?.currentTileId, g.activeAct, end-last, start-last, update-start, end-update
           ]);
           last = end;
         };
+        window.restoreLoop = () => {
+          clock.getDelta = tick;
+          g.loop.onFrame = frame;
+          delete window.restoreLoop;
+          delete window.frameRecording;
+        };
       })()`);
     }
     const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(routes[id-1])},true,false,false,true)`);
     if (!frames?.length || !frames.some(row=>row[2]==='victory')) throw Error('Incomplete chapter '+id);
-    save(id, frames);
-    if (process.env.MV_FRAME_DETAIL) save(id+'-detail', await cdp.evalJs('window.frameDetail'));
+    if (trace) {
+      await cdp.send('Tracing.end');
+      const {stream} = await complete;
+      traceDone = null;
+      let part, data = '';
+      do {
+        part = await cdp.send('IO.read',{handle:stream});
+        data += part.data;
+      } while (!part.eof);
+      await cdp.send('IO.close',{handle:stream});
+      writeFileSync(dir+'/'+key+'-trace.json',data);
+    }
+    save(key, frames);
+    if (process.env.MV_FRAME_DETAIL || trace) {
+      save(key+'-detail', await cdp.evalJs('window.restoreLoop(); window.frameDetail'));
+    }
     totals.push({id, frames});
     console.log('cleared', id, frames.length);
     const image = await cdp.send('Page.captureScreenshot', {format:'png'});
-    writeFileSync(dir+'/'+id+'.png',Buffer.from(image.data,'base64'));
+    writeFileSync(dir+'/'+key+'.png',Buffer.from(image.data,'base64'));
   }
   if (totals.length) {
     const all = totals.flatMap(chapter => chapter.frames);
@@ -116,6 +169,12 @@ export async function playBenchmark(cdp, dir) {
   const history = [];
   const rounds = Number(process.env.MV_SWITCH_ROUNDS || 6);
   if (!Number.isSafeInteger(rounds) || rounds < 1) throw Error('Invalid MV_SWITCH_ROUNDS');
+  const snapshots = process.env.MV_HEAP_SNAPSHOTS;
+  let chunks = [];
+  if (snapshots) {
+    await cdp.send('HeapProfiler.enable');
+    cdp.on('HeapProfiler.addHeapSnapshotChunk', ({chunk}) => chunks.push(chunk));
+  }
   for (let round=0; round<=rounds; round++) {
     const sample = await cdp.evalJs(`(async () => {
       const g = window.gameInstance, loads = [];
@@ -129,12 +188,40 @@ export async function playBenchmark(cdp, dir) {
         loads.push([i,built-t,performance.now()-t]);
       }
       await new Promise(resolve=>setTimeout(resolve,1100));
-      return {loads, ...g.renderer.info.memory, programs:g.renderer.info.programs.length};
+      const ctx = g.levelFlow.sound.ctx;
+      return {audioState:ctx?.state, audioSeconds:ctx?.currentTime, loads, ...g.renderer.info.memory, programs:g.renderer.info.programs.length};
     })()`);
     await cdp.send('HeapProfiler.collectGarbage');
     sample.retainedBuilders = await cdp.evalJs('(window.retired = window.retired.filter(ref => ref.deref())).length');
     history.push({round,...sample,...await cdp.send('Runtime.getHeapUsage')});
+    if (snapshots && [0, Math.floor(rounds/2), rounds].includes(round)) {
+      await cdp.send('HeapProfiler.takeHeapSnapshot', {reportProgress:false});
+      const raw = chunks.join('');
+      writeFileSync(dir+'/'+round+'.heapsnapshot',raw);
+      history.at(-1).snapshot = summarizeHeap(JSON.parse(raw));
+      chunks = [];
+    }
     save('memory', history);
     console.log('memory',round,history.at(-1).usedSize);
   }
+}
+
+// V8 heap snapshots also include native objects. Compare shallow sizes by
+// category, never add them to Runtime.getHeapUsage (overlapping accounting).
+export function summarizeHeap({snapshot, nodes, strings}) {
+  const fields = snapshot.meta.node_fields;
+  const type = fields.indexOf('type');
+  const name = fields.indexOf('name');
+  const size = fields.indexOf('self_size');
+  const types = snapshot.meta.node_types[type];
+  const bytes = {};
+  const audio = {OscillatorNode:0, GainNode:0, AudioParam:0, AudioBufferSourceNode:0};
+  for (let i=0; i<nodes.length; i+=fields.length) {
+    const kind = types[nodes[i+type]];
+    bytes[kind] = (bytes[kind] || 0) + nodes[i+size];
+    if (kind !== 'native') continue;
+    const label = strings[nodes[i+name]];
+    if (Object.hasOwn(audio,label)) audio[label]++;
+  }
+  return {bytes, audio};
 }

@@ -154,6 +154,9 @@ MV_NATIVE_GL=1 MV_PLAYBENCH=dist/live-run npm run smoke
 - `timings.json` 汇总逐章和分类数据。每章 JSON 数组依次为操作序号、操作名、阶段、相邻渲染提交结束的间隔（ms）、Draw Call、渲染函数用时（ms）。帧率按提交间隔估算，不代表实际显示帧率。慢帧阈值为 1000/60 ms。
 - `memory.json` 保存第十章基准和六轮切关记录。每次加载后等待两次动画帧回调，每轮末尾等待 1.1 秒并请求垃圾回收。`usedSize` 和 `backingStorageSize` 单位为字节，`retainedBuilders` 统计仍可通过弱引用访问的旧关卡构建对象。它们不能衡量整个浏览器进程或显存占用。
 - 单独定位时可指定 `MV_CHAPTERS=4,9,10` 跳过切关测试，或用 `MV_MEMORY_ONLY=1` 只测切关。可用 `MV_SWITCH_ROUNDS=30` 连续切换 300 次。用 `MV_FRAME_DETAIL=1` 另存超过 8 ms 的帧，按地块、幕、总时长、上一帧结束到本帧开始、补间和共享时间更新、含绘制的游戏更新顺序记录，含加载预热。桌面鼠标探索可在上面的 `MV_EXPLORE` 命令中加入 `MV_MOUSE=1`。
+- 默认用浏览器鼠标输入解锁音频，并验证音频时钟前进。加入 `MV_LOCKED_AUDIO=1` 可跳过解锁，用 `memory.json` 的 `audioState` 和 `audioSeconds` 确认浏览器实际行为。
+- 设置 `MV_HEAP_SNAPSHOTS=1` 后，切关测试保留起点、中点、终点的 Chrome 堆快照，按类型汇总浅大小和原生音频节点数到 `memory.json`。快照只供本地分析，请勿提交。后备存储、JS 堆、原生对象与快照分类的统计口径有重叠，不能直接相加。
+- 例如 `MV_NATIVE_GL=1 MV_PLAYBENCH=dist/trace MV_CHAPTERS=1,2,3,4,5,6,6 MV_FRAME_TRACE=6 npm run smoke` 连续试玩前六章，仅为两次第六章记录 Chrome 时间线和慢帧明细。文件名分别以 `6` 和 `6-2` 开头。时间线记录有额外开销，适合定位尖峰。
 
 
 十章通关回放均模拟触摸拖动。手机竖屏与横屏检查拾取与取消，桌面尺寸检查松手停靠。同一章的回放必须按相同顺序经过必经地块。反向转动对称桥、折返和修正误操作可以保留。逐个跳过手动机关并重跑主线，同时重试第 5、6、8、10 章的旧旁路，均不得通关。第 8、10 章还会分别省略主线中的每一次手动机关操作或视角切换，检查剩余步骤能否通关。

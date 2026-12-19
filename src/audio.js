@@ -106,7 +106,7 @@ class SoundEngine {
 
     this.ambientStarted = false;
     this.ambientBus = null;
-    this.ambientNodes = [];
+    this.ambientNodes = new Set();
     this.ambientTimers = new Set();
     this._ambientGen = 0;
     this.chordTimer = null;
@@ -119,6 +119,21 @@ class SoundEngine {
     this.rotateCursor = 0;
   }
 
+  // A suspended realtime context never reaches scheduled stop times.
+  // Offline rendering intentionally schedules all notes before its clock starts.
+  _canSchedule() {
+    const ctx = this.ctx;
+    return !!ctx && (!ctx.state || ctx.state === 'running' || !!ctx.startRendering);
+  }
+
+  _syncAmbient() {
+    if (!this._canSchedule()) {
+      if (this.ambientStarted) this.stopAmbient();
+    } else if (!this.ambientStarted && this.pendingAmbient) {
+      this._launchAmbient(this.pendingAmbient.freq, this.pendingAmbient.mode);
+    }
+  }
+
   init() {
     try {
       if (!this.ctx) {
@@ -128,14 +143,21 @@ class SoundEngine {
           this.preparedContext = null;
           if (this.readyContext !== this.ctx) this.setupAudioGraph();
           this.readyContext = null;
+          this.ctx.addEventListener?.('statechange', () => {
+            this._syncAmbient();
+            if (!this._canSchedule()) return;
+            const tap = this.pendingTap;
+            this.pendingTap = null;
+            if (tap && performance.now() - tap.time < 150) this.playPathTap(tap.distance);
+          });
         }
       }
-      if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+      if (this.ctx?.state === 'suspended' && !this.ctx.startRendering &&
+          !this.resuming && window.navigator?.userActivation?.hasBeenActive !== false) {
+        this.resuming = true;
+        this.ctx.resume().catch(() => {}).finally(() => { this.resuming = false; });
       }
-      if (this.ctx && !this.ambientStarted && this.pendingAmbient) {
-        this._launchAmbient(this.pendingAmbient.freq, this.pendingAmbient.mode);
-      }
+      this._syncAmbient();
     } catch (_) {
       this.ctx = null;
     }
@@ -305,7 +327,13 @@ class SoundEngine {
   playPathTap(distance) {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) {
+      // The first pointer-up can arrive before the audio device starts.
+      // Keep only the latest tap, never a queue of suspended sound nodes.
+      if (this.resuming) this.pendingTap = {distance, time:performance.now()};
+      return;
+    }
+    this.pendingTap = null;
     const now = this.ctx.currentTime;
     if (now - this._lastTap < 0.065) return;
     this._lastTap = now;
@@ -317,7 +345,7 @@ class SoundEngine {
   playDetent(changed) {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
     this._strike(1450, 460, 0.055, 0.044, 0, 'triangle');
     this._strike(265, 104, changed ? 0.13 : 0.065, 0.115, 0.029);
   }
@@ -326,7 +354,7 @@ class SoundEngine {
   playStep(surface = 'stone') {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     const now = this.ctx.currentTime;
     if (now - (this._lastFootfall ?? -1) < .085) return;
@@ -373,7 +401,7 @@ class SoundEngine {
   playRotate() {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     const now = this.ctx.currentTime;
     const deg = this.rotateCursor % 5;
@@ -409,7 +437,7 @@ class SoundEngine {
   playRotateSnap() {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     const now = this.ctx.currentTime;
     const degrees = [0, 2, 4, 7]; // Root, 3rd/4th, 5th, Octave+
@@ -440,7 +468,7 @@ class SoundEngine {
   playBell() {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
     const hz = this.noteHz(0, 2);
     this._strike(hz, hz, .15, 1.4);
     this._strike(hz*2.01, hz*2, .068, .8);
@@ -450,7 +478,7 @@ class SoundEngine {
   playSwitch() {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     const now = this.ctx.currentTime;
     const root = this.rootHz;
@@ -495,7 +523,7 @@ class SoundEngine {
   playPortal() {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     const now = this.ctx.currentTime;
     [0, 3, 5, 7].forEach((deg, idx) => {
@@ -520,7 +548,7 @@ class SoundEngine {
   playCrowSquawk() {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     const now = this.ctx.currentTime;
     if (now - (this._lastCall ?? -1) < .48) return;
@@ -555,7 +583,7 @@ class SoundEngine {
   playTotemMove() {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     const now = this.ctx.currentTime;
     const f0 = this.noteHz(0, 0);
@@ -584,7 +612,7 @@ class SoundEngine {
   playActTransition() {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     const now = this.ctx.currentTime;
     const gong = this.ctx.createOscillator();
@@ -622,7 +650,7 @@ class SoundEngine {
   playTide() {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -648,7 +676,7 @@ class SoundEngine {
   playToggle(on = true) {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     const now = this.ctx.currentTime;
     const pair = on ? [2, 5] : [5, 2];
@@ -673,7 +701,7 @@ class SoundEngine {
   playPrismShift() {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     const now = this.ctx.currentTime;
     [0, 4, 7].forEach((deg, idx) => {
@@ -697,7 +725,7 @@ class SoundEngine {
   playWin() {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     const now = this.ctx.currentTime;
 
@@ -755,7 +783,7 @@ class SoundEngine {
   playDenied() {
     if (this.muted) return;
     this.init();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -789,11 +817,12 @@ class SoundEngine {
     this.rootHz = baseFreq;
     this.modeName = MODES[mode] ? mode : 'lydian';
     this.scale = MODES[this.modeName];
+    this.pendingTap = null;
     this.pendingAmbient = { freq: baseFreq, mode: this.modeName };
     this.stepCursor = 0;
 
-    if (!this.ctx) return;
-    this._launchAmbient(baseFreq, this.modeName);
+    if (this._canSchedule()) this._launchAmbient(baseFreq, this.modeName);
+    else this._syncAmbient();
   }
 
   _airBed(ctx) {
@@ -816,7 +845,7 @@ class SoundEngine {
 
   _launchAmbient(baseFreq, modeName) {
     this.stopAmbient();
-    if (!this.ctx) return;
+    if (!this._canSchedule()) return;
 
     this.ambientStarted = true;
     const gen = ++this._ambientGen;
@@ -853,7 +882,7 @@ class SoundEngine {
       airFilter.connect(airGain);
       airGain.connect(bus);
       airSrc.start(now, Math.random() * this.airBuffer.duration);
-      this.ambientNodes.push(airSrc, airLfo);
+      this.ambientNodes.add(airSrc).add(airLfo);
     }
 
     // 1. Gliding warm sub-cello bass voice tracking chord roots smoothly
@@ -879,7 +908,15 @@ class SoundEngine {
     celloGain.connect(bus);
     subOsc.start(now);
     celloOsc.start(now);
-    this.ambientNodes.push(subOsc, celloOsc);
+    this.ambientNodes.add(subOsc).add(celloOsc);
+
+    // Retire one-shot voices too. A disconnected bus alone leaves up to
+    // eleven seconds of inaudible oscillators running for each old chapter.
+    const voices = this.ambientNodes;
+    const track = node => {
+      voices.add(node);
+      node.onended = () => voices.delete(node);
+    };
 
     let activeChord = progList[0];
 
@@ -937,6 +974,7 @@ class SoundEngine {
               osc.connect(g);
               g.connect(padFilter);
             }
+            track(osc);
             osc.start(cNow);
             osc.stop(cNow + attack + hold + release + 0.12);
           });
@@ -1002,6 +1040,8 @@ class SoundEngine {
           }
           send.connect(this.reverbInput);
 
+          track(body);
+          track(overtone);
           body.start(t0);
           overtone.start(t0);
           body.stop(t0 + 3.25);
@@ -1025,6 +1065,7 @@ class SoundEngine {
   }
 
   stopAmbient() {
+    this.ambientStarted = false;
     this._ambientGen++;
     if (this.chordTimer) {
       clearInterval(this.chordTimer);
@@ -1037,9 +1078,9 @@ class SoundEngine {
     this.ambientTimers.forEach(t => clearTimeout(t));
     this.ambientTimers.clear();
     const oldBus = this.ambientBus;
-    const oldNodes = this.ambientNodes.slice();
+    const oldNodes = this.ambientNodes;
     this.ambientBus = null;
-    this.ambientNodes = [];
+    this.ambientNodes = new Set();
 
     if (oldBus && this.ctx) {
       const now = this.ctx.currentTime;
@@ -1047,12 +1088,16 @@ class SoundEngine {
         oldBus.gain.cancelScheduledValues(now);
         oldBus.gain.setTargetAtTime(0.0001, now, 0.18);
       } catch (e) {}
-      setTimeout(() => {
+      const retire = () => {
         oldNodes.forEach(node => {
           try { node.stop(); } catch (e) {}
+          node.disconnect?.();
         });
+        oldNodes.clear();
         try { oldBus.disconnect(); } catch (e) {}
-      }, 650);
+      };
+      if (this._canSchedule()) setTimeout(retire, 650);
+      else retire();
     } else {
       oldNodes.forEach(node => {
         try { node.stop(); } catch (e) {}
