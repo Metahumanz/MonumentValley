@@ -1,5 +1,7 @@
 # 纪念碑谷 · Monument Valley（Three.js 仿制版）
 
+[当前版本与阶段交接](HANDOFF.md) · [下一轮十章打磨任务书](NEXT_SESSION.md)
+
 基于 Three.js（r128，本地 `libs/three.min.js`）与原生 ES Module 的《纪念碑谷》完整十章仿制作品：
 等轴测正交投影、视错觉空间缝合、多幕转场、可骑乘图腾与乌鸦守卫，以及 Web Audio 实时合成调式配乐。
 
