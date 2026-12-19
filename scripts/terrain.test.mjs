@@ -559,6 +559,34 @@ test('projection parapets yield to real edges and traversable seams', async () =
   assert.deepEqual(rails(), []);
 });
 
+test('dial spokes have continuous front hit areas at every detent', async () => {
+  const { Rotator } = await import('../src/mechanisms.js');
+  const V = THREE.Vector3;
+  for (const axis of ['x','z']) {
+    const { b } = fixture();
+    const wheel = new Rotator({builder:b, axis, id:'rim', dial:false, position:new V(7,3,-7.58)});
+    wheel.addFacePicker(wheel.group,1.42,new THREE.Group());
+    const disc = b.pickers.find(p=>p.faceOnly).object;
+    const cast = (x,y,side=1) => {
+      const point=disc.localToWorld(new V(x,y,0));
+      const direction=new V(-1,-1,-1).normalize().multiplyScalar(side);
+      const caster=new THREE.Raycaster(point.clone().addScaledVector(direction,-80),direction);
+      return caster.intersectObject(disc);
+    };
+    for (let k=0; k<4; k++) {
+      wheel.group.rotation[axis]=k*Math.PI/2;
+      wheel.group.updateMatrixWorld(true);
+      for (let i=0; i<48; i++) {
+        const a=i*Math.PI/24;
+        const hits=cast(1.08*Math.cos(a),1.08*Math.sin(a));
+        assert.ok(hits.length && Math.abs(hits[0].distance-80)<1e-5, axis+'/'+k+'/'+i);
+      }
+      assert.equal(cast(0,1.43).length,0);
+      assert.equal(cast(.4,0,-1).length,0);
+    }
+  }
+});
+
 test('projected rim drags follow both axes and both directions even at phone scale', async () => {
   const { applyMechanismDrag } = await import('../src/systems/DragMath.js');
   const picker = { worldToScreen: v => ({x:14*(v.x-v.z), y:7*(v.x+v.z-2*v.y)}) };

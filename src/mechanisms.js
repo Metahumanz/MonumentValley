@@ -574,8 +574,20 @@ export class Rotator extends MechanismBase {
   // A front-facing surface follows its own axle. Two discs can drive
   // the same detents while measuring a rim drag around different centres.
   addFacePicker(parent, radius, grip) {
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 48),
-      new THREE.MeshBasicMaterial({visible:false}));
+    // A ray on a radial triangle edge can miss both neighbours. Test the
+    // plane directly so the exact spokes also use angular drag, not a swipe
+    // on the nearby hub. Only the front side of the wheel may take a drag.
+    const disc = new THREE.Object3D();
+    const inverse = new THREE.Matrix4(), ray = new THREE.Ray();
+    disc.raycast = (caster, hits) => {
+      ray.copy(caster.ray).applyMatrix4(inverse.copy(disc.matrixWorld).invert());
+      if (ray.direction.z >= 0 || ray.origin.z < 0) return;
+      const point = ray.at(-ray.origin.z/ray.direction.z, new THREE.Vector3());
+      if (point.lengthSq() > radius*radius) return;
+      point.applyMatrix4(disc.matrixWorld);
+      const distance = caster.ray.origin.distanceTo(point);
+      if (distance >= caster.near && distance <= caster.far) hits.push({distance, point, object:disc});
+    };
     if (this.axis === 'x') disc.rotation.y = Math.PI / 2;
     disc.position[this.axis] = .012;
     disc.userData.noFrame = true;
