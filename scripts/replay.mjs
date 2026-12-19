@@ -1375,6 +1375,11 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
     if (scan) {
       const report = scan.report();
       console.log(id, JSON.stringify(report));
+      if (id===5) {
+        assert.ok(report.vault.folding>0,'clutch never moved through the intermediate positions');
+        assert.equal(game.builder.group.getObjectByName('clutchHinge').rotation.z,-Math.PI/2);
+        assert.ok(report.vault.above>.03 && report.vault.below>.03,'clutch too close to bridge or drum');
+      }
       if (id===8) assert.ok(report.foundations>0,'tidal foundations were not inspected');
       assert.deepEqual(report.hits, {}, 'moving deck collision');
       assert.deepEqual(report.gaps, {}, 'misaligned docking edge');

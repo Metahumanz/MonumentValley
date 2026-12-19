@@ -18,6 +18,86 @@ import { orbitControl } from '../core/orbitControls.js';
 import { Rotator, coupleRotators } from '../mechanisms.js';
 import { sound } from '../audio.js';
 
+// The two bridge shafts are four tiles apart. Two idlers between them
+// give three meshes and therefore opposite rotation at the far end.
+function vaultDrive(parent, gold, stone) {
+  const train = new THREE.Group();
+  train.position.set(3.75,-1.59,0);
+  train.name = 'vaultDrive';
+  const hinge = new THREE.Group();
+  hinge.name = 'clutchHinge';
+  hinge.position.y = -.77;
+  train.add(hinge);
+  const cradle = new THREE.Group();
+  cradle.name = 'idlerCradle';
+  cradle.position.y = -hinge.position.y;
+  hinge.add(cradle);
+  parent.add(train);
+
+  // Ten tapered teeth on a pitch circle of radius 2/3. Cut out the
+  // wheel between the spokes so the direction is readable in silhouette.
+  const outline = [];
+  const pitch = Math.PI/5;
+  for (let i=0; i<10; i++) {
+    for (const [a,r] of [[-.17,.593],[-.095,.736],[.095,.736],[.17,.593]]) {
+      const angle = i*pitch+a;
+      outline.push(new THREE.Vector2(r*Math.cos(angle),r*Math.sin(angle)));
+    }
+  }
+  const shape = new THREE.Shape(outline);
+  shape.closePath();
+  for (let i=0; i<5; i++) {
+    const cut = new THREE.Path();
+    const a=i*pitch*2;
+    cut.absarc(0,0,.477,a+.115,a+pitch*2-.115,false);
+    cut.absarc(0,0,.174,a+pitch*2-.28,a+.28,true);
+    cut.closePath();
+    shape.holes.push(cut);
+  }
+  const cog = new THREE.ExtrudeGeometry(shape,{depth:.10,bevelEnabled:false,curveSegments:4})
+    .translate(0,0,-.05).rotateY(Math.PI/2);
+  const axle = new THREE.CylinderGeometry(.105,.105,.405,8).rotateZ(Math.PI/2);
+  const wheels = [];
+  for (let i=0; i<4; i++) {
+    const host = i===1 || i===2 ? cradle : train;
+    const wheel = new THREE.Mesh(cog,gold.material);
+    const pin = new THREE.Mesh(axle,stone.material);
+    wheel.name = 'cog'+i;
+    wheel.position.z = 2-i*4/3;
+    pin.position.set(-.09,0,wheel.position.z);
+    host.add(wheel,pin);
+    wheels.push(wheel);
+  }
+  const shoe = new THREE.Mesh(new THREE.BoxGeometry(.45,.18,.28),stone.material);
+  shoe.position.set(-.05,hinge.position.y,0);
+  train.add(shoe);
+  const lever = new THREE.Mesh(new THREE.BoxGeometry(.14,.79,.185),stone.material);
+  lever.position.set(-.165,-.38,0);
+  cradle.add(lever);
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(.19,.21,1.6),stone.material);
+  bar.position.x=-.165;
+  cradle.add(bar);
+
+  return {
+    turn(a,b,coupled) {
+      wheels[0].rotation.x=a;
+      wheels[3].rotation.x=b+pitch/2;
+      if (coupled) {
+        wheels[1].rotation.x=pitch/2-a;
+        wheels[2].rotation.x=a;
+      }
+    },
+    release() {
+      // Pull the idlers out of mesh before folding them onto the drum.
+      new TWEEN.Tween({t:0}).to({t:1},380)
+        .onUpdate(({t})=>{
+          hinge.position.x=.15*THREE.MathUtils.smoothstep(t,0,.32);
+          hinge.rotation.z=-Math.PI/2*THREE.MathUtils.smoothstep(t,.32,1);
+        }).start();
+    }
+  };
+}
+
 export const level5 = {
   id: 5,
   title: '第五章 · 迷城',
@@ -273,6 +353,9 @@ export const level5 = {
     const optId = optDeck.id;
     let gearsCoupled = true;
     gearB.locked = true;
+    const drive = vaultDrive(act2.group,gold,b.get('deep'));
+    const syncDrive = () => drive.turn(gearA.group.rotation.y,gearB.group.rotation.y,gearsCoupled);
+    syncDrive();
     const syncDecks = () => {
       const evenPhase = (1 + Math.cos(2 * gearA.group.rotation.y)) / 2;
       const settled = !gearA.inTransit;
@@ -281,7 +364,8 @@ export const level5 = {
     syncDecks();
     gearA.supportsTile = id => id === optId;
     gearB.supportsTile = id => gearsCoupled && id === optId;
-    gearA.onChange = syncDecks;
+    gearA.onChange = () => { syncDecks(); syncDrive(); };
+    gearB.onChange = syncDrive;
     coupleRotators(gearA, gearB, { ratio: -1, isEnabled: () => gearsCoupled });
 
     g.chain([a2Entry, a2W]);
@@ -398,6 +482,7 @@ export const level5 = {
       if (!gearsCoupled) return;
       gearsCoupled = false;
       gearB.locked = gearsCoupled;
+      drive.release();
       clutchProp.userData.setState(!gearsCoupled);
       ringA.userData.setCoupled(gearsCoupled);
       ringB.userData.setCoupled(gearsCoupled);

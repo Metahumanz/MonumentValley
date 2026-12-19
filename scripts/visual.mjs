@@ -605,6 +605,11 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         age.set(key,t);
         if (t===11) names.push(key+'-split');
       }
+      if (strokes && id===5 && action==='a2_clutch' && g.ida.currentTileId===action) {
+        const t = (age.get('clutch') || 0)+1;
+        age.set('clutch',t);
+        if (t===6 || t===13) names.push('clutch-'+t);
+      }
       if (strokes && id===10 && action==='goal' && g.levelFlow.victoryFired) {
         const t = (age.get('coda') || 0) + 1;
         age.set('coda',t);
@@ -715,7 +720,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       (id <= 4 && ['plate1','plate2','plate','a2_seal','bell_seal','prism_btn','lift_seal','east_seal','clutch_tile','@1','t1','m3','top_w','#top_arm'].includes(action)))) || (id === 8
       ? ['high_seal','-gate_bridge','#gate_mid','quay_5','dry_3','-float_barge','#float_barge','#sluice','#core_arm','core_seal','core_lift_top','buoy_gate'].includes(action)
       : id === 9 ? ['a3_north_pier','#a3_star_wing','-a3_astro'].includes(action) : id === 10 && ['ferry','wind_seat','high_seal','near_top','far_top','bowl_a','clock_seat','sky_roof','choir_seal','east_pier','north_seal','reed_key_0','wind_seal','crown_bar1','summit_top','@3'].includes(action));
-    if (checkpoint) {
+    if (checkpoint || (strokes && id===5 && ['a2_mid','a2_clutch','gb_c','a2_top','bell_seal'].includes(action))) {
       g._onFrame(time, .02);
       const name = !action ? 'start' : action === 'goal' ? 'finish' : 'step-' + String(frames.length).padStart(2,'0') + '-' + action.replace('#','up-').replace('@','view-');
       frames.push({ name, png:g.renderer.domElement.toDataURL().split(',')[1] });
