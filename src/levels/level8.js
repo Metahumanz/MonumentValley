@@ -315,12 +315,14 @@ export const level8 = {
     for (const x of [6,5]) eastBank.push(core.cell(x,0,channelZ,{ id: 'quay_' + x }));
     // The arcade runs outside the east bank. At high water its crowns
     // trace the submerged causeway, at low water its piers expose the draft.
+    const breakwater = new THREE.Group();
+    act2.group.add(breakwater);
     function tidalBay(x,z,span,turn,height) {
       const bay = arch({span,spring:1.12,thick:.32,depth:.46,pal:moss});
       bay.scale.y = (1.55+height)/(1.12+span/2+.16);
       bay.position.set(x,-1.55,z);
       bay.rotation.y = turn;
-      act2.group.add(bay);
+      breakwater.add(bay);
     }
     tidalBay(4.96,-5.95,1.84,0,1.62);
     tidalBay(6.8,-5.95,1.84,0,1.62);
@@ -331,15 +333,15 @@ export const level8 = {
       const radius = atCorner ? .63 : .31;
       const pier = new THREE.Mesh(new THREE.CylinderGeometry(radius,radius+.1,h+1.54,8),deep.material);
       pier.position.set(x,(h-1.54)/2,z);
-      act2.group.add(pier);
+      breakwater.add(pier);
       const cap = new THREE.Mesh(new THREE.CylinderGeometry(radius+.055,radius+.025,.12,8),warm.material);
       cap.position.set(x,h+.06,z);
-      act2.group.add(cap);
+      breakwater.add(cap);
       if (atCorner) {
         const fragment = brokenBelfry(stone);
         fragment.position.set(x,h+.12,z);
         fragment.rotation.y = 0;
-        act2.group.add(fragment);
+        breakwater.add(fragment);
       }
     }
 
@@ -574,6 +576,7 @@ export const level8 = {
     const carrier = passageDeck(act1.group, 'raft', teak, -8,2,2);
     carrier.launch = lock.group;
     carrier.harbour = harbour.group;
+    carrier.breakwater = breakwater;
     // After arrival the passage deck stays bolted to the landing.
     carrier.berth = pontoon;
     let transitioned = false;

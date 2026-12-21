@@ -36,7 +36,7 @@ export function updateCameraBasis(dirX, dirZ, rightX, rightZ) {
 }
 
 export function getSharedAtmosphere() {
-  return { uFogColor: shared.uFogColor };
+  return { uFogColor: shared.uFogColor, uFogAmount:shared.uFogAmount };
 }
 
 export function setAtmosphere({ color, near, far, amount } = {}) {

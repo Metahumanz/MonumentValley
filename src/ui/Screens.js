@@ -86,7 +86,7 @@ export class Screens {
     if (this.btnHintToggle) this.btnHintToggle.setAttribute('aria-expanded', on ? 'true' : 'false');
   }
 
-  applySkyGradient(topHex, botHex) {
+  applySkyGradient(topHex, botHex, immediate=false) {
     const bg = this.bgGradient;
     const bgFade = this.bgGradientFade;
     if (!bg) return;
@@ -104,7 +104,8 @@ export class Screens {
       clearTimeout(this._bgSwapTimer);
       this._bgSwapTimer = null;
     }
-    if (!this._hasSkyApplied || !bgFade) {
+    if(bgFade) bgFade.style.transition=immediate?'none':'';
+    if (immediate || !this._hasSkyApplied || !bgFade) {
       bg.style.background = grad;
       if (bgFade) bgFade.style.opacity = '0';
       this._hasSkyApplied = true;

@@ -528,29 +528,20 @@ export const level10 = {
     g.rule(['north_seal','summit_top'],()=>elbow() && tower.index===0);
     // Lifting the occupied summit withdraws both lower spans. Their
     // original angles persist, so neither one arrives aligned.
-    // Nested brass columns extend under two horizontal travelling beams.
-    // Each fork keeps its own bearing underneath the deck throughout travel.
     const origins=[crown.group.position.clone(),east.group.position.clone()];
     const sockets=[new V(3,7,-7),new V(1,7,-8)];
     const spans=[crown,east];
-    const booms=origins.map((o,i)=>{
-      const mast=tube(c.group,wood,.255,1,o.x,0,o.z);
-      const collar=tube(c.group,gold,.32,.14,o.x,0,o.z);
-      const arm=new THREE.Group();
-      c.group.add(arm);
-      box(arm,ink,.28,.28,1,0,0,.5);
-      for(const sign of [-1,1]) box(arm,gold,.038,.09,1,.15*sign,.035,.5);
-      const socket=tube(c.group,gold,.30,.235,o.x,0,o.z);
-      return (p)=>{
-        const base=o.y-.92, mount=p.y-.92;
-        mast.scale.y=Math.max(.01,mount-base);
-        mast.position.y=(base+mount)/2;
-        collar.position.y=mount;
-        arm.position.set(o.x,mount,o.z);
-        arm.rotation.y=Math.atan2(p.x-o.x,p.z-o.z);
-        arm.scale.z=Math.max(.01,Math.hypot(p.x-o.x,p.z-o.z));
-        socket.position.copy(p);
-        socket.position.y-=.72;
+    // Each reed carries its own tapered organ pipe, telescoping down to the lake.
+    const feet=spans.map((_,i)=>{
+      const pillar=new THREE.Group();
+      c.group.add(pillar);
+      tube(pillar,i?jade:wood,.32,1,0,-.5,0);
+      for(const sign of [-1,1])box(pillar,gold,.034,1,.034,.16*sign,-.5,.278);
+      const rim=tube(c.group,gold,.385,.14,0,0,0);
+      return p=>{
+        rim.position.copy(p).y-=.81;
+        pillar.position.copy(rim.position);
+        pillar.scale.y=Math.max(.1,rim.position.y+3);
       };
     });
     let extension=0, transfer=null;
@@ -564,7 +555,7 @@ export const level10 = {
         // Clear the summit shaft on opposite sides before docking.
         if(i) m.group.position.x-=1.24*Math.sin(Math.PI*stroke);
         else m.group.position.z-=1.08*Math.sin(Math.PI*stroke);
-        booms[i](m.group.position);
+        feet[i](m.group.position);
         m.updateNodes();
       });
     };
@@ -599,7 +590,8 @@ export const level10 = {
     c.tile('goal',-1,7,-8);
 
     const soundOrgan=c.pipes(2,5,-6);
-    c.ornament(goalAltar({gem:0xffda74,pal:wood,halo:0xffedcf}),-1,7,-8,'finial',1.6);
+    const relic=goalAltar({gem:0xffda74,pal:wood,halo:0xffedcf});
+    c.ornament(relic,-1,7,-8,'finial',1.6);
     joint(c.group,-1,7,-8,1,0);
     function depress(p) {
       new TWEEN.Tween(p.userData.pad.position).to({y:.02},180).start();
@@ -610,7 +602,45 @@ export const level10 = {
     for (const m of b.mechanisms) m.handleViews = handleViews[m.id];
     return {
       initialAct:1,rotatable:true,fixedViews:[2],startNodeId:actEntries[1].entryNodeId,goalNodeId:'goal',frame,actEntries,
-      victoryFrame:{target:new V(-.65,7.32,-8),width:7.8,height:8.7},
+      victoryFrame:{target:new V(-.65,7.55,-8),width:5.6,height:6},
+      lastStep(id){
+        return raised() && /^east_reed[02]$/.test(id) && g.nodes.get(id).neighbors.has('goal');
+      },
+      withdraw(id,done){
+        const islands=new THREE.Group();
+        c.group.add(islands);
+        islands.attach(relic);
+        const hit=b.pickers.find(p=>p.ref?.userData.tileId==='goal');
+        if(hit)islands.attach(hit.object);
+        for(const key of [id,'goal']){
+          const {x,y,z}=g.pos(key);
+          box(islands,paper,.997,.32,.997,x,y-.16,z);
+          box(islands,gold,.94,.055,.94,x,y-.345,z);
+          box(islands,wood,.81,.12,.81,x,y-.427,z);
+          tube(islands,gold,.26,.026,x,y+.01,z);
+          tube(islands,key===id?ink:wood,.214,.032,x,y+.012,z);
+        }
+        const layers=Array.from({length:3},()=>new THREE.Group());
+        for(const part of [...c.group.children]){
+          if(part===islands || part.userData.isSea)continue;
+          const row=part.name.startsWith('ScenicVista')?2:spans.some(m=>part===m.group)?0:1;
+          layers[row].add(part);
+        }
+        for(const layer of layers){
+          c.group.add(layer);
+          layer.userData.pickDisabled=true;
+          layer.userData.noFrame=true;
+        }
+        for(const m of b.mechanisms)m.locked=true;
+        new TWEEN.Tween({u:0}).to({u:1},2150).onUpdate(({u})=>{
+          layers.forEach((layer,i)=>{
+            const p=THREE.MathUtils.smoothstep(u,i*.14,.72+i*.14);
+            layer.position.y=-16*p;
+            layer.scale.y=1-.94*p;
+            if(p===1)layer.visible=false;
+          });
+        }).onComplete(done).start();
+      },
       puzzleState: () => [primed,voiced,coupled,summitArmed],
       onLeaveNode(id) {
         if(id==='summit_top' && tower.index===0) summitArmed=false;

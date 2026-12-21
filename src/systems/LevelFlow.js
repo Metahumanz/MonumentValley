@@ -1,5 +1,6 @@
 // Level lifecycle, walking orchestration, orbit viewpoint sync, victory, and subtree disposal.
 
+import { prepareAlbum } from '../ui/Album.js';
 import { Builder, prepareRigidParts } from '../core/builder.js';
 import { setAtmosphere } from '../core/materials.js';
 import { buildScenicVista } from '../core/vista.js';
@@ -206,6 +207,7 @@ export class LevelFlow {
       if (o.userData && o.userData.compassRing) this.builder.compassRings.push(o);
     });
 
+    if(this.levelRuntime.withdraw)this.album=prepareAlbum(levels);
     const rotatable = this.isRotatable();
     this.cameraRig.setRotatable(rotatable);
     const vistaOpts = {
@@ -293,6 +295,8 @@ export class LevelFlow {
   }
 
   teardownLevel() {
+    this.album?.dispose();
+    this.album=null;
     this._levelGen++;
     this.activeAct = 0;
     this.callbacks.dismissCurtain({ silent: true });
@@ -338,6 +342,7 @@ export class LevelFlow {
     }
 
     const fromId = this.ida.currentTileId;
+    if(this.levelRuntime.withdrawn && nodeId!==this.levelRuntime.goalNodeId)return;
     const portalTarget = graph.getPortalTarget(nodeId);
 
     const runWalk = (pathIds) => {
@@ -362,6 +367,19 @@ export class LevelFlow {
         () => {
           if (this.ida.currentTileId === this.levelRuntime.goalNodeId) {
             this.triggerVictory();
+          } else if(!this.levelRuntime.withdrawn && this.levelRuntime.lastStep?.(this.ida.currentTileId)){
+            const runtime=this.levelRuntime;
+            runtime.withdrawn=true;
+            runtime.rotatable=false;
+            this.cameraRig.setRotatable(false);
+            this.callbacks.setInputLocked(true);
+            this.cameraRig.frameVictory(runtime.victoryFrame,2150);
+            runtime.withdraw(this.ida.currentTileId,()=>{
+              if(runtime!==this.levelRuntime)return;
+              this.picker.invalidateCache();
+              this.callbacks.setInputLocked(false);
+              this.spawnPulse(graph.pos(runtime.goalNodeId),0xffed99);
+            });
           }
         },
         graph,
@@ -385,6 +403,9 @@ export class LevelFlow {
     if (portalTarget && !graph.isPortal(path[path.length - 2], nodeId)) {
       path = [...path, portalTarget];
     }
+    // A long tap to the altar stops one step short. The last step is intentional.
+    if(!this.levelRuntime.withdrawn && nodeId===this.levelRuntime.goalNodeId &&
+        path.length>2 && this.levelRuntime.lastStep?.(path.at(-2)))path.pop();
     runWalk(path);
   }
 
@@ -419,7 +440,7 @@ export class LevelFlow {
     }
     this.ida.celebrate(this.builder.goalArtifact);
     this.spawnPulse(this.builder.graph.pos(this.levelRuntime.goalNodeId), 0xffed99);
-    this.victoryTimer = setTimeout(() => {
+    const finish = () => {
       this.victoryTimer = null;
       this.callbacks.emit('levelComplete', {
         levelId,
@@ -433,7 +454,10 @@ export class LevelFlow {
         summary
       });
       this.callbacks.setInputLocked(false);
-    }, 1450);
+    };
+    if(this.album){
+      new TWEEN.Tween({}).to({},1450).onComplete(()=>this.album?.play(finish)).start();
+    }else this.victoryTimer=setTimeout(finish,1450);
   }
 
   nextLevel() {

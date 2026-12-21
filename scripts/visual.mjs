@@ -196,6 +196,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
   }
   g.loadLevel(id, {showCurtain: false});
   if (!live) g.levelFlow._fx.clearTimers();
+  if(g.levelFlow.album)await g.levelFlow.album.ready;
   const next = () => new Promise(requestAnimationFrame);
   if (live) await new Promise(resolve => setTimeout(resolve, 1200));
   const frames = [], seen = new Set(), age = new Map();
@@ -222,7 +223,17 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     const actor = g.ida.group;
     const screen = g.worldToScreen(actor.position);
     const up = new THREE.Vector3(0,1,0).applyQuaternion(actor.quaternion);
-    window.saveMovieFrame(JSON.stringify([id,log.length,canvas.toDataURL('image/jpeg',.91).split(',')[1]]));
+    const album=g.levelFlow.album?.canvas;
+    let shot=canvas;
+    if(album?.isConnected && album.width){
+      shot=document.createElement('canvas');
+      shot.width=canvas.width;shot.height=canvas.height;
+      const pen=shot.getContext('2d');
+      pen.drawImage(canvas,0,0);
+      pen.globalAlpha=Number(album.style.opacity);
+      pen.drawImage(album,0,0,shot.width,shot.height);
+    }
+    window.saveMovieFrame(JSON.stringify([id,log.length,shot.toDataURL('image/jpeg',.91).split(',')[1]]));
     log.push([action,g.ida.currentTileId,screen.x,screen.y,up.y,g.cameraRig.camera.zoom,
       ...g.cameraRig.cameraTarget.toArray(),...actor.quaternion.toArray(),g.activeAct]);
   }

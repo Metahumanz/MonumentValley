@@ -127,7 +127,7 @@ export class WalkGraph {
 
   _rawLink(a, b, bidirectional = true) {
     const na = this.nodes.get(a), nb = this.nodes.get(b);
-    if (!na || !nb || a === b) return;
+    if (!na || !nb || a === b || na.isolated || nb.isolated) return;
     na.neighbors.add(b);
     if (bidirectional) nb.neighbors.add(a);
   }

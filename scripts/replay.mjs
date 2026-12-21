@@ -835,6 +835,7 @@ const alternatives = [
   [10, reroute(routes[9],
     ['#reed_bar', '-reed_bar'],
     ['#east_reed #sun_wheel -east_hoist', '-east_reed -east_hoist'],
+    ['east_reed0 goal','east_reed2 goal'],
     ['sky_roof #west_reed choir_seal', 'sky_roof #west_reed west_reed0 #sun_wheel choir_seal'])]
 ];
 // Try wrong stops, abandon a partial crossing or send the ferry away.
@@ -1143,7 +1144,12 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
           assert.equal(lvlGraph.blocked.has('gallery_end'),withdrawn || control('sun_wheel').stepIndex!==2);
           assert.equal(lvlGraph.blocked.has('reed_key_0'), !visited.has('north_seal') || !withdrawn);
           for (const tile of ['gallery_end','reed_key_0']) assert.ok(control('east_reed').isBlockedByRider(tile));
-          assert.equal(control('east_reed').locked, !visited.has('choir_seal'));
+          assert.equal(control('east_reed').locked, !!game.levelRuntime.withdrawn || !visited.has('choir_seal'));
+          if(/^east_reed[02]$/.test(here()) && control('summit').index===1 && lvlGraph.isLinked(here(),'goal')){
+            assert.ok(game.levelRuntime.withdrawn && !game.levelFlow.victoryFired);
+            assert.ok(mechanisms.every(m=>m.locked));
+            assert.deepEqual(lvlGraph.findPath(here(),'goal'),[here(),'goal']);
+          }
           assert.equal(lvlGraph.blocked.has('gallery'), !!(control('west_reed').stepIndex%2));
           assert.ok(control('west_reed').isBlockedByRider('gallery'));
           if (here()==='choir_seal') {
@@ -1426,15 +1432,18 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
       const pipes=[];
       game.builder.group.traverse(o=>{ if (o.name==='pipeHead') pipes.push(o); });
       assert.equal(pipes.length,10);
-      // A rotation or keyboard resize during the final cadence must
-      // retain the instrument and the full rise of the crown.
+      // Only the last two stones and the crown should survive the cadence.
+      for(const pipe of pipes){
+        let o=pipe;
+        while(o?.visible)o=o.parent;
+        assert.ok(o,'organ pipe was left above water');
+      }
       for (const [w,h] of [[390,844],[844,390],[1280,800]]) {
         game._handleResize(w,h);
         game._onFrame(1,0);
         for (const point of [game.ida.group.position.clone(),
           game.builder.goalArtifact.getWorldPosition(new THREE.Vector3()),
-          new THREE.Vector3(.4,7,-6),
-          ...pipes.map(tip=>tip.localToWorld(new THREE.Vector3(0,.11,0)))]) {
+          new THREE.Vector3(0,7,-8)]) {
           point.project(game.cameraRig.camera);
           assert.ok(Math.abs(point.x)<.93 && Math.abs(point.y)<.93, 'coda cropped '+w);
         }
@@ -1575,11 +1584,24 @@ game.reframe(game.levelRuntime.frame || {}, 0);
   assert.ok(Math.abs(g6.pos('a2_south_hold').y-2)<.001);
   div.step(1); settle(); advance(60);
   assert.ok(g6.blocked.has('dv_c'));
+  const deckWalk=new Set();
+  for(let i=0;i<22;i++){
+    advance(.2);
+    deckWalk.add(game.levelRuntime.puzzleState()[6][0]);
+  }
+  assert.equal(deckWalk.size,3,'bird must walk across both arms of the rotating deck');
   div.step(1); settle(); advance(60);
-  assert.equal(game.levelRuntime.puzzleState()[6][0],'north_roost');
+  const patrolCells=new Set();
+  for(let i=0;i<30;i++){
+    advance(.12);
+    patrolCells.add(game.levelRuntime.puzzleState()[6][0]);
+  }
+  assert.ok(patrolCells.has('north_roost') && patrolCells.has('north_turn'),'bird stopped on the siding');
   assert.ok(flip2.locked && !g6.blocked.has('a2_south_hold'));
   div.step(-1); settle(); div.step(-1); settle(); advance(60);
   assert.ok(g6.blocked.has('a2_south_hold') && flip2.locked);
+  for(const id of ['a2_south_hold','a2_west_hold'])
+    assert.equal(g6.nodes.get(id).neighbors.size,0,'raised stone still connected');
   div.step(1); settle(); advance(60);
   assert.ok(!flip2.locked);
 }

@@ -541,6 +541,10 @@ export const level6 = {
     function raiseSeat(id,ctrl,instant=false){
       const s=seat.get(id);
       if(!s)return;
+      // The raised stone no longer shares an edge with either approach.
+      const node=g.nodes.get(id);
+      node.isolated=true;
+      for(const neighbor of [...node.neighbors])g.unlink(id,neighbor,true);
       const apply=lift=>{
         s.lift=lift;
         s.prop.position.y=s.y+lift;
@@ -576,13 +580,20 @@ export const level6 = {
             (!g.blocked.has(id) || owner===ctrl || id===startCell) && !isIdaAt([id]);
         },
         route(){
-          if(pads.has(ctrl.cell) || g.nodes.get(ctrl.cell).owner?.inTransit)return null;
+          if(g.nodes.get(ctrl.cell).isolated || g.nodes.get(ctrl.cell).owner?.inTransit)return null;
+          // Keep walking on the turning deck or siding while the exit is disconnected.
+          // The deck carries every point on it, so turning never needs a timed click.
+          if(ctrl.roam && calls(ctrl.roam))return null;
           return g.routeTo(ctrl.cell,calls,id=>ctrl.canEnter(id));
         },
         triggerNow(){
           if(ctrl.moving || !g.nodes.get(ctrl.cell))return;
           const path=ctrl.route();
-          if(!path || path.length<2)return;
+          if(!path || path.length<2){
+            if(path && !pads.has(ctrl.cell))ctrl.roam=ctrl.cell;
+            return;
+          }
+          ctrl.roam=null;
           ctrl.to=null;
           ctrl.moving=true;
           ctrl.target=path.at(-1);
@@ -596,6 +607,7 @@ export const level6 = {
             ctrl.phase=0;
             ctrl.reserve(ctrl.cell);
             raiseSeat(ctrl.cell,ctrl);
+            if(!pads.has(ctrl.cell))ctrl.roam=ctrl.cell;
             onSync(ctrl);
             g.refresh();
           };
@@ -614,18 +626,25 @@ export const level6 = {
         },
         patrol(dt){
           const at=ctrl.cell,base=point(at);
-          if(pads.has(at)){
+          if(g.nodes.get(at).isolated){
             crow.group.position.copy(base);
             return;
           }
           const n=g.nodes.get(at);
-          if(n.owner?.inTransit && !ctrl.to){
+          if(n.owner?.inTransit && !ctrl.to && !ctrl.roam){
             crow.group.position.copy(base);
             return;
           }
           if(!ctrl.to){
-            const options=[...n.neighbors].filter(id=>ctrl.canEnter(id));
-            if(!options.length || calls(at)){
+            const circuit=ctrl.roam && calls(ctrl.roam);
+            const options=[...n.neighbors].filter(id=>{
+              const next=g.nodes.get(id);
+              if(circuit && next.owner!==n.owner)return false;
+              if(circuit && n.owner===a2Diverter && next.owner===n.owner)
+                return !isIdaAt([id]);
+              return ctrl.canEnter(id);
+            });
+            if(!options.length){
               crow.group.position.copy(base);
               crow.head.rotation.y=.35*Math.sin(ctrl.phase+=dt*2);
               return;
@@ -633,7 +652,7 @@ export const level6 = {
             // Prefer an unvisited continuation, then retrace from the dead end.
             ctrl.to=options.find(id=>id!==ctrl.prevCell) || options[0];
             ctrl.phase=0;
-            ctrl.reserve(at,ctrl.to);
+            ctrl.reserve(at,ctrl.to,...(circuit?[ctrl.roam]:[]));
           }
           const dest=point(ctrl.to);
           const u=ctrl.phase=Math.min(1,ctrl.phase+dt*1.15);
@@ -650,9 +669,15 @@ export const level6 = {
           if(u>=1){
             ctrl.prevCell=at;
             ctrl.cell=ctrl.to;
-            if(at!==ctrl.cell)g.refresh();
             ctrl.to=null;
-            ctrl.reserve(ctrl.cell);
+            if(ctrl.roam && !calls(ctrl.roam))ctrl.roam=null;
+            if(!ctrl.roam && calls(ctrl.cell) && !pads.has(ctrl.cell))ctrl.roam=ctrl.cell;
+            ctrl.reserve(ctrl.cell,...(ctrl.roam?[ctrl.roam]:[]));
+            // A detour around the traveller can also reach a pressure stone.
+            // Keep occupancy, geometry and the two interlocks in sync.
+            if(pads.has(ctrl.cell))raiseSeat(ctrl.cell,ctrl);
+            onSync(ctrl,true);
+            g.refresh();
           }
         },
         tick(dt){
@@ -715,8 +740,8 @@ export const level6 = {
     const crow1 = createPatrolCrow({
       crow: guideCrow,
       startCell: 'crow1_home',
-      onSync: ctrl => {
-        if (!ctrl.moving) guideCrow.squawk();
+      onSync: (ctrl,patrol) => {
+        if (!patrol && !ctrl.moving) guideCrow.squawk();
         syncAct1();
       }
     });
@@ -754,17 +779,17 @@ export const level6 = {
     };
 
     const syncA2State = () => {
-      if (crowA.cell === 'dv_c' && !crowA.moving) {
+      if (crowA.cell === 'dv_c' && !crowA.moving && !crowA.to) {
         belfryCrowA.group.rotation.y = a2Diverter.group.rotation.y + Math.PI / 2;
       }
       if (crowB.cell === 'a2_lb_tile' && !crowB.moving) {
         belfryCrowB.group.position.set(-2, a2LiftB.group.position.y + 0.02, 1);
       }
 
-      setBlocked('north_roost',crowA.cell==='north_roost'||crowA.target==='north_roost');
+      setBlocked('north_roost',crowA.roam==='north_roost'||crowA.cell==='north_roost'||crowA.target==='north_roost');
       setBlocked('a2_west_hold',crowB.cell==='a2_west_hold'||crowB.target==='a2_west_hold');
       setBlocked('a2_west_hub', crowA.cell === 'a2_west_hub' || crowA.target === 'a2_west_hub');
-      setBlocked('dv_c', crowA.cell === 'dv_c' || crowA.target === 'dv_c');
+      setBlocked('dv_c', crowA.roam==='dv_c' || crowA.cell === 'dv_c' || crowA.target === 'dv_c');
       const engaged = crowB.cell==='a2_west_hold' && !crowB.moving;
       const height = engaged ? a2LiftB.group.position.y : 0;
       const drop=-1.15*(1-height/2);
@@ -809,8 +834,8 @@ export const level6 = {
     const crowA = createPatrolCrow({
       crow: belfryCrowA,
       startCell: 'a2_m3',
-      onSync: ctrl => {
-        if (!ctrl.moving && (ctrl.cell === 'dv_c' || ctrl.cell === 'a2_south_hold')) {
+      onSync: (ctrl,patrol) => {
+        if (!patrol && !ctrl.moving && (ctrl.cell === 'dv_c' || ctrl.cell === 'a2_south_hold')) {
           belfryCrowA.squawk();
           if (ctrl.cell === 'a2_south_hold') ctx?.spawnPulse?.(new THREE.Vector3(0, 2.06, 1), 0xffd54f);
         }
@@ -954,13 +979,15 @@ export const level6 = {
         idaOnHoldPlate=hold;
         idaOnGateStone=gate;
         idaOnA2SouthHold=south;
-        for(const s of seat.values()){s.lift=0;s.prop.position.y=s.y;}
+        for(const [id,s] of seat){g.nodes.get(id).isolated=false;s.lift=0;s.prop.position.y=s.y;}
         const pair=act1.group.visible?[crow1,crow2]:[crowA,crowB];
         pair.forEach((ctrl,i)=>{
           [ctrl.cell,ctrl.prevCell]=birds[i];
           ctrl.phase=0;
+          ctrl.roam=ctrl.cell.startsWith('dv_') && calls('dv_c')?'dv_c':
+            ctrl.cell.startsWith('north_') && calls('north_roost')?'north_roost':null;
           ctrl.to=null;
-          ctrl.reserve(ctrl.cell);
+          ctrl.reserve(ctrl.cell,...(ctrl.roam?[ctrl.roam]:[]));
           ctrl.crow.group.position.copy(point(ctrl.cell));
           raiseSeat(ctrl.cell,ctrl,true);
           ctrl.crow.prepareTurn(null);

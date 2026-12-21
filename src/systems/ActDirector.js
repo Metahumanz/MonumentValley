@@ -75,8 +75,8 @@ export class ActDirector {
     next.group.updateMatrixWorld(true);
     for (const t of next.terrains) t.syncNodes();
     const end = builder.graph.pos(entryNodeId).clone();
-    const crossing = rig.beginCrossing(builder,next,frameOpts,{start,end});
-    rig.shiftAtmosphere(atmosphere, this.flow.currentLevel);
+    const crossing = rig.beginCrossing(builder,next,frameOpts,{start,end,breakwater:carrier.breakwater});
+    const tint=rig.blendPassage(atmosphere,this.flow.currentLevel);
     const launch = carrier.launch;
     const horizon = prev.group.getObjectByName('ScenicVista_' + this.flow.activeAct);
     const arrival = next.group.getObjectByName('ScenicVista_' + toAct);
@@ -94,6 +94,7 @@ export class ActDirector {
       const clock=t;
       t=passageTime(raft?t:THREE.MathUtils.clamp((t-.16)/.68,0,1));
       const flight = t;
+      tint(t);
 
       const depart = t;
       const arrive = 1 - depart;
@@ -135,6 +136,8 @@ export class ActDirector {
         const dock = THREE.MathUtils.smoothstep(t,.87,1);
         const rise = end.y - nextSea.position.y - .22;
         carrier.harbour.position.y = -rise * (1-dock);
+        // Keep the entire breakwater under water until the stern clears its last pier.
+        carrier.breakwater.position.y=-5.5*(1-THREE.MathUtils.smoothstep(t,.93,1));
         const waterline = THREE.MathUtils.lerp(waterOrigin.y, nextSea.position.y, flight);
         next.group.position.y = waterline - nextSea.position.y;
         if (horizon) horizon.position.y += waterline - waterOrigin.y;
@@ -196,14 +199,18 @@ export class ActDirector {
     next.group.visible=true;
     next.group.userData.noFrame=false;
     const crossing=rig.beginCrossing(builder,next,frameOpts);
-    rig.shiftAtmosphere(atmosphere,this.flow.currentLevel);
+    const tint=rig.blendPassage(atmosphere,this.flow.currentLevel);
     const sea=next.group.children.find(o=>o.userData.isSea);
     if(sea)sea.visible=false;
     const sky=next.group.getObjectByName('ScenicVista_'+toAct);
-    if(sky)sky.visible=false;
+    const oldSky=prev.group.getObjectByName('ScenicVista_'+this.flow.activeAct);
+    if(sky)sky.visible=true;
     const sections=carrier.userData.gallery;
     const valid=()=>gen===this.flow._levelGen;
     const pan=p=>{
+      tint(p);
+      if(oldSky)oldSky.userData.flightOpacity=1-p;
+      if(sky)sky.userData.flightOpacity=p;
       crossing.sample(p);
       rig.cameraTarget.addScaledVector(offset,p);
       rig._syncCameraPose();
@@ -367,7 +374,7 @@ export class ActDirector {
         this.input.syncMechanismHandles(false);
       }
 
-      this.cameraRig.shiftAtmosphere({ skyTop, skyBottom, haze, hazeAmount, ambientFreq, ambientMode }, this.flow.currentLevel);
+      const tint=this.cameraRig.blendPassage({skyTop,skyBottom,haze,hazeAmount,ambientFreq,ambientMode},this.flow.currentLevel);
       if (passage) {
         this.cameraRig.orbitAngle = startAngle;
         this.cameraRig._syncCameraPose();
@@ -379,6 +386,7 @@ export class ActDirector {
         .onUpdate(() => {
           if (gen !== this.flow._levelGen) return;
           const p = passageTime(slideObj.p);
+          tint(p);
           if (passage) {
             const rig = this.cameraRig;
             rig.orbitAngle = startAngle*(1-p);

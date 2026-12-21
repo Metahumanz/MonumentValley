@@ -32,8 +32,8 @@ export class GameApp {
     this.cameraRig = new CameraRig({
       scene: this.scene,
       aspect: width / height,
-      onSkyChange: (topHex, botHex) => {
-        if (this.screens) this.screens.applySkyGradient(topHex, botHex);
+      onSkyChange: (topHex, botHex, immediate) => {
+        if (this.screens) this.screens.applySkyGradient(topHex, botHex, immediate);
       },
       sound
     });

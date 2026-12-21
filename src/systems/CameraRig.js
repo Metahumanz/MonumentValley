@@ -1,6 +1,6 @@
 // Isometric camera framing, 90-degree scene orbit, smooth transitions, and atmosphere/sky coordination.
 
-import { setAtmosphere, updateCameraBasis, updateCameraPosition } from '../core/materials.js';
+import { getSharedAtmosphere, setAtmosphere, updateCameraBasis, updateCameraPosition } from '../core/materials.js';
 import { turnDrag, rebound } from './Detents.js';
 import { dustMotes } from '../core/props.js';
 
@@ -425,6 +425,8 @@ export class CameraRig {
       width: () => FRUSTUM * this.aspect / Math.min(fromZoom,toZoom),
       resize: () => {
         const offset = next.group.position.clone();
+        const reef=ride?.breakwater, depth=reef?.position.y;
+        if(reef)reef.position.y=0;
         try {
           next.group.position.set(0,0,0);
           next.group.updateMatrixWorld(true);
@@ -433,6 +435,7 @@ export class CameraRig {
           fromZoom *= zoom/toZoom;
           toZoom = zoom;
         } finally {
+          if(reef)reef.position.y=depth;
           next.group.position.copy(offset);
           next.group.updateMatrixWorld(true);
         }
@@ -478,7 +481,7 @@ export class CameraRig {
       TWEEN.remove(this._orbitTween);
       this._orbitTween.end();
     }
-    if (victoryFired && levelRuntime?.victoryFrame) {
+    if ((victoryFired || levelRuntime?.withdrawn) && levelRuntime?.victoryFrame) {
       this.frameVictory(levelRuntime.victoryFrame,0);
       return;
     }
@@ -492,6 +495,7 @@ export class CameraRig {
   applySkyAndMotes({ skyTop, skyBottom, accent, ambientMode } = {}, currentLevel = null) {
     const topHex = skyTop || '#ffe9c9';
     const botHex = skyBottom || '#ffd9a8';
+    this.skyPair=[topHex,botHex];
     if (this.onSkyChange) this.onSkyChange(topHex, botHex);
     if (this.motes && this.motes.userData.motes) {
       const moteTint = new THREE.Color(0xffffff).lerp(new THREE.Color(accent || botHex), 0.28);
@@ -503,6 +507,24 @@ export class CameraRig {
       const mode = ambientMode || (currentLevel && currentLevel.ambientMode);
       this.starfield.visible = lum < 0.48 || mode === 'celestial' || mode === 'mystic';
     }
+  }
+
+  blendPassage(options, level) {
+    const fog=getSharedAtmosphere(), start=fog.uFogColor.value.clone(), amount=fog.uFogAmount.value;
+    const end=new THREE.Color(options.haze ?? options.skyBottom ?? start);
+    const from=this.skyPair?.map(c=>new THREE.Color(c));
+    const target=[options.skyTop ?? level.theme?.skyTop,options.skyBottom ?? level.theme?.skyBottom];
+    const change=from && (options.skyTop || options.skyBottom || options.ambientMode);
+    let switched=false;
+    return p=>{
+      if(!switched && p>=.5){
+        switched=true;
+        this.shiftAtmosphere(options,level);
+      }
+      fog.uFogColor.value.copy(start).lerp(end,p);
+      fog.uFogAmount.value=THREE.MathUtils.lerp(amount,options.hazeAmount ?? amount,p);
+      if(change) this.onSkyChange?.(...from.map((c,i)=>'#'+c.clone().lerp(new THREE.Color(target[i]),p).getHexString()),true);
+    };
   }
 
   shiftAtmosphere({ skyTop, skyBottom, haze, hazeAmount, ambientFreq, ambientMode } = {}, currentLevel = null) {
