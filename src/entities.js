@@ -175,9 +175,9 @@ export class Ida {
     const cloth = [];
     const edge = (i, lower) => {
       const u = i / 10 - 0.5;
-      const a = u * 2.32;
-      const radius = lower ? 0.24 : 0.135;
-      return [Math.sin(a) * radius, lower ? -0.355 + 0.32 * u * u : 0,
+      const a = u * 2.64;
+      const radius = lower ? 0.238 + .006*Math.cos(6*Math.PI*u) : 0.135;
+      return [Math.sin(a) * radius, lower ? -0.35 + 0.46 * u * u : 0,
         -Math.cos(a) * radius - (lower ? 0.035 : 0)];
     };
     for (let i = 0; i < 10; i++) {
@@ -241,7 +241,7 @@ export class Ida {
     // Curved felt cap with a swept-back, faceted sun feather.
     const cap = new THREE.Mesh(facet(new THREE.LatheGeometry([
       new THREE.Vector2(0.174, 0.086), new THREE.Vector2(0.174, 0.116),
-      new THREE.Vector2(0.14, 0.17), new THREE.Vector2(0.076, 0.207),
+      new THREE.Vector2(.151,.153), new THREE.Vector2(.101,.194), new THREE.Vector2(.062,.215),
       new THREE.Vector2(0, 0.218)
     ], 20)), hatMat);
     cap.position.z = -0.012;
@@ -249,6 +249,18 @@ export class Ida {
     const band = new THREE.Mesh(facet(new THREE.CylinderGeometry(0.177, 0.181, 0.038, 20)), mantlePal.material);
     band.position.set(0, 0.094, -0.012);
     hatRig.add(band);
+    const brim=new THREE.Mesh(facet(new THREE.CylinderGeometry(.18,.203,.022,20)),hatMat);
+    brim.position.set(0,.071,-.004);
+    hatRig.add(brim);
+    for(const side of [-1,1]){
+      const eye=new THREE.Mesh(new THREE.SphereGeometry(.012,8,6),dark);
+      eye.scale.y=1.5;
+      eye.position.set(side*.055,.114,.151);
+      headGroup.add(eye);
+    }
+    const pin=new THREE.Mesh(new THREE.OctahedronGeometry(.033),hemPal.material);
+    pin.position.set(.078,.096,.15);
+    hatRig.add(pin);
     const plume = this.plume = new THREE.Mesh(facet(new THREE.OctahedronGeometry(1)), plumePal.material);
     plume.scale.set(0.048, 0.146, 0.069);
     plume.rotation.set(-0.89, 0, -0.25);
@@ -622,7 +634,7 @@ export class Ida {
     this.isMoving = true;
     let i = 0;
     let lead = -1;
-    let continuing = false;
+    let continuing = false, rounding = false;
 
     const finish = (completedAll) => {
       this.isMoving = false;
@@ -1015,12 +1027,14 @@ export class Ida {
       const projected = Math.sqrt(Math.max(0, 1.5 * (distance ** 2 + visDy ** 2) - .5 * depth ** 2));
       // Keep adjacent risers at the same cadence from either camera side.
       const walkMs = Math.max(onStairs ? Math.hypot(distance,visDy)*375 : 1, projected*FLAT_MS);
-      const turnMs = Math.abs(angle) > 1.65 ? 52 + Math.abs(angle)*68 : 0;
+      const turnMs = Math.abs(angle) > (onStairs ? 1.65 : 2.48) ? 52 + Math.abs(angle)*68 : 0;
       const duration = turnMs + walkMs;
       const initialLook = this.headGroup.rotation.y;
       const lookAhead = nextDx || nextDz
         ? THREE.MathUtils.clamp(shortestTurn(Math.atan2(nextDx, nextDz) - yaw - angle), -0.46, 0.46)
         : 0;
+      const incomingCurve = continuing && rounding;
+      const bend = corner ? shortestTurn(Math.atan2(nextDx,nextDz) - yaw - angle) : 0;
       const boundaries = contacts.slice(1).map((c,j) => (contacts[j].p + c.p) / 2);
       let lastContact = 0;
       this.gown.scale.setScalar(1);
@@ -1058,8 +1072,12 @@ export class Ida {
           const ground = onStairs
             ? (support.y + THREE.MathUtils.lerp(prev.y, target.y, f)) * 0.5
             : visDy * p;
-          this.group.rotation.y = yaw + angle * (turnMs ? 1 : smooth(Math.min(1, elapsed / Math.min(155, walkMs / 2))))
-            + (corner ? lookAhead * smooth(Math.max(0,4*u-3)) : 0);
+          // One S-curve straddles the junction. Two independently eased
+          // rotations both have zero angular velocity at the middle.
+          const entry=incomingCurve ? 2*smooth(.5+.5*Math.min(1,u/.32))-1
+            : smooth(Math.min(1,elapsed / Math.min(155,walkMs/2)));
+          const bendPhase=THREE.MathUtils.clamp((u-.68)/.32,0,1);
+          this.group.rotation.y=yaw+angle*(turnMs ? 1 : entry)+bend*smooth(.5*bendPhase);
           this.headGroup.rotation.y = (turnMs ? 0 : initialLook * (1 - smooth(Math.min(1, phase))))
             + lookAhead * smooth(Math.max(0, phase - beats + 1));
           this.group.position.lerpVectors(startPos, endPos, p);
@@ -1118,6 +1136,7 @@ export class Ida {
           this.surfaceNormal.copy(nB);
           if ((beats - (strideThrough && toStair ? 1 : 0)) % 2) lead = -lead;
           if (strideThrough && !toStair) sound.playStep();
+          rounding = !!corner;
           continuing = !!strideThrough;
           if (!continuing) this.resetStride();
           this._isCrossingIllusion = false;

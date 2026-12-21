@@ -11,6 +11,7 @@ export class WalkGraph {
     this._autoEdges = [];     // [a, b]
     this._portals = new Set();// `${a}|${b}`
     this.portalMeta = new Map(); // id -> { intoArch, door }
+    this.occupants = new Map();
     this.blocked = new Set(); // blocked node IDs (e.g. Crow-occupied or folded drawbridge)
     this.activeAct = 0;       // 0 = no act filter; >0 = restrict to act 0 or matching act
     this.autoLink = true;
@@ -33,9 +34,29 @@ export class WalkGraph {
 
   isNodeActive(node) {
     if (!node || node.owner?.inTransit) return false;
-    if (this.blocked.has(node.id)) return false;
+    if (this.blocked.has(node.id) || this.occupants.has(node.id)) return false;
     if (this.activeAct && node.act && node.act !== this.activeAct) return false;
     return true;
+  }
+
+  // Use the live structural edges even when the starting tile is held
+  // by this actor. Never treat a different occupant as a walkable tile.
+  routeTo(start, accepts, canEnter) {
+    const queue=[start], via=new Map([[start,null]]);
+    for(let i=0;i<queue.length;i++){
+      const id=queue[i];
+      if(accepts(id)){
+        const path=[];
+        for(let n=id;n!=null;n=via.get(n)) path.push(n);
+        return path.reverse();
+      }
+      for(const next of this.nodes.get(id)?.neighbors || []){
+        if(via.has(next) || !canEnter(next,id)) continue;
+        queue.push(next);
+        via.set(next,id);
+      }
+    }
+    return null;
   }
 
   /** Register a two-way portal doorway connection between two distant nodes. */

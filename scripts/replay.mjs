@@ -266,7 +266,8 @@ for (const [width, height] of orbitSizes) {
       let visibleOrbs = 0;
       for (let v = 0; v < 4; v++) {
         game._onFrame(0, 0);
-        const ring = game.builder.compassRings[act ? act-1 : 0];
+        const ring = game.builder.compassRings.find(r=>(r.parent.userData.act||0)===act);
+        if(!game.levelFlow.isRotatable()) { assert.ok(!ring); break; }
         // The distant armillary fades on the near side. Check its full
         // rotating envelope in both stable views where it stays visible.
         if (id===9) game.builder.acts.get(act).group.traverseVisible(o=>{
@@ -849,7 +850,7 @@ const recovery = [
   [5, reroute(routes[4], ['gb_c', 'gb_c #gear_b -gear_b'])],
   [6, reroute(routes[5],
     ['west5', 'west5 #rook_pillar -rook_pillar'],
-    ['a2_m3 -a2_lift_a', 'a2_m3 -a2_lift_a #a2_lift_a -a2_lift_a'])],
+    ['a2_m1 -a2_lift_a', 'a2_m1 -a2_lift_a #a2_lift_a -a2_lift_a'])],
   [7, reroute(routes[6],
     ['#west_wall', '#west_wall -west_wall #west_wall'],
     ['-north_wing', '-north_wing #north_wing -north_wing'])],
@@ -870,7 +871,7 @@ const recovery = [
     ['a3_wu1 #a3_cube', 'a3_wu1 -a3_cube -a3_cube -a3_cube'],
     ['a3_spire_roof -a3_cube', 'a3_spire_roof #a3_cube #a3_cube #a3_cube'])],
   [10, reroute(routes[9],
-    ['ferry', '#wind_skiff -wind_skiff ferry'],
+    ['ferry', '-wind_gate #wind_gate ferry'],
     ['high_seal', 'high_seal #paper_fan -paper_fan'],
     ['far_top', '-reed_bar #reed_bar far_top'],
     ['bowl_a', 'landing far_top #reed_bar -reed_bar bowl_a'],
@@ -878,7 +879,7 @@ const recovery = [
     ['#crown_bar @1', '#crown_bar -sun_wheel @1 #sun_wheel'],
     ['north_seal crown_bar1', 'north_seal -east_reed #east_reed crown_bar1'],
     ['reed_key_0 #sun_wheel summit_top', 'reed_key_0 -sun_wheel @0 #sun_wheel #sun_wheel @1 north_seal reed_key_0 summit_top'],
-    ['shuttle', '#cloud_slide -cloud_slide shuttle'])]
+    ['-cloud_turn cloud_turn1', '#cloud_turn cloud_turn1'])]
 ];
 // A stop may split the map into islands. Within each island there must
 // be at most one simple path, including portal and auto-linked edges.
@@ -1330,7 +1331,7 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         assert.ok(lvlGraph.blocked.has('pil_low_n'));
         assert.equal(mechanisms.find(m => m.id === 'roost_flip').locked, true);
       }
-      if (id === 6 && token === 'a2_m3') {
+      if (id === 6 && token === 'a2_m1') {
         assert.equal(mechanisms.find(m => m.id === 'a2_belfry_flip').locked, true);
       }
       if (id===1 && token==='plate1') {

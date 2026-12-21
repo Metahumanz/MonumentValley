@@ -96,7 +96,7 @@ export class LevelFlow {
   }
 
   isRotatable() {
-    return !!(this.levelRuntime && this.levelRuntime.rotatable);
+    return !!this.levelRuntime?.rotatable && !this.levelRuntime.fixedViews?.includes(this.activeAct);
   }
 
   onOrbitSettled(changed) {
@@ -210,6 +210,7 @@ export class LevelFlow {
     this.cameraRig.setRotatable(rotatable);
     const vistaOpts = {
       theme,
+      chapter: data.id,
       ambientMode: data.ambientMode,
       rotatable,
       getCamDir: () => this.cameraRig.getCamDir()
@@ -375,6 +376,7 @@ export class LevelFlow {
 
     let path = graph.findPath(fromId, nodeId);
     if (!path || path.length < 2) {
+      if(this.levelRuntime.challenge?.(fromId,nodeId,this.ida)) return;
       this.sound?.playDenied();
       this.effects.pulseHighlight?.(nodeId);
       return;

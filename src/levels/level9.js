@@ -16,7 +16,7 @@
 //     Turn from wall to roof, then use its counterweight to reach the star wing.
 
 import {
-  arch, archNiche, dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, prismRelay,
+  archNiche, dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, prismRelay,
   portalDoor, goalAltar, cypress, water, gearRing, armillaryRing, floatingObelisk,
   opticalMarker, couplingCollar
 } from '../core/props.js';
@@ -230,18 +230,7 @@ export const level9 = {
     b.decor(armillaryRing({ radius: 1.6, color: 0xebc063, accent: 0xa48ee0 }),
       { x: 8.5, y: 1.75, z: -2.5, w: 3.4, h: 3.4, d: 3.4, name: 'a1Armillary', soft: true, noFrame: true, act: 1 });
 
-    const a1ExitArch = arch({ span: 0.90, spring: 0.62, thick: 0.12, depth: 0.22, pal: gold });
-    b.decor(a1ExitArch, { x: 0, y: 4, z: -6, w: 0.90, h: 1.25, d: 0.24, name: 'a1ExitArch', soft: true, act: 1 });
-    const a1ExitGem = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.14, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffe4a0 })
-    );
-    a1ExitGem.position.set(0, 4.72, -6);
-    act1.group.add(a1ExitGem);
-    b.animators.push(t => {
-      a1ExitGem.rotation.y = t * 1.3;
-      a1ExitGem.position.y = 4.72 + Math.sin(t * 2.2) * 0.05;
-    });
+
 
     const water1 = water({ size: 44, deep: 0x15102b, shallow: 0x2c2352, opacity: 0.92 });
     water1.position.y = -4.6;
@@ -467,18 +456,7 @@ export const level9 = {
     b.decor(opticalMarker(), { x: -2, y: 5, z: -5, w: 0.8, h: 0.02, d: 0.8, name: 'l9Opt2_a', soft: true, act: 2 });
     b.decor(opticalMarker(), { x: 0, y: 7, z: -8, w: 0.8, h: 0.02, d: 0.8, parent: skyTable, name: 'l9Opt2_b', soft: true, act: 2 });
 
-    const a2ExitArch = arch({ span: 0.90, spring: 0.62, thick: 0.12, depth: 0.22, pal: gold });
-    b.decor(a2ExitArch, { x: 0, y: 7, z: -9, w: 0.90, h: 1.25, d: 0.24, parent: skyTable, name: 'a2ExitArch', soft: true, act: 2 });
-    const a2ExitGem = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.14, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffe4a0 })
-    );
-    a2ExitGem.position.set(0, 7.72, -9);
-    skyTable.add(a2ExitGem);
-    b.animators.push(t => {
-      a2ExitGem.rotation.y = t * 1.4;
-      a2ExitGem.position.y = 7.72 + Math.sin(t * 2.4) * 0.05;
-    });
+
     b.decor(dome({ roof: 'star', radius: 0.44, height: 1.15, bodyPal: violet, gold: 0xffe0a0 }),
       { x: 0, y: 7, z: -10, w: 0.88, h: 1.65, d: 0.88, parent: skyTable, name: 'goalDome', act: 2 });
     b.decor(cypress({ height: .64, color: 0x6f5f9e }),

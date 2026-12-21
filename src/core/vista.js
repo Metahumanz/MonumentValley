@@ -114,7 +114,7 @@ function buildLonelyObelisk(scale, matMain, matTrim, matCrown) {
  * drifting mist bands, and a soft celestial disc around an act or level root.
  */
 export function buildScenicVista(builder, {
-  theme = {},
+  theme = {}, chapter = 1,
   ambientMode = 'lydian',
   rotatable = false,
   waterY = -3.5,
@@ -329,6 +329,75 @@ export function buildScenicVista(builder, {
   celestial.position.set(cx - celRadius * Math.SQRT1_2, waterY + 8.6, cz - celRadius * Math.SQRT1_2);
   vista.add(celestial);
 
+  // Keep the moving silhouettes out over the water, below the walking
+  // planes. The four little sets share geometry and never enter picking.
+  const motif=['','petal','sail','lily','vane','mill','wing','kite','sail','star','chime'][chapter];
+  const gold=new THREE.MeshBasicMaterial({color:colCrown.clone().lerp(new THREE.Color(0xffce78),.64),side:THREE.DoubleSide});
+  const silk=new THREE.MeshBasicMaterial({color:cBot.clone().lerp(new THREE.Color(0xfff6d2),.48),side:THREE.DoubleSide});
+  const enamel=new THREE.MeshBasicMaterial({color:cAccent.clone().lerp(cTop,.25),side:THREE.DoubleSide});
+  const bead=new THREE.OctahedronGeometry(.13);
+  const slat=new THREE.BoxGeometry(.1,.55,.055);
+  const rim=new THREE.TorusGeometry(.38,.025,5,20);
+  const triangle=new THREE.BufferGeometry();
+  triangle.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,.44,.08,0,.05,.78,0],3));
+  const ornaments=[];
+  for(let i=0;i<5;i++){
+    const anchor=new THREE.Group(),rotor=new THREE.Group();
+    anchor.add(rotor);
+    vista.add(anchor);
+    const add=(geo,mat,x=0,y=0,z=0,host=rotor)=>{
+      const m=new THREE.Mesh(geo,mat);
+      m.position.set(x,y,z);
+      host.add(m);
+      return m;
+    };
+    const sails=[];
+    if(motif==='sail'){
+      add(triangle,i%2?enamel:silk);
+      add(triangle,gold,0,.05).scale.set(-.65,.76,1);
+      add(bead,enamel).scale.set(4,.74,1.6);
+    }else if(motif==='lily' || motif==='petal'){
+      for(let n=0;n<6;n++){
+        const a=n*Math.PI/3;
+        const petal=add(bead,n%2?enamel:silk,.2*Math.sin(a),.05,.2*Math.cos(a));
+        petal.rotation.order='YXZ';
+        petal.rotation.y=a;
+        petal.rotation.x=-.4;
+        petal.scale.set(.75,.42,1.35);
+      }
+      add(bead,gold,0,.1);
+    }else if(motif==='wing' || motif==='kite'){
+      for(const sign of [-1,1]){
+        const wing=add(triangle,motif==='wing'?enamel:silk);
+        wing.scale.set(sign*.79,.48,1);
+        sails.push(wing);
+      }
+      if(motif==='kite')add(slat,gold,0,-.16).scale.x=.3;
+    }else if(motif==='chime'){
+      for(let n=-1;n<=1;n++){
+        const pipe=add(slat,n?gold:silk,n*.155,-.12*Math.abs(n));
+        pipe.scale.y=1.45-.36*Math.abs(n);
+      }
+      add(slat,enamel,0,.4).rotation.z=Math.PI/2;
+    }else{
+      if(motif!=='vane')add(rim,gold);
+      const count=motif==='mill'?6:4;
+      for(let n=0;n<count;n++){
+        const a=n*Math.PI*2/count;
+        const blade=add(motif==='star'?bead:slat,n%2?enamel:silk,.23*Math.cos(a),.23*Math.sin(a));
+        blade.rotation.z=a+1.36;
+        blade.scale.y=motif==='star'?1.78:.62;
+      }
+      add(bead,gold,0,0,.065);
+      if(motif!=='star'){
+        add(slat,enamel,0,-.66,0,anchor).scale.set(.69,2.52,.72);
+        add(bead,enamel,0,-1.16,0,anchor).scale.set(2.5,1.55,2.5);
+        add(bead,gold,0,-1.03,0,anchor).scale.set(1.72,.54,1.72);
+      }
+    }
+    ornaments.push({anchor,rotor,sails,i});
+  }
+
   const discOpacity = discMat.opacity, haloOpacity = haloMat.opacity;
   // ---- Animator: orient mist/celestial toward camera & fade foreground clusters ----
   builder.animators.push((t) => {
@@ -366,6 +435,18 @@ export function buildScenicVista(builder, {
 
     // Stagger outgoing wave crests, resetting radius only at zero opacity.
     const windTime = t * breeze;
+    const flying=['wing','kite','star','chime'].includes(motif);
+    for(const {anchor,rotor,sails,i} of ornaments){
+      const phase=windTime*.78+2.31*i+act;
+      const a=2*Math.PI*i/5+.36*act+.045*Math.sin(phase);
+      const radius=rPlay+1.14+i%2;
+      const h=flying?2.52:motif==='mill'||motif==='vane'?1:.13;
+      anchor.position.set(cx+radius*Math.sin(a),waterY+h+(flying ? .32:.054)*Math.sin(phase),cz+radius*Math.cos(a));
+      anchor.rotation.y=Math.atan2(camX,camZ)+.24*Math.sin(phase);
+      anchor.scale.setScalar(.81*alpha);
+      rotor.rotation.z=['mill','star','vane'].includes(motif)?phase:.13*Math.sin(phase);
+      sails.forEach((wing,j)=>wing.rotation.z=(j?1:-1)*(.49+.39*Math.sin(phase*4)));
+    }
     for (const { ring, rr } of ripples) {
       const phase = (windTime * 0.107 + (rr - rPlay) / 9.3) % 1;
       const scale = 1 + (phase - 0.5) * 2.8 / rr;

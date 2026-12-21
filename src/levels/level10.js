@@ -1,10 +1,10 @@
 // The wind organ. Each court turns the previous court's instrument into a road.
-import { Elevator, Ferry, Rotator, FoldingWing, coupleElevators, coupleRotators } from '../mechanisms.js';
+import { Elevator, Rotator, FoldingWing, coupleElevators, coupleRotators } from '../mechanisms.js';
 import { portalDoor, pressurePlate, goalAltar, water, towerFoot,
   monolithCounterweightLift } from '../core/props.js';
 import { orbitControl } from '../core/orbitControls.js';
 import { sound, WIN_BEAT_MS, WIN_NOTES } from '../audio.js';
-import { retractingPier, buildPalaceWallWing, drivenStep, followDrive, pull, risingWalk } from './crossings.js';
+import { retractingPier, buildWingStructure, buildPalaceWallWing, drivenStep, followDrive, pull, risingWalk } from './crossings.js';
 
 
 const V = THREE.Vector3;
@@ -61,7 +61,7 @@ export const level10 = {
       ring.position.set(x,act===3?-1.94:-1.48,z);
       const piers = [[[-4,3],[3,-5],[-2,-5]], [[4,2],[-5,-3],[-5,1]], [[-2,4],[7,-8],[1,-6]]];
       for (const [px,pz] of piers[act-1]) towerFoot(group,px,lake.position.y,pz,ink,wood);
-      group.add(ring);
+      if(act!==2) group.add(ring);
       const ornament = (object,x,y,z,name,h=1) => b.decor(object,{x,y,z,w:.88,d:.88,h,name,act,soft:true});
       // Lacquered posts, stepped eaves and reed pipes replace the star towers.
       function pavilion(x,y,z,tiers=2) {
@@ -148,17 +148,6 @@ export const level10 = {
       new TWEEN.Tween(stroke).to({t:1},620).easing(TWEEN.Easing.Cubic.InOut)
         .onUpdate(()=>key.move(stroke.t,false))
         .onComplete(()=>{key.move(1,true);g.refresh();sound.playBell();}).start();
-    }
-    function skiff(c,id,node,x,y,z,end,initialIndex=0) {
-      const boat = new Ferry({builder:b,id,act:c.act,position:new V(x,y,z),
-        stations:[new V(x,y,z),new V(x,y,end)],initialIndex}).attach(c.group);
-      boat.addTile(0,0,0,node,gold,{thickness:.38});
-      for(const dx of [-.39,.39]){
-        box(boat.group,wood,.14,.24,1.14,dx,-.32,0);
-        box(c.group,ink,.07,.11,z-end+.8,x+dx,y-.53,(z+end)/2);
-      }
-      boat.updateNodes();
-      return boat;
     }
     function lift(c,id,node,x,z,low,index=0) {
       const m=new Elevator({builder:b,id,act:c.act,position:new V(x,low+index*2,z),
@@ -276,7 +265,18 @@ export const level10 = {
       pose:t=>key.move(t,false),arrive:()=>{key.move(1,true);g.refresh();}
     });
     bellows.locked=false;
-    const ferry=skiff(a,'wind_skiff','ferry',-2,1,3,0);
+    a.tile('ferry',-2,1,3,'jade');
+    // The folded rank of pipes swings down to become a continuous pavement.
+    const windGate=new FoldingWing({builder:b,id:'wind_gate',act:1,position:new V(-2,1,2.5),
+      axis:'x',closedAngle:0,openAngle:-Math.PI/2,handlePos:new V(.56,.1,.06),
+      handleFace:'fixed',dialColor:0x194945,trimColor:0xffcd72}).attach(a.group);
+    const rank=buildWingStructure(windGate,{prefix:'rank',tilePal:paper,trimPal:gold});
+    for (const j of [-1,0,1]){
+      const h=2.68-.38*Math.abs(j);
+      tube(windGate.leaf,j?jade:wood,.105,h,j*.24,h/2,-.33);
+      tube(windGate.leaf,gold,.115,.09,j*.24,h-.05,-.33);
+    }
+    windGate.updateNodes();
     a.tile('quay',-1,1,0);
     const crank=spindle(a,'wind_arm',1,1,0,0,true);
     a.tile('wind_seal',1,1,2);
@@ -302,8 +302,8 @@ export const level10 = {
     a.pavilion(-2,2,-5,3);
     a.pipes(-2,1,-4);
     g.link('start',key.ids[0]);
-    g.rule([key.ids[0],'ferry'],()=>ferry.index===0);
-    g.rule(['ferry','quay'],()=>ferry.index===1);
+    g.link(key.ids[0],'ferry');
+    g.rule(['ferry',...rank,'quay'],()=>windGate.isOpen&&!windGate.inTransit);
     g.rule(['quay','wind_seat'],()=>crank.stepIndex===0);
     g.rule(['wind_seat','wind_seal'],()=>crank.stepIndex===1);
     g.rule(['wind_seat',pier.ids[0]],()=>crank.stepIndex===3);
@@ -340,12 +340,13 @@ export const level10 = {
     }
     pan.updateNodes();
     d.tile('west_bank',-5,5,1);
-    const shuttle=skiff(d,'cloud_slide','shuttle',-5,5,0,-2,1);
+    // Two cantilevered balconies share a central bearing. Turning the
+    // cross-arm bridges both banks at once.
+    const shuttle=spindle(d,'cloud_turn',-5,5,-1,0);
     door(d,-5,5,-3);
+    span(shuttle,'west_bank','act2_portal',1);
     d.pipes(-4,3,-3);
     d.pavilion(-4,4,-4);
-    g.rule(['west_bank','shuttle'],()=>shuttle.index===0);
-    g.rule(['shuttle','act2_portal'],()=>shuttle.index===1);
 
     // III. The wind wheel feeds two interlocked reeds above the wall.
     const c=court(3,2.5,-2,8.86);
@@ -527,18 +528,63 @@ export const level10 = {
     g.rule(['north_seal','summit_top'],()=>elbow() && tower.index===0);
     // Lifting the occupied summit withdraws both lower spans. Their
     // original angles persist, so neither one arrives aligned.
+    // Nested brass columns extend under two horizontal travelling beams.
+    // Each fork keeps its own bearing underneath the deck throughout travel.
     const origins=[crown.group.position.clone(),east.group.position.clone()];
     const sockets=[new V(3,7,-7),new V(1,7,-8)];
     const spans=[crown,east];
-    const carry=()=>{
-      const p=summitArmed ? THREE.MathUtils.clamp((tower.group.position.y-5)/2,0,1) : 0;
+    const booms=origins.map((o,i)=>{
+      const mast=tube(c.group,wood,.255,1,o.x,0,o.z);
+      const collar=tube(c.group,gold,.32,.14,o.x,0,o.z);
+      const arm=new THREE.Group();
+      c.group.add(arm);
+      box(arm,ink,.28,.28,1,0,0,.5);
+      for(const sign of [-1,1]) box(arm,gold,.038,.09,1,.15*sign,.035,.5);
+      const socket=tube(c.group,gold,.30,.235,o.x,0,o.z);
+      return (p)=>{
+        const base=o.y-.92, mount=p.y-.92;
+        mast.scale.y=Math.max(.01,mount-base);
+        mast.position.y=(base+mount)/2;
+        collar.position.y=mount;
+        arm.position.set(o.x,mount,o.z);
+        arm.rotation.y=Math.atan2(p.x-o.x,p.z-o.z);
+        arm.scale.z=Math.max(.01,Math.hypot(p.x-o.x,p.z-o.z));
+        socket.position.copy(p);
+        socket.position.y-=.72;
+      };
+    });
+    let extension=0, transfer=null;
+    const extend=p=>{
+      extension=p;
+
       spans.forEach((m,i)=>{
-        m.group.position.lerpVectors(origins[i],sockets[i],p);
-        m.group.position.y+=Math.sin(Math.PI*p)*(i?1.1:2);
-        if(i) m.group.position.x-=1.2*Math.sin(Math.PI*p);
+        const stroke=THREE.MathUtils.smoothstep(p,i ? .52:.36,1);
+        m.group.position.lerpVectors(origins[i],sockets[i],stroke);
+        m.group.position.y=THREE.MathUtils.lerp(origins[i].y,7,THREE.MathUtils.smoothstep(p,0,i ? .52:.36));
+        // Clear the summit shaft on opposite sides before docking.
+        if(i) m.group.position.x-=1.24*Math.sin(Math.PI*stroke);
+        else m.group.position.z-=1.08*Math.sin(Math.PI*stroke);
+        booms[i](m.group.position);
         m.updateNodes();
       });
     };
+    const carry=()=>{
+      if(!summitArmed || tower.moving || tower.dragging || hoist.moving || hoist.dragging || transfer || extension===tower.index) return;
+      const target=tower.index;
+      const drives=[tower,hoist,crown,east];
+      drives.forEach(m=>m.isBusy=true);
+      decks.forEach(id=>g.block(id));
+      transfer=new TWEEN.Tween({p:extension}).to({p:target},1480)
+        .onUpdate(({p})=>extend(p))
+        .onComplete(()=>{
+          transfer=null;
+          drives.forEach(m=>m.isBusy=false);
+          decks.forEach(id=>g.unblock(id));
+          g.refresh();
+          sound.playRotateSnap();
+        }).start();
+    };
+    extend(0);
     const decks=spans.flatMap(m=>[0,1,2].map(i=>m.id+i));
     followDrive(tower,decks,carry);
     followDrive(hoist,decks,carry);
@@ -559,11 +605,11 @@ export const level10 = {
       new TWEEN.Tween(p.userData.pad.position).to({y:.02},180).start();
     }
     const handleViews = { bellows:[0,1], wind_arm:[0,3], paper_fan:[0,3], near_lift:[0,1], far_lift:[0,1],
-      reed_bar:[0,1], cloud_slide:[0,3], sun_wheel:[0,1], west_reed:[0,3], east_reed:[0,1],
+      reed_bar:[0,1], cloud_turn:[0], sun_wheel:[0,1], west_reed:[0,3], east_reed:[0,1],
       east_hoist:[0,3], summit:[0,1], crown_bar:[0,1] };
     for (const m of b.mechanisms) m.handleViews = handleViews[m.id];
     return {
-      initialAct:1,rotatable:true,startNodeId:actEntries[1].entryNodeId,goalNodeId:'goal',frame,actEntries,
+      initialAct:1,rotatable:true,fixedViews:[2],startNodeId:actEntries[1].entryNodeId,goalNodeId:'goal',frame,actEntries,
       victoryFrame:{target:new V(-.65,7.32,-8),width:7.8,height:8.7},
       puzzleState: () => [primed,voiced,coupled,summitArmed],
       onLeaveNode(id) {

@@ -13,7 +13,7 @@
 //     to fold the way back into a staircase for the other side.
 
 import {
-  arch, dome, pillar, lantern, pressurePlate, holdPlate, goalAltar,
+  dome, pillar, lantern, pressurePlate, holdPlate, goalAltar,
   water, contactShadow, waterChannelTrack, monolithCounterweightLift
 } from '../core/props.js';
 import { Elevator, Ferry, FoldingWing } from '../mechanisms.js';
@@ -162,24 +162,7 @@ export const level7 = {
     ferry.updateNodes();
 
     // Act I Palace Architecture & Unmistakable Act Exit Archway
-    const a1ExitArch = arch({ span: 0.90, spring: 0.62, thick: 0.12, depth: 0.22, pal: gold });
-    b.decor(a1ExitArch, { x: -2, y: 3, z: 2, w: 0.90, h: 1.25, d: 0.24, name: 'a1ExitArch', soft: true, act: 1 });
-    const a1ExitRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.19, 0.27, 24).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0xe6b655, side: THREE.DoubleSide })
-    );
-    a1ExitRing.position.set(-2, 3.018, 2);
-    act1.group.add(a1ExitRing);
-    const a1ExitGem = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.14, 0),
-      new THREE.MeshBasicMaterial({ color: 0xffe49c })
-    );
-    a1ExitGem.position.set(-2, 3.72, 2);
-    act1.group.add(a1ExitGem);
-    b.animators.push(t => {
-      a1ExitGem.rotation.y = t * 1.3;
-      a1ExitGem.position.y = 3.72 + Math.sin(t * 2.2) * 0.05;
-    });
+
 
     [rose,ivory].forEach((bodyPal,i)=>{
       const cap = dome({roof:'fold',radius:.44,height:1.18,bodyPal,gold:0xffe0a0});
@@ -375,24 +358,7 @@ export const level7 = {
     const westShrineProp = pressurePlate({ color: 0xe6b655, pal: gold });
     b.decor(westShrineProp, { x: -5, y: 0, z: 0, w: 0.86, h: 0.2, d: 0.86, name: 'westShrineProp', soft: true, act: 2 });
 
-    const a2ExitArch = arch({ span: 0.90, spring: 0.62, thick: 0.12, depth: 0.22, pal: gold });
-    b.decor(a2ExitArch, { x: 0, y: 3, z: -6, w: 0.90, h: 1.25, d: 0.24, name: 'a2ExitArch', soft: true, act: 2 });
-    const a2ExitRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.19, 0.27, 24).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x7ff0dc, side: THREE.DoubleSide })
-    );
-    a2ExitRing.position.set(0, 3.018, -6);
-    act2.group.add(a2ExitRing);
-    const a2ExitGem = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.14, 0),
-      new THREE.MeshBasicMaterial({ color: 0x9ffff0 })
-    );
-    a2ExitGem.position.set(0, 3.72, -6);
-    act2.group.add(a2ExitGem);
-    b.animators.push(t => {
-      a2ExitGem.rotation.y = t * 1.3;
-      a2ExitGem.position.y = 3.72 + Math.sin(t * 2.2) * 0.05;
-    });
+
     b.decor(dome({ roof: 'fold', radius: 0.44, height: 1.25, bodyPal: rose, gold: 0xffe0a0 }),
       { x: 0, y: 3, z: -7, w: 0.88, h: 1.75, d: 0.88, name: 'a2GoalDome', act: 2 });
     b.decor(pillar({ height: 1.15, radius: 0.18, pal: ivory }),

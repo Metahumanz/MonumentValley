@@ -250,17 +250,16 @@ export async function interruptInputs(cdp,dir) {
   await fixture(10);
   await read('g.levelRuntime.onEnterNode("act1_portal"),true');
   await poll('g.activeAct===2 && !g.inputLocked');
-  await read('g.orbitScene(-1),true');
-  await poll('g.cameraRig.viewIndex===3 && !g.cameraRig.isOrbiting');
-  const slide = 'g.builder.mechanisms.find(m=>m.id==="cloud_slide")';
-  const [to,from] = await read(slide+'.stations.map(p=>g.worldToScreen(p))');
-  await touch('touchStart',from);
-  await poll('g.input.gesture?.mechanism?.id==="cloud_slide"');
-  await touch('touchMove',to);
+  assert.equal(await read('g.levelFlow.isRotatable()'),false);
+  const bar = 'g.builder.mechanisms.find(m=>m.id==="cloud_turn")';
+  const pivot = await read('g.worldToScreen('+bar+'.handle.getWorldPosition(new THREE.Vector3()))');
+  await touch('touchStart',pivot);
+  await poll('g.input.gesture?.mechanism?.id==="cloud_turn"');
+  for(let i=1;i<=9;i++) await touch('touchMove',{x:pivot.x+10*i,y:pivot.y});
   await touch('touchEnd');
   await idle();
-  assert.equal(await read(slide+'.index'),0);
-  await shot('shuttle-touch');
+  assert.equal(await read(bar+'.stepIndex%2'),1);
+  await shot('cloud-turn-touch');
 
   await size(430,430);
   await poll('document.querySelector("#btn-tools").offsetWidth>0');

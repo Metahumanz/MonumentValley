@@ -9,6 +9,6 @@ export function forkRoutes(routes) {
     [8, reroute(routes[7],
       ['-float_barge -tide_arch #float_barge #tower_latch -float_barge core_seal', '-float_barge fb_tile #float_barge core_seal fb_tile -float_barge dry_quay_3'],
       ['#sluice #float_barge #core_arm', '#sluice #float_barge #float_barge #core_arm']), 'dry_pier', 'dry_1'],
-    [10, reroute(routes[9], ['#wind_skiff wind_seat #wind_arm', '#wind_skiff prism_slide']), 'prism_slide', 'wind_seat']
+    [10, reroute(routes[9], ['-wind_gate wind_seat #wind_arm', '-wind_gate prism_slide']), 'prism_slide', 'wind_seat']
   ];
 }

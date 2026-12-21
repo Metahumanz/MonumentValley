@@ -68,7 +68,7 @@ export function browserRoutes(detours, reverse) {
       ['#a3_star_wing goal', '#a3_star_wing @0 @3 goal']);
     routes[9] = reroute(routes[9],
       ['#crown_bar @1', '#crown_bar crown_bar0 crown_bar1 -sun_wheel:far #sun_wheel @1'],
-      ['ferry', '#wind_skiff -wind_skiff ferry'],
+      ['ferry', '-wind_gate #wind_gate ferry'],
       ['high_seal', 'high_seal #paper_fan -paper_fan'],
       ['far_top', '-reed_bar #reed_bar far_top'],
       ['bowl_a', 'landing far_top #reed_bar -reed_bar bowl_a'],

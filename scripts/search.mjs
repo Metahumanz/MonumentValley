@@ -190,7 +190,7 @@ function explore(id) {
   const root=state(capture([]),here());
   function transition(w,a){
     if(!a.control&&!a.wait&&!a.changes) return [w,a.to];
-    const patrolTile = id===6 && leave.has(a.from) ? a.from : '';
+    const patrolTile = id===6 && (a.wait || leave.has(a.from)) ? a.from : '';
     const k=a.control||a.wait?patrolTile+'/'+symbol(a):a.from+'/'+symbol(a);
     if(w.changes.has(k))return w.changes.get(k);
     restore(id,w);
@@ -222,6 +222,7 @@ function explore(id) {
   const live=new Set(terminal);
   for(const n of live) for(const p of n.prev) live.add(p);
   const dead=states.filter(n=>!live.has(n));
+  if(dead.length) console.error('Dead state',dead[0].tile,dead[0].world.key);
   const bypass=[];
   for(const control of events.keys()){
     const reached=new Set([root]);

@@ -1,3 +1,7 @@
+// A symmetric cubic Bezier (control ordinates .24 and .76). The two
+// courts have equal rates at mirrored points without a dead stop.
+const passageTime=t=>t*(.72+t*(.84-.56*t));
+
 // Multi-act visibility switching and isometric slide transitions.
 
 export class ActDirector {
@@ -35,6 +39,7 @@ export class ActDirector {
         }
       }
     }
+    this.cameraRig.setRotatable(this.flow.isRotatable());
     builder.graph.setActiveAct(this.flow.activeAct);
     this.picker.invalidateCache();
     this.input.activeMechanism = null;
@@ -84,13 +89,18 @@ export class ActDirector {
     // water left flags and domes floating after their walls had disappeared.
     const travel = u => Math.max(16,crossing.width()/2+12)*u;
     const pose = t => {
+      // Clear the roof vertically before passing the neighbouring towers.
+      // Reverse the very same motion at the landing.
+      const clock=t;
+      t=passageTime(raft?t:THREE.MathUtils.clamp((t-.16)/.68,0,1));
       const flight = t;
-      const lift = Math.sin(Math.PI * t) ** 2;
+
       const depart = t;
       const arrive = 1 - depart;
       if (raft) {
         prev.group.position.set(26*depart,0,0);
-        next.group.position.set(-26*arrive,0,0);
+        // Leave a clear channel north of the tide switch and stair.
+        next.group.position.set(-26*arrive,0,14*arrive);
       } else if (!orbit) {
         prev.group.position.copy(right).multiplyScalar(-travel(depart));
         next.group.position.copy(right).multiplyScalar(travel(arrive));
@@ -132,7 +142,8 @@ export class ActDirector {
           + rise*dock + .022;
         carrier.position.z = THREE.MathUtils.lerp(start.z, end.z, flight);
       } else {
-        carrier.position.y += .022 + lift * (orbit ? 1.8 : 2.5);
+        const clearance=THREE.MathUtils.smoothstep(Math.min(clock,1-clock),0,.16);
+        carrier.position.y += .022 + clearance*(orbit?2.4:2.15);
         // Clearance on both sides before unfolding, including taller door jambs.
         carrier.userData.spread?.(THREE.MathUtils.smoothstep(t,.21,.39) *
           (1 - THREE.MathUtils.smoothstep(t,.61,.79)));
@@ -140,9 +151,13 @@ export class ActDirector {
       this.ida.group.position.copy(carrier.position);
       rig.orbitAngle = angle * (1-flight);
       crossing.sample(flight,carrier.position);
+      if(!raft){
+        rig.cameraTarget.y+=1.7*THREE.MathUtils.smoothstep(Math.min(clock,1-clock),0,.16);
+        rig._syncCameraPose();
+      }
     };
     pose(0);
-    new TWEEN.Tween({ t:0 }).to({ t:1 }, raft ? 3200 : orbit ? 2650 : 1700)
+    new TWEEN.Tween({ t:0 }).to({ t:1 }, raft ? 3200 : orbit ? 3030 : 2310)
       .onUpdate(({t}) => { if (gen === this.flow._levelGen) pose(t); })
       .onComplete(() => {
         if (gen !== this.flow._levelGen) return;
@@ -169,6 +184,72 @@ export class ActDirector {
       }).start();
   }
 
+  // Both banks stay still relative to the bridge while the traveller
+  // crosses it. Translate the whole tableau back to the next act's local
+  // origin only after the far threshold has actually been reached.
+  walkGallery({builder,prev,next,toAct,entryNodeId,carrier,frameOpts,gen,onComplete,atmosphere}){
+    const rig=this.cameraRig, origin=this.ida.group.position.clone();
+    const dest=builder.graph.pos(entryNodeId).clone();
+    const run=7;
+    const offset=origin.clone().sub(dest);
+    offset.z-=run;
+    next.group.visible=true;
+    next.group.userData.noFrame=false;
+    const crossing=rig.beginCrossing(builder,next,frameOpts);
+    rig.shiftAtmosphere(atmosphere,this.flow.currentLevel);
+    const sea=next.group.children.find(o=>o.userData.isSea);
+    if(sea)sea.visible=false;
+    const sky=next.group.getObjectByName('ScenicVista_'+toAct);
+    if(sky)sky.visible=false;
+    const sections=carrier.userData.gallery;
+    const valid=()=>gen===this.flow._levelGen;
+    const pan=p=>{
+      crossing.sample(p);
+      rig.cameraTarget.addScaledVector(offset,p);
+      rig._syncCameraPose();
+    };
+    const steps=Array.from({length:run+1},(_,i)=>({
+      id:i===run?entryNodeId:i?'gallery-crossing-'+i:this.ida.currentTileId,
+      position:origin.clone().add(new THREE.Vector3(0,0,-i))
+    }));
+    const progress={u:0};
+    const pose=()=>{
+      if(!valid())return;
+      const u=progress.u;
+      next.group.position.copy(offset);
+      next.group.position.z-=14*(1-passageTime(Math.min(1,u)));
+      prev.group.position.z=14*passageTime(Math.max(0,u-1));
+      sections.forEach((leaf,i)=>{
+        const k=THREE.MathUtils.smoothstep(u,i*.102+.07,i*.102+.44)*
+          (1-THREE.MathUtils.smoothstep(u,1+i*.102,1.37+i*.102));
+        leaf.visible=k>.001;
+        leaf.rotation.x=(1-k)*(-Math.PI/2);
+      });
+      pan(u<1 ? .18*passageTime(u) : .82+.18*passageTime(u-1));
+    };
+    const land=()=>{
+      if(!valid())return;
+      if(sky)sky.visible=true;
+      this.setActImmediate(toAct);
+      crossing.sample(1);
+      crossing.finish();
+      this.ida.currentTileId=entryNodeId;
+      this.ida.group.position.copy(dest);
+      this.callbacks.setInputLocked(false);
+      this.input.syncMechanismHandles(false);
+      onComplete?.();
+    };
+    pose();
+    new TWEEN.Tween(progress).to({u:1},980).onUpdate(pose).onComplete(()=>{
+      if(!valid())return;
+      this.ida.walkPath(steps,null,()=>{
+        if(valid())new TWEEN.Tween(progress).to({u:2},980).onUpdate(pose).onComplete(land).start();
+      });
+      new TWEEN.Tween({p:0}).to({p:1},run*320)
+        .onUpdate(({p})=>{if(valid())pan(.18+.64*p);}).start();
+    }).start();
+  }
+
   transitionAct({
     fromAct, toAct, entryNodeId,
     skyTop, skyBottom, haze, hazeAmount, ambientFreq, ambientMode,
@@ -187,6 +268,11 @@ export class ActDirector {
     this.ida.stopImmediate({ keepFacing: true });
     if (this.sound) this.sound.playActTransition();
 
+    if(carrier?.name==='rook' && prev){
+      this.walkGallery({builder,prev,next,toAct,entryNodeId,carrier,frameOpts,gen,onComplete,
+        atmosphere:{skyTop,skyBottom,haze,hazeAmount,ambientFreq,ambientMode}});
+      return;
+    }
     if (carrier && prev) {
       this.rideToAct({ builder, prev, next, toAct, entryNodeId, carrier, frameOpts, gen, onComplete,
         atmosphere: { skyTop, skyBottom, haze, hazeAmount, ambientFreq, ambientMode } });
@@ -292,7 +378,7 @@ export class ActDirector {
         .to({ p: 1 }, duration)
         .onUpdate(() => {
           if (gen !== this.flow._levelGen) return;
-          const p = slideObj.p;
+          const p = passageTime(slideObj.p);
           if (passage) {
             const rig = this.cameraRig;
             rig.orbitAngle = startAngle*(1-p);

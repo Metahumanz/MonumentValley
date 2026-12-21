@@ -35,7 +35,7 @@ function plan(action) {
     if (name==='a2_diverter') {
       const [bird] = g.levelRuntime.puzzleState().at(-2);
       if (m.stepIndex===2 && bird!=='north_roost') patrol = ['dv_c',true];
-      if (m.stepIndex===1 && bird!=='a2_west_hub') patrol = ['a2_south_hold',true];
+      if (m.stepIndex===1 && bird==='a2_south_hold') patrol = ['a2_south_hold',true];
     }
     if (patrol && graph.blocked.has(patrol[0])!==patrol[1]) return null;
   }
