@@ -50,6 +50,9 @@ const switches = new Set(('plate1 plate2 plate a2_seal seal_1 bell_seal prism_bt
 const leave = new Set('hold_plate gate_stone sh_w pil_low_n a2_south_hold dv_c dv_w dv_e a2_west_hub tide_toggle core_lift_top'.split(' '));
 switches.add('sw_corner');
 leave.add('sw_corner');
+switches.add('summit_top');
+leave.add('summit_top');
+switches.add('a3_center_n');
 const signature = () => JSON.stringify([game.activeAct,controls().map(m=>[index(m),!!m.locked]),
   [...graph().blocked].sort(),runtime().puzzleState?.()]);
 function load(id) {

@@ -445,6 +445,25 @@ export class Ida {
     }
   }
 
+  poseClimb(phase, weight) {
+    this.shadow.visible = this.presenceRing.visible = false;
+    for (const leg of this.legs) {
+      // Each half cycle advances the torso by one rung. Hold the stance
+      // foot at a fixed world height while the other passes it.
+      const cycle = (phase / (2*Math.PI) + (leg.side>0 ? .5 : 0)) % 1;
+      const swing = Math.max(0,2*cycle-1);
+      const lift = .25 - .5*cycle + .5*smooth(swing);
+      const release = Math.sin(swing*Math.PI);
+      this.poseLeg(leg,(.173-.086*release)*weight,lift*weight,release);
+      leg.arm.rotation.x = (-2.47+4.1*lift)*weight;
+      leg.arm.rotation.z = leg.side*.14;
+    }
+    this.body.position.x = .023*Math.sin(phase)*weight;
+    this.body.rotation.x = .085*weight;
+    this.hatRig.rotation.x = (-.06-.10*weight);
+    this.cape.rotation.x = -.06*weight;
+  }
+
   resetStride() {
     this.drape(0, 0, 0);
     this.headGroup.rotation.z = 0;
@@ -625,6 +644,7 @@ export class Ida {
       this.shadow.scale.set(1, 1, 1);
       this.shadow.material.opacity = 0.26;
       this.shadow.visible = this.surfaceNormal.y > 0.99;
+      if (graph?.nodes?.get(this.currentTileId)?.ladder) this.poseClimb(0,1);
       if (completedAll && onDone) onDone();
     };
 
@@ -734,6 +754,53 @@ export class Ida {
         return;
       }
 
+      // Rungs carry an upright climber. Clear the lip vertically before
+      // stepping onto the roof, and reverse the same path on descent.
+      const climbFrom = graph?.nodes?.get(curStep.id)?.ladder;
+      const climbTo = graph?.nodes?.get(nextStep.id)?.ladder;
+      if (climbFrom || climbTo) {
+        this.resetStride();
+        continuing = false;
+        this.nextTileId = nextStep.id;
+        this._isCrossingIllusion = false;
+        this.presenceRing.visible = this.shadow.visible = false;
+        const up = to.y > from.y;
+        const low = up ? from : to, high = up ? to : from;
+        const roof = up ? !climbTo : !climbFrom;
+        const base = up ? !climbFrom : !climbTo;
+        const start = this.group.quaternion.clone();
+        const aim = _basisQuat(WORLD_UP,new THREE.Vector3(-1,0,0));
+        const end = nB.y > .99 ? aim : _basisQuat(nB,new THREE.Vector3(0,-1,0));
+        const time = {t:0};
+        const move = new TWEEN.Tween(time).to({t:1},roof ? 540 : 615)
+          .onUpdate(()=>{
+            const t = up ? time.t : 1-time.t;
+            const u = roof ? Math.min(1,t/.47) : base ? Math.max(0,(t-.32)/.68) : t;
+            const step = roof ? smooth(Math.max(0,(t-.47)/.53)) : base ? smooth(Math.min(1,t/.32)) : t;
+            this.group.position.lerpVectors(low,high,step);
+            this.group.position.y = low.y+(high.y-low.y)*u + (roof ? .085*Math.sin(step*Math.PI) : 0);
+            this.group.quaternion.copy(start).slerp(aim,smooth(Math.min(1,time.t*3)))
+              .slerp(end,smooth(Math.max(0,3*time.t-2)));
+            const phase = u*Math.PI*(roof ? 2 : 4);
+            this.poseClimb(phase,base ? Math.min(1,t*4) : roof ? Math.min(1,(1-t)*3) : 1);
+          }).onComplete(()=>{
+            this.group.position.copy(to);
+            this.group.quaternion.copy(end);
+            this.surfaceNormal.copy(nB);
+            this._surfaceForward.set(0,0,1).applyQuaternion(end);
+            this.resetStride();
+            this.shadow.visible = !climbTo && nB.y>.99;
+            this.nextTileId = null;
+            this.currentTileId = steps[++i].id;
+            onEnter?.(steps[i],steps[i-1].id);
+            advance(move);
+          });
+        if (previous) previous.chain(move);
+        else move.start();
+        this._activeTweens = [move];
+        return;
+      }
+
       // 90-degree Curved Gravity Ramp transition (floor <-> wall or wall <-> roof/adjacent wall)
       if (Math.abs(nA.dot(nB)) < 0.2) {
         if (continuing) this.resetStride();
@@ -781,7 +848,8 @@ export class Ida {
               this.group.quaternion.copy(qStart).slerp(qA,smooth(elapsed/pivotMs));
               return;
             }
-            const p = (elapsed-pivotMs)/490;
+            const linear = (elapsed-pivotMs)/490;
+            const p = linear - .22*Math.sin(2*Math.PI*linear)/(2*Math.PI);
             this.group.position.copy(sample(p));
             this.group.quaternion.copy(qA).slerp(qB,normalAt(p*length));
             this._poseSurfaceStride(p,length,sample);
@@ -915,7 +983,7 @@ export class Ida {
         this._uphillYaw = slope[0] === 'x' ? -downhill * Math.PI / 2 : downhill > 0 ? Math.PI : 0;
       }
       this._stairWeight = fromStair ? 1 : 0;
-      if (continuing && Math.abs(angle) > 0.01) {
+      if (continuing && (onStairs || Math.abs(angle) > 1.65) && Math.abs(angle) > .01) {
         continuing = false;
         this.resetStride();
       }
@@ -936,7 +1004,9 @@ export class Ida {
           nextDz = sz;
         }
       }
-      const strideThrough = dx * nextDx + dz * nextDz > 0 && Math.abs(dx * nextDz - dz * nextDx) < 0.001;
+      const corner = !onStairs && next && !stairAt(next.id) && Math.hypot(nextDx,nextDz) > .1 &&
+        Math.abs(dx*nextDx + dz*nextDz) < .001;
+      const strideThrough = corner || dx * nextDx + dz * nextDz > 0 && Math.abs(dx * nextDz - dz * nextDx) < 0.001;
       const contacts = planFootfalls(from, to, graph?.nodes?.get(curStep.id),
         graph?.nodes?.get(nextStep.id), distance, visDy, continuing, strideThrough);
       const beats = contacts.length - 2;
@@ -945,7 +1015,7 @@ export class Ida {
       const projected = Math.sqrt(Math.max(0, 1.5 * (distance ** 2 + visDy ** 2) - .5 * depth ** 2));
       // Keep adjacent risers at the same cadence from either camera side.
       const walkMs = Math.max(onStairs ? Math.hypot(distance,visDy)*375 : 1, projected*FLAT_MS);
-      const turnMs = Math.abs(angle) > .18 ? 52 + Math.abs(angle)*68 : 0;
+      const turnMs = Math.abs(angle) > 1.65 ? 52 + Math.abs(angle)*68 : 0;
       const duration = turnMs + walkMs;
       const initialLook = this.headGroup.rotation.y;
       const lookAhead = nextDx || nextDz
@@ -988,7 +1058,8 @@ export class Ida {
           const ground = onStairs
             ? (support.y + THREE.MathUtils.lerp(prev.y, target.y, f)) * 0.5
             : visDy * p;
-          this.group.rotation.y = yaw + angle * (turnMs ? 1 : smooth(Math.min(1, elapsed / Math.min(105, walkMs / 3))));
+          this.group.rotation.y = yaw + angle * (turnMs ? 1 : smooth(Math.min(1, elapsed / Math.min(155, walkMs / 2))))
+            + (corner ? lookAhead * smooth(Math.max(0,4*u-3)) : 0);
           this.headGroup.rotation.y = (turnMs ? 0 : initialLook * (1 - smooth(Math.min(1, phase))))
             + lookAhead * smooth(Math.max(0, phase - beats + 1));
           this.group.position.lerpVectors(startPos, endPos, p);

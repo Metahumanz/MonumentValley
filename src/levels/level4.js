@@ -2,7 +2,7 @@
 // Two 3-stop stone elevators (lift_a and lift_b, y ∈ [0, 2, 4]) are coupled
 // as an inverse counterweight balance (y_a + y_b = 4):
 // The east shrine raises the west belfry. The clutch seats A at the belfry
-// and transfers control to B and the summit arm. The clutch also raises the final keystone.
+// and transfers control to B and the summit arm. The clutch also lowers the final keystone.
 
 import {
   dome, minaret, pillar, lantern, pressurePlate, toggleCrystal, goalAltar, cypress, banner, water, towerFoot, arch,
@@ -79,7 +79,7 @@ export const level4 = {
 
     // Sunken Golden Keystone at (6, 4, -2) that rises when east_seal is pressed
     const keyGroup = new THREE.Group();
-    keyGroup.position.y = -9.0;
+    keyGroup.position.y = 1.85; // The retracted tower becomes the crossing.
     b.group.add(keyGroup);
     const keyTerrain = b.terrain({ name: 'key', palette: 'gold', baseY: -12, parent: keyGroup });
     // Recess the lateral moulding so the diagonal view along the lift
@@ -87,6 +87,7 @@ export const level4 = {
     keyTerrain.group.scale.x=.78;
     keyTerrain.group.position.x=6*(1-keyTerrain.group.scale.x);
     const keystone = keyTerrain.cell(6, 4, -2, { id: 'keystone' });
+    b.graph.block(keystone);
 
     // ---- 4. Top Terrace (y = 4, z = -6) beyond top_arm at (6, 4, -4)
     rock.cell(6, 3, -4, { walkable: false, palette: 'clay' }); // support pier for top_arm
@@ -113,8 +114,8 @@ export const level4 = {
     const liftA = new Elevator({
       builder: b, id: 'lift_a', position: new THREE.Vector3(3, 0, 2),
       axis: 'y', positions: [0, 2], initialIndex: 0,
-      gripStyle: 'dots', gripDots: 3, orientGrip: true,
-      handlePalette: 'rust', handleOffset: { x: 0.54, y: -.38, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f
+      gripStyle: 'dots', gripDots: 3,
+      handlePalette: 'rust', handleOffset: { x: 0, y: -.38, z: .54 }, handleColor: 0xffd54f
     }).attach();
     liftA.addTile(0, 0, 0, 'lift_a_top', gold, { thickness: 0.34, w:.96, d:.96 });
 
@@ -138,13 +139,17 @@ export const level4 = {
       parent.add(piece);
       return piece;
     }
+    // Teach the split stone at the entrance, before the same joint
+    // reappears on the high return crossing.
+    splitInlay(b.group,-2,2,4,1).visible=true;
+    splitInlay(b.group,1,0,2,-1).visible=true;
     const returnInlays = [splitInlay(liftA.group,0,0,0,1),splitInlay(b.group,6,2,0,-1)];
 
     const liftB = new Elevator({
       builder: b, id: 'lift_b', lockColor: 0x9a4a2c, lockTrim: 0xffdda0, position: new THREE.Vector3(6, 4, -1),
       axis: 'y', positions: [2, 4], initialIndex: 1,
-      gripStyle: 'dots', gripDots: 3, orientGrip: true,
-      handlePalette: 'rust', handleOffset: { x: 0, y: -.38, z: 0.54 }, handleColor: 0xffd54f
+      gripStyle: 'dots', gripDots: 3,
+      handlePalette: 'rust', handleOffset: { x: .51, y: -.34, z: .49, rotY: Math.PI/4 }, handleColor: 0xffd54f
     }).attach();
     liftB.locked = true;
     liftB.addTile(0, 0, 0, 'lift_b_top', gold, { thickness: 0.34, w:.96, d:.96 });
@@ -181,7 +186,7 @@ export const level4 = {
     const topArm = new Rotator({
       builder: b, id: 'top_arm', lockColor: 0x9a4a2c, lockTrim: 0xffdda0, position: new THREE.Vector3(6, 4, -4),
       axis: 'y', steps: 4, initialStep: 0,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dial: true, dialPos: new THREE.Vector3(.47, -.39, .47),
       dialColor: 0x9a4a2c, trimColor: 0xffd54f,
       noRiderMove: true
     }).attach();
@@ -358,6 +363,7 @@ export const level4 = {
         .easing(TWEEN.Easing.Cubic.Out)
         .onComplete(()=>{
           keyRaised=true;
+          g.unblock(keystone);
           keyTerrain.syncNodes();
           topArm.locked=false;
           g.refresh();
@@ -370,6 +376,8 @@ export const level4 = {
       }
     };
 
+    const handleViews = { lift_a:[0,1], lift_b:[0,3], top_arm:[0,3] };
+    for (const m of b.mechanisms) m.handleViews = handleViews[m.id];
     return {
       rotatable: true,
       startNodeId: 'start',

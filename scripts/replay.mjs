@@ -74,6 +74,8 @@ const settle = () => {
 game.loadLevel(1);
 const corner = game.builder.mechanisms.find(m => m.id === 'corner_arm');
 const graph = game.builder.graph;
+corner.step(-1);
+settle();
 corner.step();
 assert.equal(graph.findPath('start', 'arm_s'), null);
 TWEEN.update(TWEEN.now() + 170);
@@ -97,7 +99,7 @@ settle();
 game.restartLevel();
 settle();
 const cornerMid = game.builder.mechanisms.find(m => m.id === 'corner_arm');
-cornerMid.step(2); // step 2 -> step 0 (connects west_app -> arm_w -> arm_c -> arm_s -> south_a)
+cornerMid.step(1); // step 3 -> step 0 (connects west_app -> arm_w -> arm_c -> arm_s -> south_a)
 settle();
 assert.ok(game.builder.graph.findPath('start', 'south_a'));
 game.tapTile('south_a');
@@ -556,7 +558,13 @@ berth(1);
 pullLever('tower_latch');
 TWEEN.update(TWEEN.now()+500);
 assert.ok(tower.inTransit && !canCross());
+const freedBarge = game.builder.mechanisms.find(m=>m.id==='float_barge');
+assert.ok(game.input.canOperateMechanism(freedBarge),'the released tower must not hold the boat');
+freedBarge.goTo(0);
+assert.ok(freedBarge.inTransit && !canCross());
 settle();
+assert.equal(freedBarge.index,0);
+berth(1);
 assert.ok(arch.locked && canCross());
 changeTide();
 assert.ok(!canCross());
@@ -666,7 +674,31 @@ const dragControl = (m, scan, direction = 1, targetIdx = null) => {
   for (const [w,h] of [[320,568],[844,390],[1280,800]]) {
     game._handleResize(w,h);
     game._onFrame(1,0);
-    const grip = m.stations && !m.handle ? m.tiles[0].object : rotate ? m.handle : m.handle.children[0];
+    // Grab stone outside the central strip, in both folded and flat
+    // poses. Cancel each stroke before the normal handle replay.
+    if (m.id==='west_wall' || m.id==='a3_east_wing') {
+      const wide=m.id==='west_wall';
+      const point=m.leaf.localToWorld(new THREE.Vector3(wide ? (before ? -.04 : -.49) : .49,1.52,wide ? (before ? -.94 : .94) : -.225));
+      const at=game.worldToScreen(point);
+      const event=(dx,dy)=>({pointerType:'touch',pointerId:7,clientX:at.x+dx,clientY:at.y+dy,preventDefault(){}});
+      const tip=angle=>game.worldToScreen(new THREE.Vector3(-Math.sin(angle),Math.cos(angle),0).add(m.group.position));
+      const a=tip(m.angles[before]), b=tip(m.angles[after]);
+      const factor=108/Math.hypot(b.x-a.x,b.y-a.y);
+      game.input.onPointerDown(event(0,0));
+      assert.equal(game.input.gesture?.mechanism?.id,m.id,m.id+' stone pickup '+before+' '+w);
+      assert.equal(game.input.gesture.picker.kind,'both');
+      game.input.onPointerMove(event((b.x-a.x)*factor,(b.y-a.y)*factor));
+      assert.equal(m.dragStop,after,m.id+' stone drag '+before+' '+w);
+      game.input.onPointerCancel(event(0,0));
+      settle();
+      assert.equal(m.stepIndex,before);
+      game._onFrame(1,0);
+    }
+    const grip = m._viewHidden
+      ? game.builder.pickers.find(p=>p.mechanism===m && p.kind==='handle' && !p.faceOnly &&
+        !p.opaque && p.object.visible && !p.object.userData.pickDisabled)?.object
+      : m.stations && !m.handle ? m.tiles[0].object : rotate ? m.handle : m.handle.children[0];
+    assert.ok(grip, m.id+' missing visible crank in view '+game.cameraRig.viewIndex);
     const pos = grip.getWorldPosition(new THREE.Vector3());
     if (w === 1280 && m.handle && scan) {
       const dir = game.cameraRig.getCamDir();
@@ -784,7 +816,7 @@ if (audit) audit.trackStone((await import('../src/core/builder.js')).Terrain);
 // Repeat the same touch, camera and motion checks with different dependencies.
 const alternatives = [
   [4, reroute(routes[3], ['m3 @0', 'm3 @3'], ['t1 @3 goal', 't1 goal'])],
-  [5, reroute(routes[4], ['#gear_a #gear_a', '-gear_a -gear_a'])],
+  [5, reroute(routes[4], ['act_portal #gear_a', 'act_portal -gear_a -gear_a -gear_a'])],
   [6, reroute(routes[5], ['#roost_flip', '-roost_flip'], ['#a2_belfry_flip', '-a2_belfry_flip'])],
   [7, reroute(routes[6],
     ['#totem_ferry:1 #totem_ferry:2 nw_tower', '#totem_ferry:1 #totem_ferry:2 -west_wall #west_wall nw_tower'])],
@@ -793,7 +825,7 @@ const alternatives = [
   [8, reroute(routes[7],
     ['#roof_arm', '-roof_arm'],
     ['#core_arm', '-core_arm'],
-    ['#tide_arch #tide_arch #tide_arch', '-tide_arch'])],
+    ['-tide_arch', '#tide_arch #tide_arch #tide_arch'])],
   [8, reroute(routes[7],
     ['#float_barge #tower_latch -float_barge core_seal tide_toggle #float_barge', 'dry_3 #float_barge #tower_latch core_seal tide_toggle'])],
   [9, reroute(routes[8],
@@ -801,9 +833,8 @@ const alternatives = [
     ['a2_top -orr_a', 'a2_top #orr_a'])],
   [10, reroute(routes[9],
     ['#reed_bar', '-reed_bar'],
-    ['#east_reed', '-east_reed'],
-    ['sky_roof #west_reed choir_seal', 'sky_roof #west_reed west_reed0 #sun_wheel choir_seal'],
-    ['#crown_bar #sun_wheel @1', '#crown_bar @1'])]
+    ['#east_reed #sun_wheel -east_hoist', '-east_reed -east_hoist'],
+    ['sky_roof #west_reed choir_seal', 'sky_roof #west_reed west_reed0 #sun_wheel choir_seal'])]
 ];
 // Try wrong stops, abandon a partial crossing or send the ferry away.
 // Every recovery continues from the disrupted state without restarting.
@@ -812,6 +843,7 @@ const recovery = [
   [2, reroute(routes[1], ['plate', 'plate -dual_slider #dual_slider'])],
   [3, reroute(routes[2],
     ['bell_seal', 'bell_seal #palace_arm -palace_arm'],
+    ['-prism_slide prism_btn lift_seal','-prism_slide arm_tip #palace_arm #palace_arm prism_btn arm_tip #palace_arm #palace_arm lift_seal'],
     ['prism_btn', 'prism_btn p1 prism_btn p1 prism_btn'])],
   [4, reroute(routes[3], ['clutch_tile', 'belf_1 -lift_a clutch_tile -lift_b'])],
   [5, reroute(routes[4], ['gb_c', 'gb_c #gear_b -gear_b'])],
@@ -822,7 +854,7 @@ const recovery = [
     ['#west_wall', '#west_wall -west_wall #west_wall'],
     ['-north_wing', '-north_wing #north_wing -north_wing'])],
   [7, reroute(routes[6],
-    ['-a3_west_wing #totem3_ferry:0 #totem3_ferry:2 -a3_east_wing', '#totem3_ferry:0 #totem3_ferry:2 -a3_east_wing #totem3_ferry:0 #totem3_ferry:1 -a3_west_wing'])],
+    ['a3_west_shrine a3_center_n', 'a3_west_shrine a3_court_w a3_center_n #a3_west_wing -a3_west_wing'])],
   [8, reroute(routes[7],
     ['#tower_latch', '#float_barge -float_barge #tower_latch'],
     ['core_seal', 'core_seal #float_barge -float_barge'])],
@@ -834,7 +866,7 @@ const recovery = [
     ['a2_roof_n', 'a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_wall_up1 a2_wall_clutch a2_roof_n'])],
   [9, reroute(routes[8],
     ['a3_cube_face #a3_cube', 'a3_cube_face -a3_cube -a3_cube -a3_cube'],
-    ['a3_wall_seal #a3_cube #a3_cube', 'a3_wall_seal -a3_cube -a3_cube'],
+    ['a3_wall_seal', 'a3_wall_seal #a3_cube -a3_cube'],
     ['a3_wu1 #a3_cube', 'a3_wu1 -a3_cube -a3_cube -a3_cube'],
     ['a3_spire_roof -a3_cube', 'a3_spire_roof #a3_cube #a3_cube #a3_cube'])],
   [10, reroute(routes[9],
@@ -843,7 +875,8 @@ const recovery = [
     ['far_top', '-reed_bar #reed_bar far_top'],
     ['bowl_a', 'landing far_top #reed_bar -reed_bar bowl_a'],
     ['choir_seal -west_reed #east_reed', 'choir_seal #east_reed -west_reed gallery choir_seal #west_reed -west_reed'],
-    ['#crown_bar #sun_wheel @1', '#crown_bar -sun_wheel @1 #sun_wheel #sun_wheel'],
+    ['#crown_bar @1', '#crown_bar -sun_wheel @1 #sun_wheel'],
+    ['north_seal crown_bar1', 'north_seal -east_reed #east_reed crown_bar1'],
     ['reed_key_0 #sun_wheel summit_top', 'reed_key_0 -sun_wheel @0 #sun_wheel #sun_wheel @1 north_seal reed_key_0 summit_top'],
     ['shuttle', '#cloud_slide -cloud_slide shuttle'])]
 ];
@@ -1050,6 +1083,12 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
           for (const nbId of node.neighbors) {
             if (nid >= nbId || lvlGraph.isPortal(nid, nbId) || !lvlGraph.isLinked(nid, nbId)) continue;
             const nb = lvlGraph.nodes.get(nbId);
+            if (node.ladder || nb.ladder) {
+              const d = node.position.clone().sub(nb.position);
+              assert.ok(Math.abs(d.z)<1e-6 && Math.abs(d.x)<=.82 &&
+                (Math.abs(d.y)===1 || Math.abs(d.y)===.5), 'Disconnected ladder '+node.id+' -> '+nb.id);
+              continue;
+            }
             if ((node.normal && node.normal.y < 0.99) || (nb.normal && nb.normal.y < 0.99)) continue;
             const dy = nb.position.y - node.position.y;
             if (Math.abs(dy) < 0.9) continue;
@@ -1099,7 +1138,10 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         }
         if (game.activeAct === 3) {
           assert.equal(control('east_hoist').index + control('summit').index, 1);
-          assert.equal(lvlGraph.blocked.has('reed_key_0'), !visited.has('north_seal'));
+          const withdrawn=control('east_reed').stepIndex%2===1;
+          assert.equal(lvlGraph.blocked.has('gallery_end'),withdrawn || control('sun_wheel').stepIndex!==2);
+          assert.equal(lvlGraph.blocked.has('reed_key_0'), !visited.has('north_seal') || !withdrawn);
+          for (const tile of ['gallery_end','reed_key_0']) assert.ok(control('east_reed').isBlockedByRider(tile));
           assert.equal(control('east_reed').locked, !visited.has('choir_seal'));
           assert.equal(lvlGraph.blocked.has('gallery'), !!(control('west_reed').stepIndex%2));
           assert.ok(control('west_reed').isBlockedByRider('gallery'));
@@ -1111,7 +1153,7 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
             assert.equal(lvlGraph.blocked.has(tile), control('sun_wheel').stepIndex!==1);
             assert.ok(control('sun_wheel').isBlockedByRider(tile));
           }
-          assert.ok(Math.abs(lvlGraph.pos('sky_roof').y-lvlGraph.pos('lip').y-.5)<1e-5);
+          assert.ok(Math.abs(lvlGraph.pos('sky_roof').y-lvlGraph.pos('lip').y)<1e-5);
           assert.ok(control('sun_wheel').isBlockedByRider('north_seal'));
           if (here()==='summit_top') assert.ok(crossedElbow);
         }
@@ -1132,8 +1174,10 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
           assert.ok(game.ida.surfaceNormal.dot(panel.normal)>.9999);
         }
         const wing=mechanisms.find(m=>m.id==='a3_star_wing');
+        if (token==='a3_wall_seal') assert.ok(west,'wall plate must recall the upper drum');
+        if (token==='a3_north_pier') assert.ok(!wing.isOpen,'dismount must return the leaf');
         const rotor=mechanisms.find(m=>m.id==='a3_astro');
-        const aligned=!wing.isOpen && rotor.stepIndex%2===0;
+        const aligned=!wing.isOpen && rotor.stepIndex%2===1;
         assert.equal(lvlGraph.isLinked('a3_north_pier','a3_crown_opt'),aligned && game.cameraRig.viewIndex===3);
         assert.equal(Math.abs(lvlGraph.pos('a3_crown_opt').y-9)<.01,aligned);
       }
@@ -1289,11 +1333,32 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
       if (id === 6 && token === 'a2_m3') {
         assert.equal(mechanisms.find(m => m.id === 'a2_belfry_flip').locked, true);
       }
+      if (id===1 && token==='plate1') {
+        assert.equal(lvlGraph.isLinked('opt_land','t1'),false);
+        assert.ok(lvlGraph.isLinked('west_app','west_s'));
+      }
+      if (id===2 && token==='arm_c') {
+        assert.ok(lvlGraph.isLinked('high_w1','arm_w'));
+        assert.equal(lvlGraph.findPath('arm_c','sanc_1'),null);
+      }
+      if (id===3 && token==='-prism_slide') {
+        assert.ok(Math.abs(lvlGraph.pos('arm_return').y)<.001);
+        assert.equal(lvlGraph.isLinked('arm_c','arm_return'),true);
+        if (mechanisms.find(m=>m.id==='palace_arm').stepIndex===0)
+          assert.ok(lvlGraph.findPath('land_e','prism_btn').includes('arm_return'));
+      }
+      if (id===3 && token==='prism_btn') {
+        assert.deepEqual(lvlGraph.findPath('start','prism_btn'),['start','p1','south_a','prism_btn']);
+        assert.equal(lvlGraph.isLinked('south_a','seal_1'),false);
+      }
       if (id === 3 && token === 'seal_1') {
         assert.equal(lvlGraph.findPath('start', 'prism_btn'), null, 'submerged prism court must stay inaccessible');
       }
-      if (id === 3 && here() === 'bell_seal') {
-        assert.deepEqual(lvlGraph.findPath('start', 'prism_btn'), ['start', 'p1', 'prism_btn']);
+      if (id === 3 && token === 'bell_seal') {
+        assert.ok(lvlGraph.blocked.has('arm_return'));
+        assert.ok(lvlGraph.pos('arm_return').y < -1);
+
+        assert.equal(lvlGraph.findPath('start', 'prism_btn'),null,'bell alone must not open prism path');
         assert.equal(lvlGraph.findPath('east_b', 'lift_seal'), null, 'prism must redirect the portal');
         assert.equal(lvlGraph.findPath('north_b', 'north_lift_top'), null, 'one beacon is insufficient');
       }
@@ -1337,6 +1402,8 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
       if (id === 8 && (token === 'high_seal' || token === '#gate_mid')) {
         const mid = mechanisms.find(m => m.id === 'gate_mid');
         assert.ok(!mid.locked);
+        assert.equal(lvlGraph.blocked.has('l3'),mid.index===1);
+        assert.ok(mid.isBlockedByRider('l3'));
         assert.equal(mid.index + mechanisms.find(m => m.id === 'gate_bridge').index, 1);
       }
 
@@ -1465,7 +1532,7 @@ game.reframe(game.levelRuntime.frame || {}, 0);
       `Ch5 Act2 View3 a2_mid occluded by ${s.name}`);
   }
 }
-// Verify Chapter 6 live patrolling escape vs cut-off trapping in both Acts
+// A player may leave any junction alone indefinitely.
 {
   game.loadLevel(6, { showCurtain: false });
   settle();
@@ -1485,45 +1552,35 @@ game.reframe(game.levelRuntime.frame || {}, 0);
   const guide = game.builder.acts.get(1).group.children.find(o=>o.name==='Crow' && o.position.x===1);
   const torso = guide.getObjectByName('CrowTorso');
   assert.equal(torso.rotation.x,0);
-  // Leave shuttle connected past pause window: Crow #1 walks back off and gate_stone drops
-  advance(2.2);
-  assert.ok(torso.rotation.x>.1 && guide.position.z===4, 'Crow leans before departing');
-  assert.ok(game.input.canOperateMechanism(shuttle) && !g6.blocked.has('gate_stone'));
-  advance(.6);
-  assert.equal(torso.rotation.x,0);
-  assert.ok(g6.blocked.has('gate_stone'), 'Crow #1 must walk back off hold_plate if shuttle stays connected');
-  // Wait for Crow #1 to patrol back onto hold_plate, then cut off shuttle -> stays trapped!
-  advance(1.2);
-  assert.ok(!g6.blocked.has('gate_stone'), 'Crow #1 should patrol back onto hold_plate');
+  advance(60);
+  assert.ok(g6.blocked.has('hold_plate') && !g6.blocked.has('gate_stone'));
   shuttle.step(-1); settle();
   advance(4.2);
   assert.ok(!g6.blocked.has('gate_stone'), 'Crow #1 must remain trapped on hold_plate when shuttle is pulled away');
   assert.equal(torso.rotation.x,0, 'Do not signal a return with a broken path');
 
-  // Act II: Crow B and Crow A escape if connected, stay trapped if cut off
   game.setActImmediate(2);
   const liftA = game.builder.mechanisms.find(m => m.id === 'a2_lift_a');
   const div = game.builder.mechanisms.find(m => m.id === 'a2_diverter');
   const flip2 = game.builder.mechanisms.find(m => m.id === 'a2_belfry_flip');
   assert.ok(div.locked);
-  liftA.step(1); settle();
-  assert.ok(div.locked);
-  // Leave Lift A up past pause -> Crow B walks back onto a2_lb_tile, then cycles back to a2_west_hold
-  advance(2.8);
-  assert.ok(g6.blocked.has('a2_lb_tile'), 'Crow B must walk back onto a2_lb_tile if lift stays down');
-  advance(1.2);
-  liftA.step(-1); settle(); // Trap Crow B on a2_west_hold!
+  liftA.step(1); settle(); advance(60);
+  assert.ok(!g6.blocked.has('a2_lb_tile') && div.locked);
+  assert.ok(g6.blocked.has('a2_south_hold'));
+  assert.ok(Math.abs(g6.pos('a2_south_hold').y)<.001);
+  liftA.step(-1); settle();
   assert.ok(!div.locked);
-  div.step(1); settle(); // E-W: Crow A boards dv_c
-  div.step(1); settle(); // North-south still gives the crow a return path.
-  assert.ok(flip2.locked && g6.blocked.has('a2_south_hold'), 'A temporary stop must not power the bridge');
-  advance(2.8);
-  assert.ok(flip2.locked && !g6.blocked.has('a2_south_hold'), 'Crow A must walk back off the seal');
-  advance(3.0); // Wait for Crow A to patrol back onto a2_south_hold via update loop
-  assert.ok(flip2.locked && g6.blocked.has('a2_south_hold'), 'Crow A cycles back onto a2_south_hold');
-  div.step(1); settle(); // Turn E-W to cut off Crow A's retreat -> trapped permanently!
-  advance(4.2);
-  assert.equal(flip2.locked, false, 'Trapped Crow A + trapped Crow B must keep a2_belfry_flip unlocked');
+  assert.ok(!g6.blocked.has('a2_south_hold'));
+  assert.ok(Math.abs(g6.pos('a2_south_hold').y-2)<.001);
+  div.step(1); settle(); advance(60);
+  assert.ok(g6.blocked.has('dv_c'));
+  div.step(1); settle(); advance(60);
+  assert.equal(game.levelRuntime.puzzleState()[6][0],'north_roost');
+  assert.ok(flip2.locked && !g6.blocked.has('a2_south_hold'));
+  div.step(-1); settle(); div.step(-1); settle(); advance(60);
+  assert.ok(g6.blocked.has('a2_south_hold') && flip2.locked);
+  div.step(1); settle(); advance(60);
+  assert.ok(!flip2.locked);
 }
 
 game.teardownLevel();

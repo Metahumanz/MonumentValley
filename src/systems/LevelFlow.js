@@ -1,6 +1,5 @@
 // Level lifecycle, walking orchestration, orbit viewpoint sync, victory, and subtree disposal.
 
-import { installParapets } from '../core/parapets.js';
 import { Builder, prepareRigidParts } from '../core/builder.js';
 import { setAtmosphere } from '../core/materials.js';
 import { buildScenicVista } from '../core/vista.js';
@@ -188,7 +187,6 @@ export class LevelFlow {
     this.levelRuntime = data.build(this.builder, ctx) || {};
     this.builder.terrains.forEach(t => t.build());
     this.builder.bindPortalPickers();
-    installParapets(this.builder,this.cameraRig,theme.shadow || 0x5f514c);
     if (this.levelRuntime.initialAct) this.setActImmediate(this.levelRuntime.initialAct);
     this.builder.graph.refresh();
     const initView = { camDir: this.cameraRig.getCamDir(), orbitAngle: this.cameraRig.orbitAngle };
@@ -355,7 +353,7 @@ export class LevelFlow {
           }
           this.levelRuntime.onEnterNode?.(step.id, prevId);
           const owner = graph.nodes.get(step.id)?.owner;
-          if (owner && graph.nodes.get(prevId)?.owner !== owner &&
+          if (owner?.autoStepOnBoard && graph.nodes.get(prevId)?.owner !== owner &&
               owner.tiles.some(tile => tile.id === step.id && tile.gimbal)) {
             owner.step();
           }

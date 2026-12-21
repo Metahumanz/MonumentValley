@@ -71,6 +71,19 @@ class MechanismBase {
     this._applyHandleVisibility({ animate, cueUnlock: false });
   }
 
+  // A rear view hides the fitting only. The exposed moving stone can
+  // still be dragged and a second crank can have its own mounting face.
+  updateHandleView(view) {
+    if (!this.handle || !this.handleViews) return;
+    const hidden = !this.handleViews.includes(view);
+    this.handle.userData.pickDisabled = hidden;
+    if (hidden || this._viewHidden) {
+      this.handle.visible = !hidden && !this._handleHidden;
+      if (this._lockCap) this._lockCap.visible = !hidden && this._capShown;
+    }
+    this._viewHidden = hidden;
+  }
+
   _applyHandleVisibility({ animate = false, cueUnlock = false } = {}) {
     const shouldHide = this._locked || this._riderBlocked;
     const showLockCap = this._locked;

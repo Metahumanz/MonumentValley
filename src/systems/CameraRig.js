@@ -412,12 +412,15 @@ export class CameraRig {
 
   // The incoming court moves several screen widths during a crossing.
   // Measure its landing, never the transient offset of either court.
-  beginCrossing(builder, next, opts) {
+  beginCrossing(builder, next, opts, ride = null) {
     this.stopTween();
     const from = this.cameraTarget.clone();
     let fromZoom = this.camera.zoom;
     let frame = this.computeStableFrame(builder,next.id,opts,0);
     let toZoom = FRUSTUM / frame.zoom;
+    // Interpolate the rider's screen position, not just the camera's
+    // world target. Turning the camera must not swing the rider back.
+    const left = ride && ride.start.clone().sub(from).dot(this.getCamRight());
     const path = this.crossing = {
       width: () => FRUSTUM * this.aspect / Math.min(fromZoom,toZoom),
       resize: () => {
@@ -434,10 +437,15 @@ export class CameraRig {
           next.group.updateMatrixWorld(true);
         }
       },
-      sample: (p, focus = null, lift = 0) => {
+      sample: (p, focus = null) => {
         this.cameraTarget.lerpVectors(from,frame.target,p);
-        if (focus) this.cameraTarget.lerp(focus,lift*.55);
-        this.camera.zoom = THREE.MathUtils.lerp(fromZoom,toZoom,p)*(1+.16*lift);
+        this.camera.zoom = THREE.MathUtils.lerp(fromZoom,toZoom,p);
+        if (ride && focus) {
+          const right = this.getCamRight();
+          const endX = ride.end.clone().sub(frame.target).dot(getCamRight(0));
+          const x = THREE.MathUtils.lerp(left*fromZoom,endX*toZoom,p)/this.camera.zoom;
+          this.cameraTarget.addScaledVector(right,focus.clone().sub(this.cameraTarget).dot(right)-x);
+        }
         this.camera.updateProjectionMatrix();
         this._syncCameraPose();
       },

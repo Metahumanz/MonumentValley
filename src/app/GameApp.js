@@ -309,7 +309,10 @@ export class GameApp {
         : null;
       for (const m of builder.mechanisms) {
         moving ||= m.isBusy || m.moving || m._shaking;
-        if (m.update && m.group.parent?.visible !== false) m.update(viewInfo);
+        if (m.update && m.group.parent?.visible !== false) {
+          m.update(viewInfo);
+          m.updateHandleView?.(this.cameraRig.viewIndex);
+        }
       }
       for (const fn of builder.animators) {
         fn(t);

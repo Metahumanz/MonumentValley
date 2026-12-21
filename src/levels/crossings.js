@@ -90,6 +90,31 @@ export function risingWalk(b, act, name, palette, cells, color = 0xffcf70) {
   return { ids, move, group:parent };
 }
 
+// One side of a counterweight exchange starts as a real, usable path.
+// Disconnect before motion. Reconnect only when the stone is back at grade.
+export function retractingPier(b, act, id, x, y, z, palette, depth=1.65) {
+  const parent=new THREE.Group();
+  (act ? b.acts.get(act).group : b.group).add(parent);
+  const deck=b.terrain({name:id,act,parent,palette,baseY:-7});
+  deck.cell(x,y,z,{id});
+  const trim=b.get('gold').material;
+  for (const side of [-1,1]) {
+    part(parent,new THREE.BoxGeometry(.064,.018,.5),trim,x+side*.375,y+.009,z);
+  }
+  function move(t,settled) {
+    const amount=THREE.MathUtils.clamp(t,0,1);
+    const hidden=!settled || amount>.00001;
+    if (hidden && !b.graph.blocked.has(id)) b.graph.block(id);
+    parent.userData.pickDisabled=hidden;
+    parent.position.y=-depth*amount;
+    if (settled) {
+      deck.syncNodes();
+      if (!hidden && b.graph.blocked.has(id)) b.graph.unblock(id);
+    }
+  }
+  return {id,move,parent,depth};
+}
+
 // Append a follower without replacing another load or clutch on this axis.
 export function followDrive(drive, tiles, update) {
   const supports = drive.supportsTile;
@@ -170,51 +195,21 @@ export function passageDeck(parent, mode, palette, x, y, z) {
     deck.userData.spread(0);
     part(deck, new THREE.BoxGeometry(.62,.08,.76), palette.material, 0, -.26, 0);
   } else {
-    // Two hinged fans stow inside the plinth. Rook feathers sweep back,
-    // while the palace panels follow the pleats of the folding walls.
-    const rook = mode === 'rook';
-    const silk = glow(rook ? 0x433458 : 0xffe6d0);
-    const fold = glow(rook ? 0x73608a : 0xdf9d90);
-    const fans = [];
-    for (const side of [-1,1]) {
-      const hinge = new THREE.Group();
-      hinge.position.set(.44*side,-.24,0);
-      deck.add(hinge);
-      const fan = new THREE.Group();
-      hinge.add(fan);
-      for (let i=0; i<4; i++) {
-        const blade = new THREE.Group();
-        blade.position.z = (i-1.5)*.19;
-        blade.rotation.y = side*((1.5-i)*.16 + (rook ? .33 : 0));
-        blade.rotation.x = (i%2 ? -1 : 1)*.32;
-        fan.add(blade);
-        const span = rook ? 1.23-i*.17 : 1.06-Math.abs(1.5-i)*.14;
-        const strip = (w,h,d,mat,x,y) =>
-          part(blade,new THREE.BoxGeometry(w,h,d),mat,side*x,y,0);
-        strip(span,.064,.22,i%2 ? fold : silk,span*.5,0);
-        strip(.065,.076,.222,trim,span-.0325,0);
-        strip(span,.02,.022,trim,span*.5,.036);
-      }
-      fans.push({side,hinge,fan});
-    }
-    deck.userData.spread = amount => {
-      for (const {side,hinge,fan} of fans) {
-        hinge.visible = amount > .001;
-        fan.scale.x = amount;
-        hinge.rotation.z = side*(-1.23+amount*1.48);
-      }
+    // A telescoping lantern. Its brass waist stays inside the deck footprint.
+    const foot = new THREE.Group();
+    deck.add(foot);
+    const ring = (parent,r,h,y,mat,sides=8) => {
+      const collar = part(parent,new THREE.CylinderGeometry(r,r,h,sides),mat,0,y,0);
+      collar.rotation.y = Math.PI/8;
     };
+    ring(deck,.49,.085,-.30,trim);
+    ring(deck,.415,.36,-.49,palette.material);
+    ring(foot,.448,.09,0,trim);
+    ring(foot,.376,.16,-.12,palette.material);
+    ring(foot,.25,.055,-.225,trim);
+    part(foot,new THREE.OctahedronGeometry(.145),glow(0xffe5aa),0,-.34,0);
+    deck.userData.spread = amount => { foot.position.y = -.40-.25*amount; };
     deck.userData.spread(0);
-    part(deck, new THREE.BoxGeometry(1.04,.16,1.04), palette.material, 0, -.54, 0);
-    part(deck, new THREE.BoxGeometry(.78,.22,.78), palette.material, 0, -.72, 0);
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        part(deck, new THREE.BoxGeometry(.09,.07,.09), trim, sx*.42, .018, sz*.42);
-      }
-    }
-    for (const side of [-1, 1]) {
-      part(deck, new THREE.BoxGeometry(.06,.055,.88), trim, .41*side,.012,0);
-    }
   }
   return deck;
 }

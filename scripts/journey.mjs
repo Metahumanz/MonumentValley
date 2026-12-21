@@ -26,19 +26,23 @@ function plan(action) {
   const [name,station] = action.slice(1).split(':');
   const m = g.builder.mechanisms.find(m=>m.id===name);
   if (!g.input.canOperateMechanism(m)) return null;
-  // Wait for the patrol to reach the crossing, including a second
-  // circuit if we arrived late. The birds keep running on real time.
+  // Verify each delivery stays put until the next player action.
   let patrol;
   if (g.currentLevel.id===6) {
     if (action==='-east_shuttle') patrol = ['hold_plate',true];
     if (action==='-rook_pillar') patrol = ['pil_low_n',false];
     if (action==='-a2_lift_a') patrol = ['a2_lb_tile',false];
-    if (name==='a2_diverter' && m.stepIndex!==1) {
-      patrol = [m.stepIndex===2 ? 'dv_c' : 'a2_south_hold',true];
+    if (name==='a2_diverter') {
+      const [bird] = g.levelRuntime.puzzleState().at(-2);
+      if (m.stepIndex===2 && bird!=='north_roost') patrol = ['dv_c',true];
+      if (m.stepIndex===1 && bird!=='a2_west_hub') patrol = ['a2_south_hold',true];
     }
     if (patrol && graph.blocked.has(patrol[0])!==patrol[1]) return null;
   }
-  const from = (m.handle || m.tiles[0].object).getWorldPosition(new THREE.Vector3());
+  const grip = m._viewHidden ? g.builder.pickers.find(p=>p.mechanism===m && p.kind==='handle' &&
+    !p.faceOnly && !p.opaque && p.object.visible && !p.object.userData.pickDisabled)?.object : m.handle;
+  if (!grip && !m.stations) return null;
+  const from = (grip || m.tiles[0].object).getWorldPosition(new THREE.Vector3());
   const {x,y} = g.worldToScreen(from);
   const sign = action.startsWith('-') ? -1 : 1;
   let dx, dy, stop;
@@ -64,8 +68,7 @@ function plan(action) {
   return {x,y,dx:dx*travel,dy:dy*travel,grip:name,stop,patrol};
 }
 
-// Require a complete missed window, not just a slow drag. Only sample
-// once the bird has landed and the control is available to the player.
+// A long pause must preserve the delivered bird and the open route.
 function observePatrol(grip, tile) {
   const g = window.gameInstance;
   const mechanism = g.builder.mechanisms.find(m=>m.id===grip);
@@ -224,17 +227,19 @@ export async function playJourney(cdp,url,dir) {
         if (process.env.MV_LATE_PATROL && point.patrol) {
           const [tile,occupied] = point.patrol;
           const trail = [];
-          for (const phase of ['ready','away','back']) {
+          for (const phase of ['ready','later']) {
+            if (phase==='later') await wait(3500);
             const key = checkpoint+'-'+phase;
             const row = await until(key,async()=>{
               const s = await read(`(${observePatrol})(${JSON.stringify(point.grip)},${JSON.stringify(tile)})`);
-              return s && s.occupied===(phase==='away' ? !occupied : occupied) && s;
+              return s && s.occupied===occupied && s;
             });
             trail.push(row);
             appendFileSync(file('patrol.jsonl'),JSON.stringify({key,tile,...row})+'\n');
             await capture(key);
           }
           for (const row of trail) {
+            assert.deepEqual(row.birds,trail[0].birds);
             assert.equal(row.stop,trail[0].stop);
             assert.equal(row.player,trail[0].player);
           }

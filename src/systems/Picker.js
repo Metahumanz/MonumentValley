@@ -40,7 +40,7 @@ export class Picker {
     if (!p || !p.object) return false;
     if (activeAct && p.act && p.act !== activeAct) return false;
     if (p.object.userData && p.object.userData.pickDisabled) return false;
-    if (p.kind === 'handle' && (p.object.visible === false || (p.mechanism && p.mechanism._handleHidden))) {
+    if (p.kind === 'handle' && (p.ref?.userData?.pickDisabled || p.object.visible === false || (p.mechanism && p.mechanism._handleHidden))) {
       return false;
     }
     // Traverse ancestors only: invisible tile hitboxes remain pickable unless an ancestor is hidden or pickDisabled.
@@ -74,7 +74,7 @@ export class Picker {
     let best = null;
     let bestDist = maxDist;
     for (const p of builder.pickers) {
-      if (p.faceOnly || !this.isPickerActive(p, activeAct) || p.kind !== 'handle') continue;
+      if (p.faceOnly || p.opaque || !this.isPickerActive(p, activeAct) || p.kind !== 'handle') continue;
       if (!p.mechanism || p.mechanism.locked || p.mechanism._handleHidden) continue;
       p.object.getWorldPosition(wp);
       const sc = this.worldToScreen(wp);
@@ -127,6 +127,12 @@ export class Picker {
     const hit = this.pickSurface(options);
     const { builder, activeAct = 0, clientX, clientY, isTouch } = options;
     if (!builder || clientX == null || clientY == null) return hit;
+    // Walking tests deliberately look through unreachable paving. A drag
+    // instead starts on the visible solid, including reliefs and side faces.
+    if (hit?.picker.kind !== 'handle' || !hit.distance) {
+      const body = this.pickBody(builder, activeAct, hit);
+      if (body) return body;
+    }
     // A hollow dial centre may hit the floor beneath it. Keep the tap
     // result intact while assigning drags within the hub to the dial.
     const cell = this.domElement.getBoundingClientRect().height * this.camera.zoom /
@@ -135,6 +141,29 @@ export class Picker {
     if (!hub || hub.picker === hit?.picker) return hit;
     hub.tap = hit?.tap || (hit?.picker.ref?.userData?.tileId ? hit.picker.ref : null);
     return hub;
+  }
+
+  pickBody(builder, activeAct, hit) {
+    let best = null;
+    for (const m of builder.mechanisms || []) {
+      if (m.locked || m._handleHidden || !m.beginDrag || (activeAct && m.act && m.act !== activeAct)) continue;
+      const root = m.leaf || m.group;
+      if (!root?.visible || !this.isPickerActive({object:root}, activeAct)) continue;
+      const solid = this.raycaster.intersectObject(root,true).find(h =>
+        h.object.visible && h.object.material?.visible && h.object.isMesh && this.isPickerActive({object:h.object},activeAct));
+      if (!solid || (best && best.distance <= solid.distance)) continue;
+      best = {picker:{kind:'both',object:root,mechanism:m,ref:root},point:solid.point,distance:solid.distance};
+    }
+    if (!best || (hit?.distance && best.picker.mechanism === hit.picker.mechanism)) return null;
+    if (hit?.distance > 0 && hit.distance + .06 < best.distance) return null;
+    for (const t of builder.terrains || []) {
+      if (!t.group.visible || !this.isPickerActive({object:t.group},activeAct)) continue;
+      if (this.raycaster.intersectObjects(t.group.children,false).some(h =>
+        h.object.visible && h.distance + .025 < best.distance)) return null;
+    }
+    // Preserve a real tap, never turn an expanded proximity hit into a walk.
+    if (hit?.distance > 0) best.picker.ref = hit.picker.ref;
+    return best;
   }
 
   pickSurface({ builder, activeAct = 0, idaTileId = null, clientX = null, clientY = null, isTouch = false } = {}) {
@@ -187,6 +216,11 @@ export class Picker {
         while (o && !this._pickerMap.has(o)) o = o.parent;
         const p = o ? this._pickerMap.get(o) : null;
         if (p && p.kind === 'handle') {
+          if (p.opaque) {
+            if (h.distance > topDist + .05) continue;
+            if (central && central.distance <= h.distance + .05) return central;
+            return { picker:p, distance:h.distance, point:h.point };
+          }
           if (p.faceOnly) {
             if (central?.picker.mechanism === p.mechanism) return central;
             if (p.mechanism.locked || h.distance > topDist + .05) continue;

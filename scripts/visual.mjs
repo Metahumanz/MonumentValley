@@ -39,6 +39,17 @@ export async function captureViews(cdp, dir) {
     writeFileSync(join(dir,'layout.json'),JSON.stringify(layout,null,2));
   }
   const routes = process.env.MV_MOTION && browserRoutes(pointer && process.env.MV_DETOURS, process.env.MV_REVERSE);
+  // Keep notch-by-notch coverage in replay. Demonstrate the continuous
+  // stroke on straight rails and the rider's half-turn in the review film.
+  if (movie && pointer && routes && !process.env.MV_DETOURS && !process.env.MV_REVERSE) {
+    routes[1]=routes[1].replace('#dual_slider #dual_slider','#dual_slider:2');
+    routes[6]=routes[6].replace('inner_c #totem2_ferry:1 #totem2_ferry:2','inner_c #totem2_ferry:2')
+      .replace('#totem3_ferry:0 #totem3_ferry:2','#totem3_ferry:2')
+      .replace('inner_c #totem2_ferry:1 #totem2_ferry:3','inner_c #totem2_ferry:3');
+    routes[7]=routes[7].replace('#float_barge #float_barge','#float_barge:2')
+      .replace('-float_barge -float_barge','-float_barge:0');
+    routes[9]=routes[9].replace('#wind_arm #wind_arm','#wind_arm:half');
+  }
   for (let id = 1; id <= 10; id++) {
     if (process.env.MV_CHAPTERS && !process.env.MV_CHAPTERS.split(',').includes(String(id))) continue;
     if (process.env.MV_MOTION) {
@@ -417,9 +428,9 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
   async function drag(m, action, station) {
     if (!live) g._onFrame(time,0);
     const rotate = m.dragMode === 'rotate';
-    const alternate = station === 'upper' || station === 'far';
+    const alternate = station === 'upper' || station === 'far' || (m.id==='a3_cube' && m._viewHidden);
     if (alternate) station = undefined;
-    const grip = alternate ? g.builder.pickers.find(p => p.kind === 'handle' && !p.faceOnly && p.mechanism === m && p.object !== m.handle).object :
+    const grip = alternate ? g.builder.pickers.find(p => p.kind === 'handle' && !p.faceOnly && !p.opaque && p.mechanism === m && p.object !== m.handle).object :
       m.stations && !m.handle ? m.tiles[0].object : m.handle;
     const face = g.builder.pickers.find(p => p.mechanism === m && p.faceOnly && p.ref===grip);
     const from = face && probe
@@ -431,7 +442,9 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     let dy = 0;
     let end;
     if (rotate) {
-      end = (m.stepIndex+sign+m.steps)%m.steps;
+      const turns = station==='half' ? 2 : 1;
+      dx *= turns;
+      end = (m.stepIndex+sign*turns+m.steps)%m.steps;
     } else {
       const stops = m.stations || m.positions;
       end = station !== undefined ? Number(station) : stops.length === 2 ? 1-m.index : m.index+sign;
@@ -469,8 +482,9 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       return end;
     }
     const threshold = 14 / Math.hypot(dx,dy);
-    for (let j=0;j<=8;j++) {
-      finger('move',start.x+dx*(threshold+j/8),start.y+dy*(threshold+j/8));
+    const samples = station==='half' ? 14 : 8;
+    for (let j=0;j<=samples;j++) {
+      finger('move',start.x+dx*(threshold+j/samples),start.y+dy*(threshold+j/samples));
       g.syncRider();
       if (j===4) stroke('drag');
       if (live) await new Promise(resolve=>setTimeout(resolve,20));
@@ -501,6 +515,8 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     // subsequent tap can recover from a missed landing and hide the miss.
     const crossing = /^act[12]?_portal$/.test(action);
     const act = g.activeAct + (crossing ? 1 : 0);
+    const headingError = () => Math.abs(Math.atan2(Math.sin(g.cameraRig.orbitAngle),Math.cos(g.cameraRig.orbitAngle)));
+    let remaining = headingError();
     const landing = crossing ? g.levelRuntime.actEntries?.[act]?.entryNodeId ?? 'a'+act+'_entry' :
       /^[a-z]/.test(action) ? g.builder.graph.getPortalTarget(action) || action : null;
     let control, stop;
@@ -511,6 +527,15 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         const pose = mechanisms.filter(m => m.act===g.activeAct).map(m => m.id+'='+(m.stepIndex ?? m.index));
         throw Error('Tap on '+action+' expected '+[act,landing]+' got '+[g.activeAct,tile]+
           ' (chapter '+id+', step '+step+', view '+g.cameraRig.viewIndex+', '+pose.join(', ')+')');
+      }
+      if (action==='a3_wall_seal' && g.cameraRig.viewIndex===1 && mechanisms.find(m=>m.id==='a3_cube').stepIndex!==3) {
+        // Unaligned upper drum, directly in front of the lower astrolabe.
+        const picker=g.input.picker;
+        const {x,y}=g.worldToScreen(g.builder.graph.pos(tile).clone().add(new THREE.Vector3(0,1,0)));
+        picker.updatePointer(x,y);
+        const hit=picker.pick({builder:g.builder,activeAct:act,idaTileId:tile,clientX:x,clientY:y,isTouch:true});
+        if (hit?.picker.mechanism?.id!=='a3_cube' || hit.tap)
+          throw Error('Unaligned upper drum passed a tap to the lower gallery');
       }
       if (control && (control.stepIndex ?? control.index)!==stop) {
         throw Error('Drag '+action+' expected '+stop+' got '+(control.stepIndex ?? control.index)+
@@ -526,27 +551,9 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     if (/^[#-]/.test(action)) {
       const [name, station] = action.slice(1).split(':');
       const m = mechanisms.find(m => m.id === name);
-      // The exploration probe deliberately lets the guard leave. Without
-      // a visit to its plate the bird needs one more patrol to press it.
-      if (probe && id===6 && action==='-east_shuttle' && seen.has('guard-away')) {
-        const occupied = () => g.builder.graph.blocked.has('hold_plate');
-        for (let i=0; i<240 && !occupied(); i++) {
-          window.motionTick();
-          time += .02;
-          g.levelRuntime.update(time,.02);
-        }
-        settleProbe();
-        if (!occupied()) throw Error('Guard did not return to hold_plate');
-        g._onFrame(time,0);
-        frames.push({name:'guard-back',png:canvas.toDataURL().split(',')[1]});
-      }
       if ((movie || live) && id===6) {
         // Close the crossing only after the sentry has reached the pressure plate.
-        const ready = () => g.input.canOperateMechanism(m) &&
-          (action !== '-east_shuttle' || g.builder.graph.blocked.has('hold_plate')) &&
-          (action !== '-a2_lift_a' || !g.builder.graph.blocked.has('a2_lb_tile')) &&
-          (name !== 'a2_diverter' || m.stepIndex === 1 ||
-            g.builder.graph.blocked.has(m.stepIndex === 2 ? 'dv_c' : 'a2_south_hold'));
+        const ready = () => g.input.canOperateMechanism(m);
         for (let i=0;i<200 && !ready();i++) {
           if (live) { await new Promise(resolve=>setTimeout(resolve,40)); continue; }
           window.motionTick(); window.motionTick(); time+=.04;
@@ -609,8 +616,26 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       g.syncRider();
       g.syncMechanismHandles(false);
       if (walked && walked.at(-1)!==g.ida.currentTileId) walked.push(g.ida.currentTileId);
+      if (crossing) {
+        const nextAngle=headingError();
+        if (nextAngle>remaining+1e-5) throw Error('Camera doubled back at '+id+' '+action);
+        remaining=nextAngle;
+      }
       if (movie && n%2===1) record(action);
       const names = [];
+      if (strokes && g.ida.nextTileId && /^(goal|toe|lip|sky_roof|gate_stone|keystone|db_tile|a2_db|sum_db|l1|gallery_end|reed_key_0)$/.test(g.ida.nextTileId)) {
+        const key='contact-'+g.ida.nextTileId;
+        const tick=(age.get(key)||0)+1;
+        age.set(key,tick);
+        if (tick%5===2) names.push(key+'-'+tick);
+      }
+      if (strokes && id===9 && g.ida.nextTileId &&
+          /^(a[23]_.*up[12]|a3_cube_face|a3_ws1|a3_crown_opt|a3_mid|goal)$/.test(g.ida.nextTileId)) {
+        const key='pass-'+g.ida.nextTileId;
+        const tick=(age.get(key)||0)+1;
+        age.set(key,tick);
+        if (tick%6===3) names.push(key+'-'+tick);
+      }
       if (strokes && id===3 && action==='prism_btn' && g.ida.currentTileId===action) {
         const key='prism-'+step;
         const t=(age.get(key)||0)+1;
@@ -685,28 +710,9 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     }
     if (/^[#@-]/.test(action) || /^act[12]?_portal$/.test(action)) stroke('dock');
     if (movie) record(action,0);
-    if(probe && id===6 && (action==='sh_e'&&!seen.has('guard-away')||action==='hold_plate')){
-      const waiting=action==='sh_e';
-      const caption=waiting?'guard-away':'guard-wait';
-      seen.add(caption);
-      if (!waiting && g.ida.currentTileId!==action)
-        throw Error('Plate attempt stopped on '+g.ida.currentTileId);
-      // Observe the actual patrol. Allow the bird to clear the bridge
-      // before tapping the plate and wait through its return interval.
-      for(let frame=0;frame<240;frame++){
-        window.motionTick();
-        time+=.02;
-        g.levelRuntime.update(time,.02);
-        if (waiting && frame === 109) {
-          g._onFrame(time,0);
-          frames.push({name:'guard-turn',png:canvas.toDataURL().split(',')[1]});
-        }
-        if(waiting&&!g.builder.graph.blocked.has('hold_plate'))break;
-      }
-      settleProbe();
-      g._onFrame(time,0);
-      if(g.builder.graph.blocked.has('hold_plate'))throw Error(caption+' occupied by bird');
-      frames.push({name:caption,png:canvas.toDataURL().split(',')[1]});
+    if (probe && id===6 && action==='sh_e') {
+      for(let i=0;i<300;i++){window.motionTick();time+=.02;g.levelRuntime.update(time,.02);}
+      if(!g.builder.graph.blocked.has('hold_plate')) throw Error('Crow abandoned its roost');
     }
     if(probe && ['top_w','crown_bar0'].includes(action)){
       const bridge=mechanisms.find(m=>m.id===(id===4?'top_arm':'crown_bar'));
@@ -721,7 +727,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       if(delta){g.orbitScene(delta===3?-1:delta);settleProbe();}
       report.rimBlocked=action;
     }
-    if (probe && action !== 'goal' && !(id===6 && action==='sh_e' && !seen.has('guard-wait'))) inspect(action);
+    if (probe && action !== 'goal') inspect(action);
     if (probe) checkArrival();
     if (pointer && ['db_tile','sanc_1','sum_db','a2_db','a3_court_e','a3_court_w'].includes(action)) {
       if (g.ida.currentTileId !== action) throw Error('Missed return to '+action);
@@ -737,7 +743,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       const name = !action ? 'start' : action === 'goal' ? 'finish' : 'step-' + String(frames.length).padStart(2,'0') + '-' + action.replace('#','up-').replace('@','view-');
       frames.push({ name, png:g.renderer.domElement.toDataURL().split(',')[1] });
     }
-    if (id === 8 && (action === 'tide_toggle' || action === '#tide_arch')) {
+    if (id === 8 && (action === 'tide_toggle' || action.endsWith('tide_arch'))) {
       g._onFrame(time, 0.02);
       const index = frames.filter(f => f.name.startsWith('mural-')).length;
       frames.push({ name: 'mural-' + index, png: g.renderer.domElement.toDataURL().split(',')[1] });

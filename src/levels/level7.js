@@ -18,7 +18,7 @@ import {
 } from '../core/props.js';
 import { Elevator, Ferry, FoldingWing } from '../mechanisms.js';
 import { Totem } from '../entities.js';
-import { passageDeck, buildPalaceWallWing, drivenStep } from './crossings.js';
+import { retractingPier, passageDeck, buildPalaceWallWing, drivenStep } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level7 = {
@@ -64,7 +64,7 @@ export const level7 = {
 
     // ---- 3. Inner Courtyard & Shrine Sanctuary (y = 0)
     cube.cell(-1, 0, 0, { id: 'inner_w', palette: 'sand' });
-    cube.cell(-5, 0, 0, { id: 'shrine_seal_landing', palette: 'ivory' });
+    const returnPier = retractingPier(b,1,'shrine_seal_landing',-5,0,0,'ivory');
     cube.cell(-6, 0, 0, { id: 'shrine_seal', palette: 'sand' });
     pad(-7, 0, 0, 'ivory');
 
@@ -127,7 +127,7 @@ export const level7 = {
       position: new THREE.Vector3(-1.5, 0, 0),
       axis: 'z', closedAngle: 0, openAngle: Math.PI / 2,
       initialOpen: false,
-      handlePos: new THREE.Vector3(0.12, .42, 1.64),
+      handlePos: new THREE.Vector3(.48, .1, 1.55),
       handleFace: 'fixed',
       hideBarrel: true,
       dialColor: 0x433b4e, trimColor: 0xe6b655,
@@ -181,10 +181,10 @@ export const level7 = {
       a1ExitGem.position.y = 3.72 + Math.sin(t * 2.2) * 0.05;
     });
 
-    b.decor(dome({ roof: 'fold', radius: 0.44, height: 1.18, bodyPal: rose, gold: 0xffe0a0 }),
-      { x: 2, y: 3, z: -2, w: 0.88, h: 1.65, d: 0.88, name: 'neDome', act: 1 });
-    b.decor(dome({ roof: 'fold', radius: 0.44, height: 1.18, bodyPal: ivory, gold: 0xffe0a0 }),
-      { x: -3, y: 3, z: -2, w: 0.88, h: 1.65, d: 0.88, name: 'swDome', act: 1 });
+    [rose,ivory].forEach((bodyPal,i)=>{
+      const cap = dome({roof:'fold',radius:.44,height:1.18,bodyPal,gold:0xffe0a0});
+      b.decor(cap,{x:i?-3:2,y:3,z:-2,w:.88,h:1.65,d:.88,name:i?'swDome':'neDome',act:1});
+    });
     b.decor(lantern({ color: 0xffe0a0, post: 0.48 }),
       { x: -1, y: 0, z: 4, w: 0.4, h: 0.9, d: 0.4, name: 'nwLamp', act: 1 });
     b.decor(dome({ roof: 'fold', radius: 0.44, height: 1.15, bodyPal: rose, gold: 0xffe0a0 }),
@@ -303,7 +303,7 @@ export const level7 = {
       position: new THREE.Vector3(-0.5, 0, 0),
       axis: 'z', closedAngle: 0, openAngle: Math.PI / 2,
       initialOpen: false,
-      handlePos: new THREE.Vector3(0.12, 1.05, 1.60),
+      handlePos: new THREE.Vector3(.48, .1, 1.55),
       handleFace: 'fixed',
       hideBarrel: true,
       dialColor: 0x6e3138, trimColor: 0xe6b655, lockRingColor: 0xc96b5c,
@@ -501,6 +501,14 @@ export const level7 = {
     a3WestLift.addTile(0, 0, 0, 'a3_wlift_top', sand, { thickness: 0.34 });
     a3WestLift.group.add(monolithCounterweightLift({ shaftDepth: 5.5, pal: slate, trimPal: gold }));
     a3WestLift.locked = true;
+    // Each shrine drives one half of the elevator's divided floor seal.
+    const sockets = [-1,1].map(side => {
+      const arc = new THREE.RingGeometry(.19,.35,16,1,side<0 ? Math.PI/2 : -Math.PI/2,Math.PI);
+      const half = new THREE.Mesh(arc.rotateX(-Math.PI/2),slate.material);
+      half.position.set(side*.025,.027,0);
+      a3WestLift.group.add(half);
+      return half;
+    });
 
     // 6. Symmetric West & East Folding Palace Wings (z = -1) + North Sanctuary Wing (z = -3.5)
     const a3WestWing = new FoldingWing({
@@ -508,7 +516,7 @@ export const level7 = {
       position: new THREE.Vector3(-1.5, 0, -1),
       axis: 'z', closedAngle: 0, openAngle: Math.PI / 2,
       initialOpen: false,
-      handlePos: new THREE.Vector3(0.12, 0.24, 1.60),
+      handlePos: new THREE.Vector3(0, .12, 1.55),
       handleFace: 'fixed',
       hideBarrel: true,
       dialColor: 0x6e3138, trimColor: 0xe6b655, lockRingColor: 0xc96b5c,
@@ -583,7 +591,7 @@ export const level7 = {
       position: new THREE.Vector3(0, 3, -3.5),
       axis: 'x', closedAngle: 0, openAngle: -Math.PI / 2,
       initialOpen: false,
-      handlePos: new THREE.Vector3(-1.56, 0.24, 0.15),
+      handlePos: new THREE.Vector3(-1.55, .12, 0),
       handleFace: 'fixed',
       hideBarrel: true,
       dialColor: 0x2d2636, trimColor: 0x7ff0dc, lockRingColor: 0x7ff0dc,
@@ -642,17 +650,10 @@ export const level7 = {
       { x: 0, y: 3, z: -7, w: 0.9, h: 1.7, d: 0.9, name: 'a3GoalAltar', soft: true, act: 3 });
     b.decor(dome({ roof: 'fold', radius: 0.44, height: 1.25, bodyPal: rose, gold: 0xffe0a0 }),
       { x: 0, y: 3, z: -8, w: 0.88, h: 1.75, d: 0.88, name: 'a3GoalDome', act: 3 });
-    b.decor(pillar({ height: 1.15, radius: 0.18, pal: ivory }),
-      { x: -1, y: 3, z: -7, w: 0.46, h: 1.15, d: 0.46, name: 'a3PillarL', act: 3 });
-    b.decor(lantern({ color: 0xffe0a0, post: 0.48 }),
-      { x: 1, y: 3, z: -7, w: 0.4, h: 0.9, d: 0.4, name: 'a3LampR', act: 3 });
     b.decor(dome({ roof: 'fold', radius: 0.42, height: 1.12, bodyPal: rose, gold: 0xffe0a0 }),
       { x: -6, y: 0, z: -1, w: 0.86, h: 1.6, d: 0.86, name: 'a3WestDome', act: 3 });
     b.decor(dome({ roof: 'fold', radius: 0.42, height: 1.12, bodyPal: gold, gold: 0xffe0a0 }),
       { x: 6, y: 0, z: -1, w: 0.86, h: 1.6, d: 0.86, name: 'a3EastDome', act: 3 });
-    b.decor(dome({ roof: 'fold', radius: 0.42, height: 1.12, bodyPal: ivory, gold: 0xffe0a0 }),
-      { x: -3, y: 3, z: -3, w: 0.86, h: 1.6, d: 0.86, name: 'a3NwDome', act: 3 });
-
     b.decor(waterChannelTrack({
       points: [new THREE.Vector3(-2, 0, 0), new THREE.Vector3(2, 0, 0)],
       color: 0xe6b655, railColor: 0x433b4e
@@ -675,10 +676,15 @@ export const level7 = {
       nbTerrain.motion?.stop();
       for (const id of nbIds) g.block(id);
       sound.playSwitch();
+      returnPier.move((nbGroup.position.y+1.15)/1.15,false);
       nbTerrain.motion = new TWEEN.Tween(nbGroup.position)
         .to({ y: up ? 0 : -1.15 }, 680)
         .easing(up ? TWEEN.Easing.Cubic.Out : TWEEN.Easing.Quadratic.In)
+        .onUpdate(()=>{
+          returnPier.move((nbGroup.position.y+1.15)/1.15,false);
+        })
         .onComplete(() => {
+          returnPier.move(up ? 1 : 0,true);
           nbTerrain.motion = null;
           nbTerrain.syncNodes();
           if (up) {
@@ -688,7 +694,7 @@ export const level7 = {
         })
         .start();
     };
-    ferry.supportsTile = id => nbIds.includes(id);
+    ferry.supportsTile = id => nbIds.includes(id) || id===returnPier.id;
     ferry2.supportsTile = () => false;
     ferry3.supportsTile = () => false;
 
@@ -856,6 +862,8 @@ export const level7 = {
     const activateWestShrine3 = () => {
       if (a3WestPressed) return;
       a3WestPressed = true;
+      sockets[0].material=rose.material;
+      ctx?.spawnPulse?.(a3WestLift.group.position.clone(),0xc96b5c);
       syncAct3Sockets();
       sound.playSwitch();
       new TWEEN.Tween(a3WestShrineProp.userData.pad.position).to({ y: 0.02 }, 180).start();
@@ -866,6 +874,7 @@ export const level7 = {
     const activateEastShrine3 = () => {
       if (a3EastPressed) return;
       a3EastPressed = true;
+      sockets[1].material=gold.material;
       sound.playSwitch();
       new TWEEN.Tween(a3EastShrineProp.userData.pad.position).to({ y: 0.02 }, 180).start();
       ctx?.spawnPulse?.(new THREE.Vector3(5, 0.06, -1), 0xe6b655);
@@ -900,6 +909,10 @@ export const level7 = {
         else if (id === 'sw_corner') holdRoof(true);
         else if (id === 'act2_portal') enterAct3();
         else if (id === 'a3_west_shrine') activateWestShrine3();
+        // Stepping off the loaded west span releases the balance. The
+        // opposite approach rises while the ferry is still at the west dock.
+        else if (id==='a3_center_n' && a3WestPressed && a3WestWing.isOpen &&
+          !a3WestWing.locked && !a3WestWing.inTransit) a3WestWing.step();
         else if (id === 'a3_east_shrine') activateEastShrine3();
         else if (id === 'a3_roof_key') activateRoofKey3();
       },

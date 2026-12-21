@@ -1,5 +1,3 @@
-import { makePalette } from './materials.js';
-
 // An apparent edge in the orthographic projection is not necessarily a door.
 // Only decorate a free edge. A flush neighbour, stair or gravity corner wins.
 export function parapetsForView(graph, {sx,sz}) {
@@ -31,48 +29,4 @@ export function parapetsForView(graph, {sx,sz}) {
     if (!reserve(a,dx,dz)) reserve(b,-dx,-dz);
   }
   return [...ends.values()];
-}
-
-export function installParapets(builder,rig,color) {
-  const graph=builder.graph;
-  const pool=[];
-  let revision=-1, view=-1;
-  function makeRail(){
-    const rail=new THREE.Group();
-    rail.userData.noFrame=true;
-    rail.userData.pickDisabled=true;
-    rail.name='Parapet';
-    const stone=makePalette(new THREE.Color(color).lerp(new THREE.Color(0xe9ce9f),.22)).material;
-    const cap=makePalette(0xf8c16d).material;
-    function bar(w,h,d,x,y,material) {
-      const part=new THREE.Mesh(new THREE.BoxGeometry(w,h,d), material);
-      part.position.set(x,y,0);
-      rail.add(part);
-    }
-    bar(.85,.115,.088,0,.105,stone);
-    bar(.86,.033,.1,0,.18,cap);
-    for(const x of [-.38,.38]) bar(.112,.24,.113,x,.12,stone);
-    builder.group.add(rail);
-    pool.push(rail);
-    return rail;
-  }
-  builder.animators.push(()=>{
-    const index=rig.getSettledViewIndex();
-    if(index===view && graph.revision===revision) return;
-    view=index;
-    revision=graph.revision;
-    for(const rail of pool) rail.visible=false;
-    if(view<0) return;
-    const edges=parapetsForView(graph,rig.getViewSigns());
-    edges.forEach(({node,dx,dz},i)=>{
-      const rail=pool[i] || makeRail();
-      const parent=builder.acts.get(node.act)?.group || builder.group;
-      if(rail.parent!==parent) parent.add(rail);
-      rail.visible=true;
-      rail.rotation.y=dx?Math.PI/2:0;
-      rail.position.copy(node.position);
-      rail.position.x+=dx*.414;
-      rail.position.z+=dz*.414;
-    });
-  });
 }

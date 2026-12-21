@@ -1,3 +1,4 @@
+import { followDrive } from './crossings.js';
 // Level 1 · 初见错视 — The Impossible Corner
 // A true Monument Valley opening chapter: an L-shaped rotating corner bridge
 // at (3, 0, 2) is used twice — first at y = 0 to reach the southern bronze seal
@@ -45,8 +46,18 @@ export const level1 = {
     rock.cell(-2, 2, 1, { walkable: false });
 
     const stairDown = rock.stairs(-1, 2, 2, 'x+', 2);
-    const westApproach = rock.cell(1, 0, 2, { id: 'west_app' });
-    const westSouth = rock.cell(1, 0, 3, { id: 'west_s' });
+    const balance = new Elevator({
+      builder:b, id:'balance_pier', position:new THREE.Vector3(1,0,2),
+      positions:[-1.65,0], initialIndex:1, noRiderMove:true,
+      gripStyle:'dots', gripDots:3, handlePalette:'terra',
+      handleOffset:{x:0,y:-.42,z:.51,fixed:true}
+    }).attach();
+    balance.addTile(0,0,0,'west_app',terra,{thickness:.92});
+    balance.group.add(monolithCounterweightLift({shaftDepth:4,pal:terra,trimPal:gold}));
+    balance.locked=true;
+    balance.updateNodes();
+    const westApproach = 'west_app';
+    const westSouth = rock.cell(1, 0, 1, { id: 'west_s' });
 
     // Support pier under the L-bridge hub at (3, -1, 2)
     rock.cell(3, -1, 2, { walkable: false });
@@ -63,7 +74,9 @@ export const level1 = {
     b.group.add(risers);
 
     // Ungrounded cantilevered optical landing at (7, 2, 4) in 'terra' palette
-    const optLedge = b.terrain({ name: 'optLedge', support: 'z+', palette: 'terra', grounded: false, parent: risers });
+    const shoe = new THREE.Group();
+    risers.add(shoe);
+    const optLedge = b.terrain({ name: 'optLedge', support: 'z+', palette: 'terra', grounded: false, parent: shoe });
     const optLand = optLedge.cell(7, 2, 4, { id: 'opt_land' });
 
     const riseTerrain = b.terrain({ name: 'risers', palette: 'terra', baseY: -12, parent: risers });
@@ -112,8 +125,8 @@ export const level1 = {
     //   arm_s = (0, 0, 1)   -> step 0: (3,0,3), step 1: (4,0,2), step 2: (3,0,1), step 3: (2,0,2)
     const arm = new Rotator({
       builder: b, id: 'corner_arm', position: new THREE.Vector3(3, 0, 2),
-      axis: 'y', steps: 4, initialStep: 2,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      axis: 'y', steps: 4, initialStep: 3,
+      dial: true, dialPos: new THREE.Vector3(.47, -.39, .47),
       dialColor: 0xac5735, trimColor: 0xffd54f,
       noRiderMove: true
     }).attach();
@@ -129,26 +142,35 @@ export const level1 = {
     let stage2Up = false;
 
     const g = b.graph;
-    g.chain([start, startB, stairDown[0], stairDown[1], westApproach, westSouth]);
+    // Both ends run on one cable. Read actual travel during drag and undo.
+    followDrive(balance,[optLand],()=>{
+      shoe.position.y = -1.65-balance.group.position.y;
+      if (!balance.inTransit) optLedge.syncNodes();
+    });
+    const westDock = () => !balance.inTransit && Math.abs(balance.group.position.y)<.001;
+    g.chain([start,startB,...stairDown]);
+    g.rule([stairDown[1],westApproach,westSouth],westDock);
+    const eastDock = () => stage1Up && !balance.inTransit && Math.abs(shoe.position.y)<.001;
     g.chain(['arm_w', 'arm_c', 'arm_s']);
     g.chain([southA, plate1]);
-    g.chain([optLand, t1, t2, plate2]);
+    g.rule([optLand,t1],eastDock);
+    g.chain([t1,t2,plate2]);
     g.chain([sumA, goalCell]);
 
     // Step 0: arm_w at (2,0,2) meets westApproach (1,0,2); arm_s at (3,0,3) meets southA (3,0,4)
-    g.rule([westApproach, 'arm_w'], () => arm.stepIndex === 0);
+    g.rule([westApproach, 'arm_w'], () => arm.stepIndex === 0 && westDock());
     g.rule(['arm_s', southA], () => arm.stepIndex === 0);
 
     // Step 3: arm_s at (2,0,2) meets westApproach (1,0,2)
-    g.rule([westApproach, 'arm_s'], () => arm.stepIndex === 3);
+    g.rule([westApproach, 'arm_s'], () => arm.stepIndex === 3 && westDock());
 
     // Step 1 (90°): arm_w is at (3,0,3) [meets southA (3,0,4)], and arm_s is at (4,0,2)
     // which optically fuses (+2·(1,1,1)) with optLand at (7, 2, 4)!
     g.rule([southA, 'arm_w'], () => arm.stepIndex === 1);
-    g.rule(['arm_s', optLand], () => arm.stepIndex === 1 && stage1Up);
+    g.rule(['arm_s', optLand], () => arm.stepIndex === 1 && eastDock());
 
     // Step 2 (180°): arm_w is at (4,0,2) -> also optically fuses with optLand (7, 2, 4)!
-    g.rule(['arm_w', optLand], () => arm.stepIndex === 2 && stage1Up);
+    g.rule(['arm_w', optLand], () => arm.stepIndex === 2 && eastDock());
 
     // Stage 2 drawbridge + summit lift once plate2 is pressed
     g.rule([plate2, 'db_tile'], () => stage2Up && drawbridge.isOpen);
@@ -196,11 +218,12 @@ export const level1 = {
     });
 
     const wf1 = waterfallRibbon({ height: 5.4, width: 0.56, color: 0x76d6ca, foam: 0xf4fffd });
-    b.decor(wf1, { x: 7.0, y: 2.0, z: 4.57, w: 0.56, h: 5.4, d: 0.16, name: 'colonnadeFall', parent: risers, soft: true, noFrame: true });
+    b.decor(wf1, { x: 7.0, y: 2.0, z: 4.57, w: 0.56, h: 5.4, d: 0.16, name: 'colonnadeFall', parent: shoe, soft: true, noFrame: true });
 
     const triggerStage1 = () => {
       if (stage1Triggered) return;
       stage1Triggered = true;
+
       sound.playSwitch();
       if (ctx) {
         if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(4, 0.06, 4), 0xd96a3f);
@@ -212,6 +235,7 @@ export const level1 = {
         .easing(TWEEN.Easing.Cubic.Out)
         .onComplete(() => {
           stage1Up = true;
+          balance.locked = false;
           sound.playRotateSnap();
           optLedge.syncNodes();
           riseTerrain.syncNodes();

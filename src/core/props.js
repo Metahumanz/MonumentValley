@@ -775,7 +775,7 @@ export function couplingCollar({ radius = 0.54, color = 0xffd54f, offColor = 0x5
 }
 
 /** Goal altar: stepped octagonal dais, sacred light beam, and floating polyhedral gem. */
-export function goalAltar({ gem = 0xffd54f, pal, halo = 0xffffff }) {
+export function goalAltar({ gem = 0xffd54f, pal, halo = 0xffffff, flush = true }) {
   const g = new THREE.Group();
   g.userData = { isGoal: true };
   const gemPal = goldPalette(gem);
@@ -799,6 +799,12 @@ export function goalAltar({ gem = 0xffd54f, pal, halo = 0xffffff }) {
     new THREE.MeshBasicMaterial({ color: gem, side: THREE.DoubleSide, transparent: true, opacity: 0.95, depthWrite: false })
   );
   ring.position.y = 0.106;
+  if (flush) {
+    // Recess only the stone, keeping the floating gem above the hat.
+    daisBase.position.y -= .095;
+    daisTop.position.y -= .095;
+    ring.position.y -= .095;
+  }
   ring.renderOrder = 1;
   g.add(ring);
   g.userData.tapSurface = ring;
@@ -1039,9 +1045,9 @@ export function girder({ pal, thickness = 0.7, w = 1, d = 1, inlay = true, ridea
 }
 
 /**
- * Monument Valley 4-spoked capstan wheel:
+ * Axle controls:
  *   • rideable: warm bronze drum, glowing golden brass collar, spherical tips
- *   • non-rideable: teal enamel wheel, brass spokes and porcelain grips (step off to turn)
+ *   • non-rideable: inset enamel bearing with brass index marks (step off to turn)
  */
 export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f, spokes = 4, rideable = true, grip = 'round' }) {
   const g = new THREE.Group();
@@ -1114,27 +1120,24 @@ export function dial({ radius = 0.42, dialColor = 0xa1664b, trimColor = 0xffd54f
       g.add(knob);
     }
   } else {
-    const enamel = makePalette(0x126477, { plain: true });
-    const brass = goldPalette(0xffc459);
-    const ivory = new THREE.MeshBasicMaterial({ color: 0xfff3cf });
-    const drum = solid(new THREE.CylinderGeometry(.83 * radius, .89 * radius, .13, 16), enamel);
-    drum.rotation.x = Math.PI / 2;
-    g.add(drum);
-    const rim = solid(new THREE.TorusGeometry(radius * .75, .033, 6, 24), brass);
-    rim.position.z = .072;
-    g.add(rim);
-    for (let i = 0; i < spokes; i++) {
-      const a = i * Math.PI * 2 / spokes + Math.PI / 4;
-      const arm = solid(new THREE.BoxGeometry(.066, radius, .068), brass);
-      arm.rotation.z = a - Math.PI / 2;
-      arm.position.set(Math.cos(a) * radius / 2, Math.sin(a) * radius / 2, .082);
-      const knob = new THREE.Mesh(tip(.074), ivory);
-      knob.rotation.z = a;
-      knob.position.set(Math.cos(a) * radius, Math.sin(a) * radius, .11);
-      g.add(arm, knob);
+    // Flush enamel bearing with two opposed ivory index marks.
+    const enamel = makePalette(dialColor, {plain:true});
+    const brass = goldPalette(trimColor);
+    const r = radius * .78;
+    const disk = solid(new THREE.CylinderGeometry(r,r,.08,24),enamel);
+    disk.rotation.x = Math.PI / 2;
+    const rim = solid(new THREE.TorusGeometry(r,.023,8,32),brass);
+    rim.position.z = .04;
+    g.add(disk,rim);
+    for (const side of [-1,1]) {
+      const index = solid(new THREE.BoxGeometry(.058,.058,.025),brass);
+      index.position.set(0,side*r*.67,.052);
+      index.rotation.z = Math.PI/4;
+      g.add(index);
     }
-    const pin = solid(new THREE.OctahedronGeometry(.108), enamel);
-    pin.position.z = .145;
+    const pin = solid(new THREE.CylinderGeometry(.063,.063,.035,8),brass);
+    pin.rotation.x = Math.PI/2;
+    pin.position.z = .055;
     g.add(pin);
   }
   return g;

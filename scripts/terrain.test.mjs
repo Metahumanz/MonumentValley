@@ -155,28 +155,23 @@ test('straight paths cruise across tile and illusion joins at different frame ra
   }
 });
 
-test('corners transfer weight in place then resume walking through irregular frame intervals', () => {
+test('corners maintain stride through right angles through irregular frame intervals', () => {
   TWEEN.removeAll();
   const actor = new Ida();
   const path = [[0,0],[0,1],[1,1],[1,2]].map(([x,z], id) =>
     ({ id: String(id), position: new THREE.Vector3(x,0,z) }));
   actor.walkPath(path);
   const start = actor._activeTweens[0]._startTime;
-  const turn = 52 + Math.PI/2 * 68;
-  for (const [i,begin] of [0,320,640+turn].entries()) {
-    const hold = i===0 ? 0 : turn;
-    for (const ms of [0,5,79,127,hold+90,hold+198,hold+305].sort((a,b)=>a-b)) {
-      TWEEN.update(start+begin+ms);
-      const { x, z } = actor.group.position;
+  for (const i of [0,1,2]) {
+    for (const ms of [0,5,79,127,198,305]) {
+      TWEEN.update(start+i*320+ms);
+      const {x,z} = actor.group.position;
       assert.ok(Math.abs(i===1 ? z-1 : x-(i===0 ? 0 : 1)) < 1e-6);
-      if (ms < hold) {
-        assert.ok(Math.abs(x+z-i)<1e-6);
-        assert.ok(actor.legs.some(l=>l.foot.position.y===0));
-      }
-      if (ms>=hold+80 && ms<=hold+240) assert.ok(Math.abs(x+z-i-(ms-hold)/320)<1e-6);
+      if ((i || ms>=80) && (i<2 || ms<=240))
+        assert.ok(Math.abs(x+z-i-ms/320)<1e-6);
     }
   }
-  TWEEN.update(start+961+2*turn);
+  TWEEN.update(start+961);
   assert.equal(actor.isMoving, false);
 });
 
@@ -907,22 +902,21 @@ test('idle audio preparation waits for a gesture and uses a single graph', async
   }
 });
 
-test('gravity corner inlays share the rail shader and retain both faces', () => {
+test('gravity corners have a continuous runner and two rails without transverse rungs', () => {
   const b = new Builder();
   const pal = {material:new THREE.ShaderMaterial()};
   const up = new THREE.Vector3(0,1,0);
   const front = new THREE.Vector3(0,0,1);
   for (const kind of ['concave','convex']) {
     const group = b.gravityCornerTrim(new THREE.Vector3(),up,front,pal,null,0,{kind});
-    const joints = group.children.find(child => child.geometry.type === 'BufferGeometry');
-    assert.equal(joints.material,pal.material);
-    assert.equal(pal.material.side,THREE.FrontSide);
-    const indices = joints.geometry.index.array;
-    assert.equal(indices.length,2*joints.geometry.attributes.position.count);
-    for (let i=0; i<indices.length; i+=6) {
-      const [x,y,z] = indices.slice(i,i+3);
-      assert.deepEqual([...indices.slice(i+3,i+6)], [x,z,y]);
+    assert.equal(group.children.length,4);
+    const [,runner,left,right] = group.children;
+    assert.equal(runner.geometry.parameters.options.depth,.56);
+    for (const rail of [left,right]) {
+      assert.equal(rail.material,pal.material);
+      assert.equal(rail.geometry.parameters.options.depth,.062);
     }
+    assert.equal(pal.material.side,THREE.FrontSide);
   }
 });
 

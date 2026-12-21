@@ -45,17 +45,40 @@ export const level3 = {
     b.group.add(prismCourt);
     const prismBank = b.terrain({ name: 'prismBank', palette: 'lilac', baseY: -8, parent: prismCourt });
     const p1 = prismBank.cell(0, 0, 1, { id: 'p1' });
-    const prismBtn = prismBank.cell(0, 0, 2, { id: 'prism_btn' });
+    const prismBtn = prismBank.cell(-1, 0, 2, { id: 'prism_btn' });
     rock.cell(-2, 0, -1, { walkable: false });
     rock.cell(0, 0, -1, { walkable: false });
     rock.cell(-1, 0, 0, { walkable: false });
-    prismBank.cell(-1, 0, 2, { walkable: false }); // pedestal for prism relay obelisk
+    prismBank.cell(-2, 0, 2, { walkable: false }); // pedestal for prism relay obelisk
 
     // Support pier under the central turntable at (2, -1, 0)
-    rock.cell(2, -1, 0, { walkable: false });
+    rock.cell(2, -2.35, 0, { walkable: false });
+    const hubPost = new THREE.Mesh(new THREE.CylinderGeometry(.30,.38,1.66,12),plum.material);
+    hubPost.position.set(2,-1.52,0);
+    b.group.add(hubPost);
 
     // ---- 2. South Seal Island (y = 0) — reached when bridge points South (step 3)
-    const southA = rock.cell(2, 0, 2, { id: 'south_a' });
+    // One real slab serves both shores. The seal at the bell releases
+    // its travel along the empty bay in front of the prism.
+    const shuttle = new Elevator({
+      builder:b,id:'prism_slide',position:new THREE.Vector3(2,0,2),
+      axis:'x',positions:[0,2],initialIndex:1,noRiderMove:true,
+      gripStyle:'dots',gripAxis:'x',handlePalette:'plum',gripDots:3,
+      handleOffset:{x:0,y:.009,z:-.32,fixed:true}
+    }).attach();
+    // The south face sits against the seal. Recess the grip into the
+    // north rim of the deck so it remains visible at both ends.
+    shuttle.handle.rotation.x=-Math.PI/2;
+    shuttle.handle.scale.z=.30;
+    const southA='south_a';
+    shuttle.addTile(0,0,0,southA,plum,{thickness:.72});
+    shuttle.locked=true;
+    shuttle.updateNodes();
+    for (const z of [1.72,2.28]) {
+      const rail=new THREE.Mesh(new THREE.BoxGeometry(2.88,.11,.11),gold.material);
+      rail.position.set(1,-.8,z);
+      b.group.add(rail);
+    }
     const seal1 = rock.cell(2, 0, 3, { id: 'seal_1' });
     rock.cell(3, 0, 3, { walkable: false });
 
@@ -127,12 +150,39 @@ export const level3 = {
     const arm = new Rotator({
       builder: b, id: 'palace_arm', position: new THREE.Vector3(2, 0, 0),
       axis: 'y', steps: 4, initialStep: 2,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dial: true, dialPos: new THREE.Vector3(.47, -.39, .47),
       dialColor: 0x5b4182, trimColor: 0xffd54f
     }).attach();
     arm.addTile(0, 0, 0, 'arm_c', pale);
     arm.addTile(1, 0, 0, 'arm_tip', pale);
-    arm.updateNodes();
+    // As the prism carriage withdraws from the south quay, its opposite
+    // counterweight lifts a second span. The two halves now cross the lake.
+    const g = b.graph;
+    const tail = new THREE.Group();
+    arm.group.add(tail);
+    const returnTile = arm.addTile(-1,0,0,'arm_return',plum,{parent:tail,thickness:.46});
+    for (const side of [-1,1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.16,.105,.085),gold.material);
+      rail.position.set(-.58,-.54,side*.25);
+      tail.add(rail);
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,1.65,8),gold.material);
+      pin.position.set(-.31,-1.32,side*.25);
+      arm.group.add(pin);
+    }
+    const spanUp = () => !shuttle.inTransit && Math.abs(shuttle.group.position.x)<.001;
+    shuttle.supportsTile = id => id==='arm_return';
+    shuttle.onChange = () => {
+      tail.position.y = -.78*shuttle.group.position.x;
+      returnTile.userData.pickDisabled = !spanUp();
+      arm.updateNodes();
+      if (spanUp()) g.unblock('arm_return');
+      else if (!g.blocked.has('arm_return')) g.block('arm_return');
+    };
+    shuttle.onChange();
+    g.rule(['arm_return','arm_c'],spanUp);
+    g.rule([start,'arm_return'],()=>spanUp() && arm.stepIndex===0);
+    g.rule(['arm_return',landE],()=>spanUp() && arm.stepIndex===2 && eastRisen);
+    g.rule(['arm_return',northB],()=>spanUp() && arm.stepIndex===3);
 
     // ------------------------------------------------------------- links
     let eastTriggered = false;
@@ -142,11 +192,11 @@ export const level3 = {
     let liftUnlocked = false;
     let summitReady = false;
 
-    const g = b.graph;
     let prismReady = false;
-    g.rule([start, p1, prismBtn], () => prismReady);
+    g.rule([start,p1],()=>prismReady);
+    g.rule([p1,southA,prismBtn],()=>prismReady && Math.abs(shuttle.group.position.x)<.001 && !shuttle.inTransit);
     g.chain(['arm_c', 'arm_tip']);
-    g.chain([southA, seal1]);
+    g.rule([southA,seal1],()=>Math.abs(shuttle.group.position.x-2)<.001 && !shuttle.inTransit);
     g.chain([landE, eastB, portalA]);
     g.chain([bellB1, bellSeal]);
     g.chain([spirePortal, liftSeal]);
@@ -157,7 +207,7 @@ export const level3 = {
     g.rule([start, 'arm_tip'], () => arm.stepIndex === 2);
 
     // Orientation 3 (South, 270°): arm_tip at (2, 0, 1) meets southA (2, 0, 2)
-    g.rule(['arm_tip', southA], () => arm.stepIndex === 3);
+    g.rule(['arm_tip', southA], () => Math.abs(shuttle.group.position.x-2)<.001 && !shuttle.inTransit && arm.stepIndex === 3);
 
     // Orientation 0 (East, 0°): arm_tip at (3, 0, 0) optically fuses (+2·(1,1,1)) with land_e (6, 2, 2)
     g.rule(['arm_tip', landE], () => arm.stepIndex === 0 && eastRisen);
@@ -172,7 +222,7 @@ export const level3 = {
 
     // -------------------------------------------------------------- decor
     const prismProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0xc9a6ff, pal: plum });
-    b.decor(prismProp, { x: 0, y: 0, z: 2, w: 0.88, h: 0.65, d: 0.88, name: 'prismProp', parent: prismCourt, soft: true });
+    b.decor(prismProp, { x: -1, y: 0, z: 2, w: 0.88, h: 0.65, d: 0.88, name: 'prismProp', parent: prismCourt, soft: true });
 
     // A single crystal for the bell, two for the spire. The same split is
     // visible on the selector and on the lintel that changes destination.
@@ -181,7 +231,7 @@ export const level3 = {
     });
     const relayProp = routePrism();
     relayProp.name = 'prismSelector';
-    b.decor(relayProp, { x: -1, y: 0, z: 2, w: 0.86, h: 1.02, d: 0.86, name: 'relayProp', parent: prismCourt });
+    b.decor(relayProp, { x: -2, y: 0, z: 2, w: 0.86, h: 1.02, d: 0.86, name: 'relayProp', parent: prismCourt });
 
     const sealProp = pressurePlate({ color: 0xffd54f, pal: plum });
     b.decor(sealProp, { x: 2, y: 0, z: 3, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true });
@@ -296,7 +346,7 @@ export const level3 = {
       sound.playPrismShift();
       g.refresh();
       if (ctx && ctx.spawnPulse) {
-        ctx.spawnPulse(new THREE.Vector3(0, 0.08, 2), col);
+        ctx.spawnPulse(new THREE.Vector3(-1, 0.08, 2), col);
         ctx.spawnPulse(portalMode === 0 ? new THREE.Vector3(-2, 3.08, -2) : new THREE.Vector3(6, 2.08, -2), col);
       }
     };
@@ -325,6 +375,7 @@ export const level3 = {
         .onComplete(() => {
           prismBank.syncNodes();
           prismReady = true;
+          shuttle.locked = false;
           g.refresh();
           sound.playRotateSnap();
         }).start();

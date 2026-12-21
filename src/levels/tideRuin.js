@@ -160,8 +160,14 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
   stones[3].stone.add(sun);
   // Radial gaps depend on actual angle, so a cancelled drag restores the
   // previous pose and a passing alignment cannot trigger the bridge.
+  const sunlight = new THREE.Color(0xfff3bd);
   let tension = 0;
   const pose = () => {
+    // The keystone faces the two fixed gold stripes at the only
+    // working detent. Its colour warms as the broken ring closes.
+    const seated = THREE.MathUtils.smoothstep(Math.cos(rotor.group.rotation.y),.12,1);
+    keystone.color.setHex(0x96714b).lerp(sunlight,seated);
+    sun.scale.setScalar(.64+.56*seated);
     const gap = 0.145 * (1 - Math.cos(rotor.group.rotation.y)) + .065*(1-tension);
     for (const { stone, dy, dz } of stones) {
       stone.position.set(0, 1.04 + gap * dy, gap * dz);
@@ -228,6 +234,11 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
     const pull = !tower.isOpen && drive === 1 && !rotor.inTransit && rotor.stepIndex === 0;
     if (rotor.locked === turn) rotor.locked = !turn;
     if (latch.locked === pull) latch.locked = !pull;
+    // The cable emerges from the socket only when its arch is in line.
+    if (!tower.isOpen) {
+      latch.rail.visible = latch.group.visible = pull || latch.inTransit;
+      latch.group.userData.pickDisabled = !latch.group.visible;
+    }
   };
   rotor.onChange = () => { pose(); syncDrive(); };
   return {
@@ -238,7 +249,10 @@ export function tideRuin(b, parent, z, { warm, moss, gold, deep }) {
       nearStone.opacity = nearPaint.opacity = opacity;
       nearStone.depthWrite = nearPaint.depthWrite = opacity === 1;
     },
-    busy() { return rotor.inTransit || latch.inTransit || tower.inTransit; },
+    // The boat powers the arch and catch only. Once the catch clears,
+    // gravity lowers the tower independently, even if the boat leaves.
+    towing() { return rotor.inTransit || latch.inTransit; },
+    busy() { return this.towing() || tower.inTransit; },
     setDrive(station) {
       drive = station;
       syncDrive();

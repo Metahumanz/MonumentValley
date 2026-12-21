@@ -1,3 +1,4 @@
+import { followDrive, retractingPier } from './crossings.js';
 // Level 2 · 秘境双门 — The Portal Sanctuary
 // Two-act Monument Valley chapter featuring Portal Doorways & a Dual-Deck Slider:
 //   Act I (外渠水阁): Slide the dual-deck stone block across the canal, traverse
@@ -42,7 +43,7 @@ export const level2 = {
 
     // ---- 1. Lower West Quay (y = 0, z = 3)
     const start = banks.cell(0, 0, 3, { id: 'start' });
-    const lowW = banks.cell(1, 0, 3, { id: 'low_w' });
+    const lowW = banks.cell(1,0,3,{id:'low_w'});
     banks.cell(-1, 0, 3, { walkable: false });
 
     // ---- 2. Lower East Portal Island (y = 0, z = 3 -> 2)
@@ -52,7 +53,8 @@ export const level2 = {
 
     // ---- 3. High West Portal Terrace (y = 2)
     const portalB = banks.cell(0, 2, 1, { id: 'portal_b' });
-    const highW1 = banks.cell(1, 2, 1, { id: 'high_w1' });
+    const entry = retractingPier(b,1,'high_w1',1,2,1,'jade');
+    const highW1 = entry.id;
     const plate = banks.cell(0, 2, 2, { id: 'plate' });
     banks.cell(-1, 2, 1, { walkable: false });
 
@@ -60,7 +62,8 @@ export const level2 = {
     banks.cell(3, 1, 1, { walkable: false });
 
     // ---- 4. High North-East Cloister Gate (y = 2) -> Act Portal
-    const sanc1 = banks.cell(3, 2, -2, { id: 'sanc_1' });
+    const exit = retractingPier(b,1,'sanc_1',3,2,-2,'jade');
+    const sanc1 = exit.id;
     // Recess the corner so the east stop cannot board the second tile.
     const sanc2 = banks.cell(3, 2, -3, { id: 'sanc_2' });
     const sanc3 = banks.cell(4, 2, -3, { id: 'sanc_3' });
@@ -100,12 +103,19 @@ export const level2 = {
       highGrip.userData.setState(state);
     };
     slider.updateNodes();
+    // Only the centre detent withdraws the boarding quay. Cross to
+    // the elbow first, then bring the slider back under its north tip.
+    followDrive(slider,[highW1,sanc1],()=>{
+      const drop=1-Math.min(1,Math.abs(slider.group.position.x-3));
+      entry.move(drop,!slider.inTransit);
+      exit.move(1+entry.parent.position.y/entry.depth,!slider.inTransit);
+    });
 
     // Mechanism 2: Upper L-Pivot Bridge
     const arm = new Rotator({
       builder: b, id: 'upper_arm', lockColor: 0x0f8f83, lockTrim: 0xffdda0, position: new THREE.Vector3(3, 2, 1),
-      axis: 'y', steps: 4, initialStep: 2,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      axis: 'y', steps: 4, initialStep: 3,
+      dial: true, dialPos: new THREE.Vector3(.47, -.39, .47),
       dialColor: 0x8a5f41, trimColor: 0xffd54f,
       noRiderMove: true,
       act: 1

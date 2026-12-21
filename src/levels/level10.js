@@ -4,7 +4,7 @@ import { portalDoor, pressurePlate, goalAltar, water, towerFoot,
   monolithCounterweightLift } from '../core/props.js';
 import { orbitControl } from '../core/orbitControls.js';
 import { sound, WIN_BEAT_MS, WIN_NOTES } from '../audio.js';
-import { buildPalaceWallWing, drivenStep, followDrive, pull, risingWalk } from './crossings.js';
+import { retractingPier, buildPalaceWallWing, drivenStep, followDrive, pull, risingWalk } from './crossings.js';
 
 
 const V = THREE.Vector3;
@@ -81,6 +81,7 @@ export const level10 = {
         tube(tower,gold,.044,.53,0,tiers*.73+.18,0);
         mesh(tower,new THREE.OctahedronGeometry(.115),gold,0,tiers*.73+.46,0);
         ornament(tower,x,y,z,'eaves'+act,tiers*.73+.55);
+        return tower;
       }
       function pipes(x,y,z) {
         tile(null,x,y,z,'ink');
@@ -170,17 +171,26 @@ export const level10 = {
     }
     function spindle(c,id,x,y,z,initialStep,single=false) {
       const m=new Rotator({builder:b,id,act:c.act,position:new V(x,y,z),axis:'y',
-        steps:4,initialStep,dial:true,dialPos:new V(.52,-.48,.52),
+        steps:4,initialStep,dial:true,dialPos:new V(.46,-.39,.46),
         dialColor:0x164741,trimColor:0xffd373,noRiderMove:!single && id!=='crown_bar'}).attach(c.group);
       // Fluted wind chest with a stationary bearing below the swept deck.
       const top = y - .8;
       const base = -2.92;
       const h = top - base;
-      tube(c.group,ink,.335,h,x,base+h/2,z);
-      for(let i=0;i<8;i++){
-        const angle=i*Math.PI/4;
-        tube(c.group,i%2 ? wood : jade,.093,h-.23,
-          x+.355*Math.cos(angle),base+h/2,z+.355*Math.sin(angle));
+      // In the choir, leave the moving ends bright and read the three
+      // bearings as one family of recessed octagonal stone shafts.
+      if (c.act===3) {
+        const column=mesh(c.group,new THREE.CylinderGeometry(.34,.40,h,8),ink,x,base+h/2,z);
+        column.rotation.y=Math.PI/8;
+        for(const side of [-1,1])
+          box(c.group,jade,.038,h-.9,.034,x+side*.095,base+h/2,z+.344);
+      } else {
+        tube(c.group,ink,.335,h,x,base+h/2,z);
+        for(let i=0;i<8;i++){
+          const angle=i*Math.PI/4;
+          tube(c.group,i%2 ? wood : jade,.093,h-.23,
+            x+.355*Math.cos(angle),base+h/2,z+.355*Math.sin(angle));
+        }
       }
       for (const [lo,hi,start,height,pal] of [
         [.62,.46,base,.55,ink],[.48,.48,base+.55,.09,gold],
@@ -198,7 +208,7 @@ export const level10 = {
         m.addTile(-1,0,0,'wind_seat',gold);
       }else{
         const ids=[-1,0,1].map((dx,i)=>{
-          m.addTile(dx,0,0,id+i,i===1?wood:gold);
+          m.addTile(dx,0,0,id+i,i===1?wood:c.act===3?paper:gold);
           return id+i;
         });
         g.chain(ids);
@@ -317,6 +327,7 @@ export const level10 = {
     g.rule(['far_top','landing'],()=>far.index===1);
     const pan=new Rotator({builder:b,id:'balance',position:new V(-3,4.5,1),
       axis:'z',steps:2,initialStep:0,dial:false,act:2}).attach(d.group);
+    pan.autoStepOnBoard=true;
     box(pan.group,wood,2.42,.26,.22,0,0,-.68).rotation.z=Math.atan2(-.5,1);
     d.tile(null,-3,4.8,0,'jade');
     box(d.group,gold,.32,.32,.6,-3,4.5,.45);
@@ -338,33 +349,30 @@ export const level10 = {
 
     // III. The wind wheel feeds two interlocked reeds above the wall.
     const c=court(3,2.5,-2,8.86);
-    const up=new V(0,1,0), front=new V(0,0,1);
-    c.tile('garden',-2,0,4);
-    c.tile('step',-2,0,3);
-    for(let x=-3;x<0;x++) c.tile(null,x,3,2,'jade');
-    b.wallTile(-2,.5,2.5,front,{id:'toe',pal:paper,inlayPal:gold,walkDir:up,trimStart:.42,act:3});
-    b.gravityCornerTrim(new V(-2,0,2.5),up,front,gold,c.group,3,{
-      kind:'concave',radius:.46,stonePal:paper,runnerPal:jade,clickTileId:'toe'});
-    const wheel=new Rotator({builder:b,id:'sun_wheel',position:new V(-2,2.5,2.5),
+    c.tile('garden',-3,2,4);
+    c.tile('step',-2,2,4);
+    c.tile(null,-2,1.2,2,'ink');
+    const wheel=new Rotator({builder:b,id:'sun_wheel',position:new V(-2,3,2.30),
       axis:'z',steps:4,initialStep:0,dial:true,faceRadius:1.42, dialPos:new V(0,0,.27),
-      dialColor:0x174b49,trimColor:0xffda79,carryGravity:true,noRiderMove:false,act:3}).attach(c.group);
-    // The pair of identical solar dials turn in phase. One carries a wall
-    // tile, the other a suspended pan, kept upright like the scales below.
+      dialColor:0x174b49,trimColor:0xffda79,noRiderMove:false,act:3}).attach(c.group);
+    // The paired cradles stay level throughout the stroke.
     function solarDial(rotor) {
       const {x,y,z}=rotor.position;
       mesh(c.group,new THREE.CylinderGeometry(1.41,1.41,.008,36).rotateX(Math.PI/2),wood,x,y,z+.006);
       mesh(c.group,new THREE.CylinderGeometry(1.4,1.4,.22,48).rotateX(Math.PI/2),ink,x,y,z-.11);
       mesh(c.group,new THREE.TorusGeometry(1.375,.034,6,48),gold,x,y,z-.01);
       mesh(c.group,new THREE.RingGeometry(1.19,1.31,48).rotateY(Math.PI),wood,x,y,z-.223);
-      for(let i=0;i<4;i++) box(rotor,gold,.055,2.64,.005,0,0,.015).rotation.z=i*Math.PI/4;
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        box(rotor,gold,.05,.19,.009,1.22*Math.sin(a),1.22*Math.cos(a),.015).rotation.z=-a;
+      }
       box(rotor,jade,.18,.87,.013,0,-.44,.022);
     }
     solarDial(wheel.group);
-    const wheelPanel=wheel.addTile(0,-1,.029,'clock_seat',paper,{normal:front,thickness:.12,w:.83,d:.83});
-    wheelPanel.scale.y=.045;
+    mesh(wheel.group,new THREE.CylinderGeometry(.085,.085,.32,12).rotateX(Math.PI/2),gold,0,-1,.17);
+    wheel.addTile(0,-1,.70,'clock_seat',paper,{thickness:.26,w:.84,d:.84,gimbal:true});
     wheel.updateNodes();
-    // The right-hand crank lifts the whole curved cornice into the wall.
-    // Its wall face and roof always move as one, including on cancellation.
+    // The two landing stones descend together to release the east pier.
     const shoe=drivenStep(b,wheel,'sky_roof',[0,3,2],'paper',1.2,
       ()=>Math.max(0,Math.sin(wheel.group.rotation.z)));
     c.tile(null,0,.78,2,'ink');
@@ -374,25 +382,25 @@ export const level10 = {
       tube(shoe,gold,.064,1.3,a*.23,1.35,2.33);
       tube(shoe,gold,.064,1.3,.33,1.35,2+a*.23);
     }
-    const lip=b.wallTile(0,2.5,2.5,front,{id:'lip',pal:paper,inlayPal:gold,walkDir:up,trimEnd:.16,act:3,parent:shoe});
-    b.gravityCornerTrim(new V(0,3,2.5),front,up,gold,shoe,3,{
-      kind:'convex',radius:.21,stonePal:paper,runnerPal:jade,clickTileId:'lip'});
-    g.chain(['garden','step','toe']);
-    g.rule(['toe','clock_seat'],()=>wheel.stepIndex===0);
+    const lip=b.terrain({name:'lipBridge',parent:shoe,act:3,grounded:false,palette:'paper',support:'z'});
+    lip.cell(0,3,3,{id:'lip'});
+    g.chain(['garden','step']);
+    g.rule(['step','clock_seat'],()=>wheel.stepIndex===0);
     g.rule(['clock_seat','lip'],()=>wheel.stepIndex===1);
     g.link('lip','sky_roof');
     const west=spindle(c,'west_reed',0,3,0,0);
     const east=spindle(c,'east_reed',3,3,-2,3);
-    let coupled=true;
+    let coupled=true, summitArmed=false;
+    const raised=()=>summitArmed && tower.index===1;
     coupleRotators(west,east,{ratio:-2,isEnabled:()=>coupled});
     east.locked=true;
     c.tile('choir_seal',0,3,-2);
     const clutch=plate(c,0,3,-2);
     windChest(c,west,'gallery',1,3,-2,false);
     g.link('choir_seal','gallery');
-    c.tile('gallery_end',5,3,-2);
+    const returnPier = retractingPier(b,3,'gallery_end',5,3,-2,'jade');
     span(west,'sky_roof','choir_seal',1);
-    span(east,'gallery','gallery_end',0);
+    span(east,'gallery','gallery_end',0,()=>!raised());
     // Ride up on the east counterweight. One end of the crown reaches
     // a projected seam, the other returns across a physical bridge.
     const hoist=lift(c,'east_hoist','east_pier',6,-2,3,1);
@@ -422,7 +430,7 @@ export const level10 = {
     wheel.addFacePicker(dial,1.42,farGrip);
     b.animators.push(()=>{
       farGrip.scale.copy(wheel.handle.scale);
-      farGrip.visible=wheel.handle.visible;
+      farGrip.visible=wheel.handle.visible && ctx.getViewIndex()<2;
       farGrip.userData.pickDisabled=ctx.getViewIndex()>=2;
     });
     mesh(dial,new THREE.CylinderGeometry(.12,.12,.31,12).rotateX(Math.PI/2),gold,0,-1,.18);
@@ -442,7 +450,7 @@ export const level10 = {
         if (!g.blocked.has('lip')) g.block('lip');
         if (!g.blocked.has('north_seal')) g.block('north_seal');
       } else {
-        lip.sync(false);
+        lip.syncNodes();
         panDeck.syncNodes();
         if (wheel.stepIndex===1) g.unblock('lip');
         else if (!g.blocked.has('lip')) g.block('lip');
@@ -461,38 +469,113 @@ export const level10 = {
     joint(northPedal,0,0,0,0,1);
     joint(northPedal,0,0,0,-1,0);
     joint(tower.group,0,0,0,1,0);
-    let voiced=false;
+    // The two walkable ends share one counterweight.
+    // A walking beam is visible through the gap under the two bridges.
+    // Its left pushrod follows the entry and its right one the gallery.
+    // The east reed can keep the gallery disengaged even at full stroke.
+    const rocker=new THREE.Group();
+    c.group.add(rocker);
+    const beamRun=Math.hypot(5,4);
+    rocker.position.set(2.5,-.58,0);
+    rocker.rotation.y=Math.atan2(4,5);
+    const beam=new THREE.Group();
+    rocker.add(beam);
+    box(beam,wood,beamRun,.32,.33,0,0,0);
+    for (const s of [-1,1]) {
+      box(beam,gold,beamRun,.055,.035,0,.07,s*.17);
+      box(beam,ink,.16,.38,.38,s*(beamRun/2-.54),0,0);
+    }
+    tube(rocker,ink,.32,2.48,0,-1.32,0);
+    mesh(rocker,new THREE.CylinderGeometry(.27,.27,.56,12).rotateX(Math.PI/2),gold,0,0,0);
+    // Identical sunbursts on the moving stones match the dial's eight rays.
+    for (const [parent,x,z] of [[shoe,0,2],[returnPier.parent,5,-2]]) {
+      tube(parent,ink,.30,.018,x,3.012,z);
+      tube(parent,gold,.134,.024,x,3.016,z);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        box(parent,gold,.038,.022,.082,x+.221*Math.sin(a),3.017,z+.221*Math.cos(a)).rotation.y=a;
+      }
+    }
+    let voiced=false, charge=0;
+    function exchange() {
+      const travel=Math.sin(east.group.rotation.y)**2;
+      const released=Math.max(0,-Math.cos(wheel.group.rotation.z));
+      const output=(1-travel)*released;
+      returnPier.move(1-output,!east.inTransit && !wheel.inTransit);
+      const input=Math.max(0,Math.sin(wheel.group.rotation.z));
+      beam.rotation.z=Math.atan2(1.34*(output-input),beamRun);
+      beam.scale.x=1/Math.cos(beam.rotation.z);
+      bridge.move(charge*travel,!east.inTransit && charge===1);
+    }
+    followDrive(east,['gallery_end',bridge.ids[0]],exchange);
+    followDrive(wheel,['gallery_end'],exchange);
+    const feed={move:t=>{charge=t;exchange();}};
+    // Matching twin reeds on both landings and the driving shaft.
+    for (const [parent,x,y,z] of [[east.group,0,0,0],[returnPier.parent,5,3,-2],[bridge.group,4,5,-4]]) {
+      for (const side of [-1,1]) box(parent,gold,.055,.024,.45,x+side*.105,y+.015,z);
+    }
     for(const i of [0,2]){
-      g.rule(['east_pier','crown_bar'+i],()=>hoist.index===1&&crown.stepIndex===1+i);
-      g.rule(['north_seal','crown_bar'+(2-i)],()=>crown.stepIndex===1+i &&
+      g.rule(['east_pier','crown_bar'+i],()=>!raised() && hoist.index===1&&crown.stepIndex===1+i);
+      g.rule(['north_seal','crown_bar'+(2-i)],()=>!raised() && crown.stepIndex===1+i &&
         wheel.stepIndex===2 && ctx.getViewIndex()===1);
-      g.rule([bridge.ids[0],'crown_bar'+i],()=>crown.stepIndex===i);
+      g.rule([bridge.ids[0],'crown_bar'+i],()=>!raised() && crown.stepIndex===i);
     }
     // The same pan that sounded the key at noon becomes the missing
     // corner at nine. From the west, (6,3,-7) projects to (4,5,-5).
     const elbow = () => wheel.stepIndex===3 && ctx.getViewIndex()===1;
     g.rule([bridge.ids[0],'north_seal'],elbow);
     g.rule(['north_seal','summit_top'],()=>elbow() && tower.index===0);
-    c.tile('goal',3,7,-6);
-    c.pavilion(1,2,-6,3);
+    // Lifting the occupied summit withdraws both lower spans. Their
+    // original angles persist, so neither one arrives aligned.
+    const origins=[crown.group.position.clone(),east.group.position.clone()];
+    const sockets=[new V(3,7,-7),new V(1,7,-8)];
+    const spans=[crown,east];
+    const carry=()=>{
+      const p=summitArmed ? THREE.MathUtils.clamp((tower.group.position.y-5)/2,0,1) : 0;
+      spans.forEach((m,i)=>{
+        m.group.position.lerpVectors(origins[i],sockets[i],p);
+        m.group.position.y+=Math.sin(Math.PI*p)*(i?1.1:2);
+        if(i) m.group.position.x-=1.2*Math.sin(Math.PI*p);
+        m.updateNodes();
+      });
+    };
+    const decks=spans.flatMap(m=>[0,1,2].map(i=>m.id+i));
+    followDrive(tower,decks,carry);
+    followDrive(hoist,decks,carry);
+    for (const i of [0,2]) {
+      g.rule(['summit_top','crown_bar'+i],()=>raised() && crown.stepIndex===1+i);
+      for (const j of [0,2]) {
+        g.rule(['crown_bar'+(2-i),'east_reed'+(2-j)],()=>raised() &&
+          crown.stepIndex===1+i && east.stepIndex===j);
+      }
+      g.rule(['east_reed'+i,'goal'],()=>raised() && east.stepIndex===i);
+    }
+    c.tile('goal',-1,7,-8);
+
     const soundOrgan=c.pipes(2,5,-6);
-    c.ornament(goalAltar({gem:0xffda74,pal:wood,halo:0xffedcf}),3,7,-6,'finial',1.6);
-    g.rule(['summit_top','goal'],()=>tower.index===1);
+    c.ornament(goalAltar({gem:0xffda74,pal:wood,halo:0xffedcf}),-1,7,-8,'finial',1.6);
+    joint(c.group,-1,7,-8,1,0);
     function depress(p) {
       new TWEEN.Tween(p.userData.pad.position).to({y:.02},180).start();
     }
+    const handleViews = { bellows:[0,1], wind_arm:[0,3], paper_fan:[0,3], near_lift:[0,1], far_lift:[0,1],
+      reed_bar:[0,1], cloud_slide:[0,3], sun_wheel:[0,1], west_reed:[0,3], east_reed:[0,1],
+      east_hoist:[0,3], summit:[0,1], crown_bar:[0,1] };
+    for (const m of b.mechanisms) m.handleViews = handleViews[m.id];
     return {
       initialAct:1,rotatable:true,startNodeId:actEntries[1].entryNodeId,goalNodeId:'goal',frame,actEntries,
-      victoryFrame:{target:new V(2.65,7.32,-6),width:7.8,height:8.7},
-      puzzleState: () => [primed,voiced,coupled],
+      victoryFrame:{target:new V(-.65,7.32,-8),width:7.8,height:8.7},
+      puzzleState: () => [primed,voiced,coupled,summitArmed],
       onLeaveNode(id) {
+        if(id==='summit_top' && tower.index===0) summitArmed=false;
         if(id==='crown_bar1') hub.userData.pad.position.y=hub.userData.restHeight;
       },
       onEnterNode(id) {
+        if(id==='summit_top') summitArmed=true;
         if(id==='goal') soundOrgan();
         if(id==='crown_bar1') hub.userData.pad.position.y=.02;
         if(id==='wind_seal'&&!primed){primed=true;raiseKey(pier,windPedal);}
-        if(id==='north_seal'&&!voiced){voiced=true;raiseKey(bridge,northPedal);}
+        if(id==='north_seal'&&!voiced){voiced=true;raiseKey(feed,northPedal);}
         if(id==='high_seal'&&fan.locked){depress(latch);fan.locked=false;}
         if(id==='choir_seal'&&coupled){depress(clutch);coupled=false;east.locked=false;}
         if(id==='act1_portal'||id==='act2_portal'){

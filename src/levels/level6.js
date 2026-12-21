@@ -1,19 +1,7 @@
 // Level 6 · 鸦巢 — The Rookery
-// Architectural two-act spatial Crow-herding puzzle (live patrolling & trapping):
-//   • Act I (月下外垛 · Outer Ramparts): Both sentinel Crows continuously patrol
-//     any connected tiles (and walk back off hold-plates if bridges stay connected).
-//     Step on the upper gallery seal to unlock the canal shuttle, slide it East
-//     to let Crow #1 pace onto the amber hold-plate, then pull the shuttle back
-//     West while ferrying Ida across to physically trap Crow #1 on the plate.
-//     Lift the arch-tower so Crow #2 paces onto high_hold, then drop the tower
-//     to cut off its retreat and reopen the low crossing.
-//   • Act II (钟楼高阁 · Upper Belfry): Patrolling Belfry Crow A paces the west
-//     hub while Belfry Crow B rides the coupled slave counterweight tower.
-//     Ride Lift A up to drop the slave cage and let Crow B step onto Seal #2,
-//     walk off to a2_m3, and drop Lift A back down to trap Crow B on Seal #2.
-//     Turn the central diverter E-W -> N-S -> E-W to herd Crow A onto Seal #1
-//     and cut off its return, lighting both unobstructed goal beacons to unlock
-//     the vertical belfry drawbridge to the Altar.
+// Birds follow a completed path to its next roost. The marked end of
+// the belfry bridge can send its passenger to either of two balconies.
+// Time alone never changes a solved junction.
 
 import {
   dome, minaret, lantern, pressurePlate, holdPlate, goalAltar,
@@ -89,7 +77,10 @@ export const level6 = {
     ledge(5, -1, 5);
 
     // Crow #1 patrols (1,0,6); crosses shuttle at (1,0,5) -> hold_plate (1,0,4)
-    ledge(1, 0, 6);
+    rock.cell(1,0,6,{id:'crow1_home'});
+    rock.cell(1,0,7,{id:'outer_turn'});
+    rock.cell(0,0,4,{id:'inner_turn'});
+    rock.cell(-4,2,3,{id:'upper_turn'});
     const holdNode = rock.cell(1, 0, 4, { id: 'hold_plate' });
 
     // Grounded masonry track bed under east_shuttle (z = 5, x = -1..2)
@@ -101,12 +92,13 @@ export const level6 = {
     ledge(-2, -2, 3);
     rock.cell(-2, 0, 2, { id: 'west2' });
     const highHold = rock.cell(-3, 2, 3, { id: 'high_hold', palette: 'gold' });
-    // Sunken Amber Gate at (-2, 0, 1) — rises while hold_plate is pressed
+    // The amber gate retracts to walkway height while hold_plate is pressed
     const gateGroup = new THREE.Group();
-    gateGroup.position.y = -3.2;
+    gateGroup.position.y = 1.65;
     act1.group.add(gateGroup);
     const gateTerrain = b.terrain({ name: 'gate', palette: 'amber', baseY: -7, parent: gateGroup, act: 1 });
     const gateStone = gateTerrain.cell(-2, 0, 1, { id: 'gate_stone' });
+    g.block(gateStone);
 
     // Roost Lift Socket at (-2, 1, -5) -> ascends continuously into Act II Upper Belfry
     rock.stairs(-2, 1, 0, 'z+', 1, { id: 'roost_step' });
@@ -201,7 +193,11 @@ export const level6 = {
     g.chain(['pil_low_s', 'pil_low_n']);
     g.chain(['rf_s', 'rf_c', 'rf_n']);
     g.chain(['roost_step', 'roost_a']);
-    g.block(highHold);
+    g.link('outer_turn','crow1_home');
+    g.link('inner_turn','hold_plate');
+    g.link('high_hold','upper_turn');
+    g.rule(['crow1_home','sh_w'],()=>eastShuttle.index===1);
+    g.rule(['pil_low_n','high_hold'],()=>rookPillar.index===1);
 
     g.rule(['east5', 'sh_e'], () => eastShuttle.index === 1);
     g.rule(['sh_w', 'west5'], () => eastShuttle.index === 0);
@@ -247,18 +243,12 @@ export const level6 = {
     const highHoldProp = holdPlate({ color: 0xffd54f, pal: gold });
     b.decor(highHoldProp, { x: -3, y: 2, z: 3, w: 0.88, h: 0.2, d: 0.88, name: 'highHoldProp', soft: true, act: 1 });
 
-    // Continuously patrolling Act I Crows (patrol full connected terrain & reverse on blocked tiles)
+    // Act I couriers advance only when a route opens.
     const guideCrow = new Crow([new THREE.Vector3(1, 0, 6)]);
     act1.group.add(guideCrow.group);
 
     const sentryCrow = new Crow([new THREE.Vector3(-2, 0.02, 3)]);
     act1.group.add(sentryCrow.group);
-
-    const ambientCrows = [
-      new Crow([new THREE.Vector3(5, -1, 3), new THREE.Vector3(5, -1, 4)]),
-      new Crow([new THREE.Vector3(-4, -1, 5), new THREE.Vector3(-4, -1, 4)])
-    ];
-    ambientCrows.forEach(c => act1.group.add(c.group));
 
     const water1 = water({ size: 42, deep: 0x1d1836, shallow: 0x4c3a6a, opacity: 0.95 });
     water1.position.y = -2.7;
@@ -288,21 +278,41 @@ export const level6 = {
     bLedge(0, 1, -1); // central diverter pier
     bLedge(3, 2, -1); // decorative lantern balcony east of gallery
 
-    // North Belfry Plinth (y = 2) — non-walkable structural finial north of diverter
-    bLedge(0, 2, -3);
+    // North siding holds a misdirected bird until the next alignment.
+    belfry.cell(0,2,-3,{id:'north_roost'});
+    belfry.cell(1,2,-3,{id:'north_turn'});
 
     // South Seal #1 Plate (y = 2) for patrolling Belfry Crow A (also pressable by Ida)
-    const a2SouthHold = belfry.cell(0, 2, 1, { id: 'a2_south_hold', palette: 'gold' });
-    bLedge(0, 2, 2);
+    // The lower bird releases a second landing on the same rack as its lift.
+    // Until then the upper bird has no south dock to step onto.
+    bLedge(0,-1.02,1);
+    const crossbar = new THREE.Mesh(new THREE.BoxGeometry(1.48,.19,.26),plum.material);
+    crossbar.position.set(-1,-1.19,1);
+    act2.group.add(crossbar);
+    const brass = new THREE.Mesh(new THREE.BoxGeometry(1.48,.048,.28),gold.material);
+    crossbar.add(brass);
+    const southRack = new THREE.Group();
+    act2.group.add(southRack);
+    const southDeck = b.terrain({name:'southRack',parent:southRack,act:2,grounded:false,palette:'gold'});
+    const a2SouthHold = southDeck.cell(0,2,1,{id:'a2_south_hold'});
+    for (const x of [-.26,.26]) {
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(.078,.078,2.18,8),gold.material);
+      shaft.position.set(x,-.04,1);
+      southRack.add(shaft);
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(.14,.16,.12,8),amber.material);
+      foot.position.set(x,-.97,1);
+      act2.group.add(foot);
+    }
+
 
     // Upper West Hub & Crow A Patrol Ledge (y = 2)
     const a2WestHub = belfry.cell(-2, 2, -1, { id: 'a2_west_hub' });
-    bLedge(-3, 2, -1); // patrol perch west of hub
+    belfry.cell(-3,2,-1,{id:'hub_turn'}); // patrol perch west of hub
 
     // West Lift Socket (-2, y, 1) & Lower Seal #2 Hold-Plate (-2, 0, 2) for Belfry Crow B
     bLedge(-2, -2, 1);
     const a2WestHold = belfry.cell(-2, 0, 2, { id: 'a2_west_hold', palette: 'gold' });
-    bLedge(-3, 0, 2);
+    belfry.cell(-3,0,2,{id:'west_turn'});
 
     // North Belfry Altar beyond Vertical Drawbridge (-2, 1.72, -3)
     bLedge(-2, -1, -3); // submerged axle cradle pier below a2_belfry_flip
@@ -400,7 +410,14 @@ export const level6 = {
     g.chain(['dv_w', 'dv_c', 'dv_e']);
     g.chain(['a2_bf_s', 'a2_bf_c', 'a2_bf_n']);
     g.block(a2WestHub);
-    g.block(a2WestHold);
+    southDeck.cell(0,2,2,{id:'south_turn'});
+    g.link('a2_south_hold','south_turn');
+    g.link('a2_west_hold','west_turn');
+    g.link('north_roost','north_turn');
+    g.link('a2_west_hub','hub_turn');
+    g.rule(['north_roost','dv_e'],()=>a2Diverter.stepIndex===1);
+    g.rule(['north_roost','dv_w'],()=>a2Diverter.stepIndex===3);
+    g.rule(['a2_lb_tile','a2_west_hold'],()=>a2LiftB.index===0);
 
     g.rule([a2E1, 'a2_la_tile'], () => a2LiftA.index === 0);
     g.rule(['a2_la_tile', a2M1], () => a2LiftA.index === 1);
@@ -430,11 +447,20 @@ export const level6 = {
       { x: 5, y: 0, z: 2, w: 0.9, h: 1.65, d: 0.9, name: 'a2StartDome', act: 2 });
     b.decor(lantern({ color: 0xffb454, post: 0.65 }),
       { x: 3, y: 2, z: -1, w: 0.44, h: 1.1, d: 0.44, name: 'a2EastLantern', act: 2 });
-    b.decor(dome({ roof: 'rook', radius: 0.38, height: 0.78, bodyPal: plum, gold: 0xffd489 }),
-      { x: 0, y: 2, z: -3, w: 0.78, h: 1.12, d: 0.78, name: 'a2NorthPlinth', act: 2 });
+    // The pale end picks up a bird at the west dock. The gold end
+    // delivers it. Mirror their markings on the two destinations.
+    const routeMark=(parent,x,y,z,pal)=>{
+      const mark=new THREE.Mesh(new THREE.RingGeometry(.14,.22,4).rotateX(-Math.PI/2),pal.material);
+      mark.position.set(x,y+.022,z);
+      parent.add(mark);
+    };
+    routeMark(a2Diverter.group,-1,0,0,gold);
+    routeMark(a2Diverter.group,1,0,0,night);
+    routeMark(act2.group,0,2,-3,night);
+    routeMark(act2.group,-2,2,-1,night);
     const a2SouthHoldProp = holdPlate({ color: 0xffd54f, pal: gold });
-    b.decor(a2SouthHoldProp, { x: 0, y: 2, z: 1, w: 0.88, h: 0.2, d: 0.88, name: 'a2SouthHoldProp', soft: true, act: 2 });
-    const a2WestHoldProp = holdPlate({ color: 0xffd54f, pal: gold });
+    b.decor(a2SouthHoldProp, { x: 0, y: 2, z: 1, w: 0.88, h: 0.2, d: 0.88, name: 'a2SouthHoldProp', parent: southRack, soft: true, act: 2 });
+    const a2WestHoldProp = holdPlate({ color: 0x52e0d4, pal: gold });
     b.decor(a2WestHoldProp, { x: -2, y: 0, z: 2, w: 0.88, h: 0.2, d: 0.88, name: 'a2WestHoldProp', soft: true, act: 2 });
 
     // Flanking beacons at (-1,2,-5) and (-3,2,-5) keep goal (-2,2,-5) 100% unobstructed
@@ -470,77 +496,92 @@ export const level6 = {
     const isIdaAt = ids => ids.some(id => ctx?.occupies?.(id));
     const setBlocked = (id, blocked) => (blocked ? g.block(id) : g.unblock(id));
 
-    const createPatrolCrow = ({ crow, startCell, getPos, getPause, pickNext, onSync }) => {
+    // Each siding has a turn-back stone. The signal stays latched while
+    // the bird patrols its branch, even between contacts with the pad.
+    const siding={crow1_home:'outer_turn',hold_plate:'inner_turn',high_hold:'upper_turn',
+      pil_low_n:'pil_low_s',a2_west_hub:'hub_turn',north_roost:'north_turn',
+      dv_c:'dv_e',a2_south_hold:'south_turn',a2_west_hold:'west_turn'};
+    const createPatrolCrow = ({ crow, startCell, getPos, pickNext, onSync }) => {
       const ctrl = {
         crow,
         cell: startCell,
         prevCell: startCell,
         target: null,
         moving: false,
-        waitTimer: 0,
-        lookTimer: 0,
-        lookDir: 1,
+        phase:0,
+        patrol(dt) {
+          const home=getPos(ctrl.cell), end=siding[ctrl.cell];
+          const dir=new THREE.Vector3(1,0,0);
+          let reach=.28;
+          if (end && g.nodes.get(ctrl.cell).neighbors.has(end)) {
+            dir.subVectors(g.pos(end),g.pos(ctrl.cell)).setY(0);
+            reach=isIdaAt([end]) ? .22 : Math.min(1,dir.length());
+            dir.normalize();
+          }
+          if(ctrl.cell==='dv_c') dir.set(1,0,0).applyQuaternion(a2Diverter.group.quaternion);
+          if(ctrl.cell==='a2_south_hold') home.y=southRack.position.y+2.072;
+          const p=ctrl.phase=(ctrl.phase+dt*3.6)%(2*Math.PI);
+          const t=(1-Math.cos(p))*.5;
+          crow.group.position.copy(home).addScaledVector(dir,reach*t);
+          if(['hold_plate','high_hold','a2_south_hold','a2_west_hold'].includes(ctrl.cell)) crow.group.position.y-=.052*THREE.MathUtils.smoothstep(t,0,.56);
+          crow.group.rotation.y=Math.atan2(dir.x,dir.z)+Math.acos(THREE.MathUtils.clamp(Math.sin(p)*2.7,-1,1));
+          const step=Math.sin(4*p);
+          crow.torso.position.y=.023*Math.abs(step);
+          crow.feet.forEach((foot,i)=>{
+            const swing=i?1:-1;
+            foot.position.set(.063*swing,.066*Math.max(0,swing*step),.085*swing*Math.cos(4*p));
+            foot.rotation.y=0;
+          });
+        },
         stepTo(nextCell) {
           if (ctrl.moving || !nextCell) return;
+          // Ignore the occupancy reservation of the bird itself, but require
+          // the same contiguous, level stones as a pedestrian. A two-cell
+          // crossing must include a supported middle tile in the route.
+          const from=ctrl.cell, dest=g.pos(nextCell);
+          const levelStep=(a,b)=>{
+            const p=g.pos(a), q=g.pos(b);
+            return g.nodes.get(a).neighbors.has(b) && !g.nodes.get(b).owner?.inTransit &&
+              Math.abs(p.y-q.y)<.08 && Math.abs(p.distanceTo(q)-1)<.08;
+          };
+          if(!levelStep(from,nextCell) && ![...g.nodes.get(from).neighbors].some(mid=>
+            levelStep(from,mid) && levelStep(mid,nextCell) &&
+            g.pos(mid).distanceTo(g.pos(from).clone().lerp(dest,.5))<.05 && !isIdaAt([mid]))) return;
           if (crow._tween) {
             try { crow._tween.stop(); } catch (_) {}
             crow._tween = null;
-          }
-          if (ctrl._lookTween) {
-            try { ctrl._lookTween.stop(); } catch (_) {}
-            ctrl._lookTween = null;
           }
           crow.head.rotation.y = 0;
           crow.isMoving = false;
           ctrl.target = nextCell;
           ctrl.moving = true;
-          ctrl.waitTimer = 0;
-          ctrl.lookTimer = 0;
+          ctrl.phase = 0;
           onSync?.(ctrl);
-          crow.marchTo(getPos(nextCell), () => {
+          // Retrace the branch to its junction before changing tracks.
+          const home=getPos(ctrl.cell);
+          const cross=()=>crow.marchTo(getPos(nextCell), () => {
             ctrl.prevCell = ctrl.cell;
             ctrl.cell = nextCell;
             ctrl.target = null;
             ctrl.moving = false;
-            ctrl.waitTimer = 0;
             onSync?.(ctrl);
             g.refresh();
+            ctrl.triggerNow();
           });
+          if(crow.group.position.distanceTo(home)>.04) crow.marchTo(home,cross);
+          else cross();
         },
         triggerNow() {
           if (ctrl.moving) return;
           crow.prepareTurn(null);
           const next = pickNext(ctrl, true);
           if (next) ctrl.stepTo(next);
-          else ctrl.waitTimer = 0;
         },
         tick(dt) {
           if (ctrl.moving) return;
           const next = pickNext(ctrl, false);
-          if (!next) {
-            crow.prepareTurn(null);
-            ctrl.waitTimer = 0;
-            ctrl.lookTimer += dt;
-            if (ctrl.lookTimer >= 2.2) {
-              ctrl.lookTimer = 0;
-              ctrl.lookDir *= -1;
-              ctrl._lookTween = new TWEEN.Tween(crow.head.rotation)
-                .to({ y: ctrl.lookDir * 0.42 }, 320)
-                .easing(TWEEN.Easing.Quadratic.InOut)
-                .yoyo(true)
-                .repeat(1)
-                .start();
-            }
-            return;
-          }
-          ctrl.lookTimer = 0;
-          ctrl.waitTimer += dt;
-          const pause = getPause(ctrl);
-          if (ctrl.waitTimer >= pause) ctrl.stepTo(next);
-          else if (pause >= 2 && pause-ctrl.waitTimer < 1) {
-            // A one-second wind-up is part of the existing dwell time.
-            crow.prepareTurn(getPos(next), THREE.MathUtils.smoothstep(ctrl.waitTimer,pause-1,pause-.18));
-          }
+          if (!next) return ctrl.patrol(dt);
+          ctrl.stepTo(next);
         }
       };
       return ctrl;
@@ -556,7 +597,7 @@ export const level6 = {
       gateTerrain.motion?.stop();
       g.block(gateStone);
       gateTerrain.motion = new TWEEN.Tween(gateGroup.position)
-        .to({ y: shouldBeUp ? 0 : -3.2 }, 680)
+        .to({ y: shouldBeUp ? 0 : 1.65 }, 680)
         .easing(shouldBeUp ? TWEEN.Easing.Cubic.Out : TWEEN.Easing.Quadratic.In)
         .onComplete(() => {
           if (shouldBeUp) sound.playRotateSnap();
@@ -571,6 +612,8 @@ export const level6 = {
     const syncAct1 = () => {
       const crow1BusyHold = crow1.cell === 'hold_plate' || crow1.target === 'hold_plate';
       setBlocked('hold_plate', crow1BusyHold);
+      setBlocked('crow1_home',crow1.cell==='crow1_home');
+      setBlocked('high_hold',crow2.cell==='high_hold'||crow2.target==='high_hold');
       updateGateState();
 
       const crow2OnHigh = crow2.cell === 'high_hold' && !crow2.moving;
@@ -593,15 +636,8 @@ export const level6 = {
       crow: guideCrow,
       startCell: 'crow1_home',
       getPos: cell => cell === 'hold_plate' ? new THREE.Vector3(1, 0.072, 4) : new THREE.Vector3(1, 0, 6),
-      getPause: ctrl => (ctrl.cell === 'hold_plate' ? 2.4 : 0.9),
-      pickNext: (ctrl, immediate) => {
-        if (eastShuttle.inTransit || eastShuttle.index !== 1) return null;
-        if (ctrl.cell === 'crow1_home') {
-          return isIdaAt(['sh_w', 'hold_plate']) ? null : 'hold_plate';
-        }
-        if (immediate) return null;
-        return isIdaAt(['sh_w']) ? null : 'crow1_home';
-      },
+      pickNext: ctrl => ctrl.cell==='crow1_home' && !eastShuttle.inTransit &&
+        eastShuttle.index===1 && !isIdaAt(['sh_w','hold_plate']) ? 'hold_plate' : null,
       onSync: ctrl => {
         if (!ctrl.moving) guideCrow.squawk();
         syncAct1();
@@ -614,13 +650,8 @@ export const level6 = {
       getPos: cell => cell === 'high_hold'
         ? new THREE.Vector3(-3, 2.072, 3)
         : new THREE.Vector3(-2, rookPillar.group.position.y + 0.02, 3),
-      getPause: ctrl => (ctrl.cell === 'high_hold' ? 2.4 : 0.9),
-      pickNext: (ctrl, immediate) => {
-        if (rookPillar.inTransit || rookPillar.index !== 1) return null;
-        if (ctrl.cell === 'pil_low_n') return 'high_hold';
-        if (immediate) return null;
-        return isIdaAt(['pil_low_n']) ? null : 'pil_low_n';
-      },
+      pickNext: ctrl => ctrl.cell==='pil_low_n' && !rookPillar.inTransit &&
+        rookPillar.index===1 ? 'high_hold' : null,
       onSync: ctrl => {
         if (!ctrl.moving) sentryCrow.squawk();
         syncAct1();
@@ -658,9 +689,19 @@ export const level6 = {
         belfryCrowB.group.position.set(-2, a2LiftB.group.position.y + 0.02, 1);
       }
 
+      setBlocked('north_roost',crowA.cell==='north_roost'||crowA.target==='north_roost');
+      setBlocked('a2_west_hold',crowB.cell==='a2_west_hold'||crowB.target==='a2_west_hold');
       setBlocked('a2_west_hub', crowA.cell === 'a2_west_hub' || crowA.target === 'a2_west_hub');
       setBlocked('dv_c', crowA.cell === 'dv_c' || crowA.target === 'dv_c');
-      setBlocked('a2_south_hold', crowA.cell === 'a2_south_hold' || crowA.target === 'a2_south_hold');
+      const engaged = crowB.cell==='a2_west_hold' && !crowB.moving;
+      const height = engaged ? a2LiftB.group.position.y : 0;
+      if (southRack.position.y!==height-2) {
+        southRack.position.y=height-2;
+        southDeck.syncNodes();
+      }
+      const docked = engaged && !a2LiftB.inTransit && a2LiftB.index===1;
+      setBlocked('a2_south_hold', !docked || crowA.cell === 'a2_south_hold' || crowA.target === 'a2_south_hold');
+      if (crowA.cell==='a2_south_hold' && !crowA.moving) belfryCrowA.group.position.y=height+.072;
       setBlocked('a2_lb_tile', crowB.cell === 'a2_lb_tile' || crowB.target === 'a2_lb_tile');
 
       const crowAOnSouth = crowA.cell === 'a2_south_hold' && !crowA.moving;
@@ -673,8 +714,7 @@ export const level6 = {
       sealLampA.userData.setLit(sig1);
       sealLampB.userData.setLit(sig2);
 
-      // A passing crow lights its lamp, but only a disconnected return
-      // path engages the next control. The player cannot replace a crow.
+      // The lamp records delivery. The bridge also has to face the gallery.
       const westTrapped = crowBOnHold && !a2LiftA.inTransit && a2LiftA.index === 0;
       if (westTrapped && a2Diverter.locked) a2Diverter.locked = false;
       const ready = westTrapped && crowAOnSouth && isDivEW();
@@ -687,45 +727,24 @@ export const level6 = {
     };
 
     const isDivEW = () => !a2Diverter.inTransit && (a2Diverter.stepIndex === 0 || a2Diverter.stepIndex === 2);
-    const isDivNS = () => !a2Diverter.inTransit && (a2Diverter.stepIndex === 1 || a2Diverter.stepIndex === 3);
 
     const crowA = createPatrolCrow({
       crow: belfryCrowA,
       startCell: 'a2_west_hub',
       getPos: cell => {
-        if (cell === 'west_perch') return new THREE.Vector3(-3, 2.02, -1);
-        if (cell === 'a2_west_hub') return new THREE.Vector3(-2, 2.02, -1);
-        if (cell === 'dv_c') return new THREE.Vector3(0, 2.02, -1);
-        return new THREE.Vector3(0, 2.072, 1);
+        if (cell==='north_roost') return new THREE.Vector3(0,2.02,-3);
+        if (cell==='a2_west_hub') return new THREE.Vector3(-2,2.02,-1);
+        if (cell==='dv_c') return new THREE.Vector3(0,2.02,-1);
+        return new THREE.Vector3(0,2.072,1);
       },
-      getPause: ctrl => {
-        if (ctrl.cell === 'dv_c' || ctrl.cell === 'a2_south_hold') return 2.4;
-        if (ctrl.cell === 'a2_west_hub' && isDivEW() && ctrl.prevCell === 'west_perch') return 0.15;
-        return 0.85;
-      },
-      pickNext: (ctrl, immediate) => {
-        if (a2Diverter.inTransit) return null;
-        if (ctrl.cell === 'west_perch') {
-          if (immediate && !isDivEW()) return null;
-          return isIdaAt(['a2_west_hub']) ? null : 'a2_west_hub';
-        }
-        if (ctrl.cell === 'a2_west_hub') {
-          if (isDivEW() && (immediate || ctrl.prevCell === 'west_perch')) {
-            return isIdaAt(['dv_w', 'dv_c', 'dv_e']) ? (immediate ? null : 'west_perch') : 'dv_c';
-          }
-          if (immediate) return null;
-          return 'west_perch';
-        }
-        if (ctrl.cell === 'dv_c') {
-          if (isDivNS()) return isIdaAt(['dv_w', 'dv_e', 'a2_south_hold']) ? null : 'a2_south_hold';
-          if (isDivEW() && !immediate) return isIdaAt(['dv_w', 'dv_e', 'a2_west_hub']) ? null : 'a2_west_hub';
-          return null;
-        }
-        if (ctrl.cell === 'a2_south_hold') {
-          if (immediate) return null;
-          if (isDivNS() && !isIdaAt(['dv_w', 'dv_c', 'dv_e'])) return 'dv_c';
-          return null;
-        }
+      pickNext: ctrl => {
+        if (a2Diverter.inTransit || isIdaAt(['dv_w','dv_e','dv_c'])) return null;
+        const bearing=a2Diverter.stepIndex;
+        if (ctrl.cell==='a2_west_hub' && bearing===2) return 'dv_c';
+        if (ctrl.cell==='north_roost' && bearing===1) return 'dv_c';
+        if (ctrl.cell!=='dv_c') return null;
+        if (bearing===3) return 'north_roost';
+        if (bearing===1 && !a2LiftB.inTransit && a2LiftB.index===1 && !isIdaAt(['a2_south_hold'])) return 'a2_south_hold';
         return null;
       },
       onSync: ctrl => {
@@ -736,7 +755,7 @@ export const level6 = {
         syncA2State();
       }
     });
-    crowA.prevCell = 'west_perch';
+
 
     const crowB = createPatrolCrow({
       crow: belfryCrowB,
@@ -744,13 +763,8 @@ export const level6 = {
       getPos: cell => cell === 'a2_west_hold'
         ? new THREE.Vector3(-2, 0.072, 2)
         : new THREE.Vector3(-2, a2LiftB.group.position.y + 0.02, 1),
-      getPause: ctrl => (ctrl.cell === 'a2_west_hold' ? 2.4 : 0.9),
-      pickNext: (ctrl, immediate) => {
-        if (a2LiftA.inTransit || a2LiftB.inTransit || a2LiftB.index !== 0) return null;
-        if (ctrl.cell === 'a2_lb_tile') return 'a2_west_hold';
-        if (immediate) return null;
-        return 'a2_lb_tile';
-      },
+      pickNext: ctrl => ctrl.cell==='a2_lb_tile' && !a2LiftA.inTransit &&
+        !a2LiftB.inTransit && a2LiftB.index===0 ? 'a2_west_hold' : null,
       onSync: ctrl => {
         if (!ctrl.moving && ctrl.cell === 'a2_west_hold') {
           belfryCrowB.squawk();
@@ -760,6 +774,7 @@ export const level6 = {
       }
     });
 
+    a2LiftA.supportsTile = id => crowB.moving || id==='south_turn' || id==='a2_south_hold' || crowA.target==='a2_south_hold';
     a2Diverter.locked = true;
     syncA2State();
 
@@ -780,7 +795,7 @@ export const level6 = {
       if (!a2Diverter.inTransit) crowA.triggerNow();
     };
 
-    a2LiftA.supportsTile = () => crowB.moving;
+
     a2Diverter.supportsTile = id => (crowA.moving && (crowA.cell === 'dv_c' || crowA.target === 'dv_c')) || (crowA.cell === 'dv_c' && id === 'dv_c');
 
     const tripPlate = () => {
@@ -812,7 +827,7 @@ export const level6 = {
       });
     };
 
-    let ambientClock = 0;
+
 
     return {
       initialAct: 1,
@@ -858,7 +873,7 @@ export const level6 = {
       },
 
       // Restore a stopped patrol between independent graph probes.
-      // The next wait or lever stroke uses the normal AI and plate callbacks.
+      // The next lever stroke uses the normal AI and plate callbacks.
       restorePatrol(state) {
         const [up,tripped,unlocked,hold,gate,south,...birds]=state;
         plateTripped=tripped;
@@ -869,12 +884,13 @@ export const level6 = {
         const pair=act1.group.visible?[crow1,crow2]:[crowA,crowB];
         pair.forEach((ctrl,i)=>{
           [ctrl.cell,ctrl.prevCell]=birds[i];
+          ctrl.phase=0;
+          ctrl.patrol(0);
           ctrl.crow.prepareTurn(null);
-          ctrl.waitTimer=0;
         });
         if(act1.group.visible) {
           gateUp=up;
-          gateGroup.position.y=up?0:-3.2;
+          gateGroup.position.y=up?0:1.65;
           gateTerrain.syncNodes();
           setBlocked(gateStone,!up);
           syncAct1();
@@ -892,11 +908,6 @@ export const level6 = {
           crowA.tick(dt);
           crowB.tick(dt);
         }
-        ambientClock += dt;
-        if (ambientClock > 0.95) {
-          ambientClock = 0;
-          for (const c of ambientCrows) c.stepPatrol();
-        }
       },
 
       destroy() {
@@ -904,7 +915,7 @@ export const level6 = {
         sentryCrow.destroy();
         belfryCrowA.destroy();
         belfryCrowB.destroy();
-        for (const c of ambientCrows) c.destroy();
+
       }
     };
   }

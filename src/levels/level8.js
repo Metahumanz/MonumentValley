@@ -19,7 +19,7 @@ import {
   windmillSail, waterfallRibbon, sliderHandle, tidalRuinLift
 } from '../core/props.js';
 import { Elevator, Rotator, Ferry, coupleElevators } from '../mechanisms.js';
-import { bridgeFork, pull, passageDeck } from './crossings.js';
+import { retractingPier, bridgeFork, pull, passageDeck } from './crossings.js';
 import { sound } from '../audio.js';
 
 export const level8 = {
@@ -68,7 +68,8 @@ export const level8 = {
 
     // --- 2. Central Landing (top y = 1)
     const l1 = rock.cell(0, 1, 3, { id: 'l1' });
-    const l3 = rock.cell(0, 1, 2, { id: 'l3' });
+    const returnPier = retractingPier(b,1,'l3',0,1,2,'stone');
+    const l3 = returnPier.id;
     const portalA = rock.cell(0, 1, 1, { id: 'portal_a' });
     rock.cell(0, 1, 0, { walkable: false });
 
@@ -195,12 +196,17 @@ export const level8 = {
     }
     for (const gate of [gateMid,gateBridge]) block(gate.group,gold,.15,.15,.16,0,-.475,.53);
     const syncSluices = () => {
+      returnPier.move((gateMid.group.position.y-.55)/.45,!gateMid.inTransit && !gateBridge.inTransit);
       pivot.position.y = (gateBridge.group.position.y + gateMid.group.position.y)/2 - .475;
       rocker.rotation.z = Math.asin((gateBridge.group.position.y - gateMid.group.position.y)/2);
     };
     syncSluices();
     gateBridge.onChange = gateMid.onChange = syncSluices;
     coupleElevators(gateBridge,gateMid,{inverse:true,isEnabled:()=>midUnlocked});
+    for (const drive of [gateBridge,gateMid]) {
+      const supports=drive.supportsTile;
+      drive.supportsTile=id=>id===l3 || !!supports?.(id);
+    }
     gateTop.locked = true;
 
     g.chain([t3, start, t1]);
@@ -717,7 +723,7 @@ export const level8 = {
     for (const partner of [floatBarge,tidePull]) {
       coreLift.coupledPartners.push({partner, isEnabled:()=>coreUnlocked});
     }
-    floatBarge.supportsTile = id => tidePull.inTransit || ruin.busy() || coreArm.inTransit ||
+    floatBarge.supportsTile = id => tidePull.inTransit || ruin.towing() || coreArm.inTransit ||
       coreLift.moving || coreLift.dragging || id === 'dry_4' || id === buoyGate || id === 'core_lift_top';
 
     const activateCoreSeal = () => {

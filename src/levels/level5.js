@@ -2,7 +2,7 @@
 // Two-act Escher labyrinth combining Penrose optical illusions, portals, and
 // counter-rotating clockwork gears:
 //   Act I (外城潘洛斯): Turn the Penrose Rotator, enter the West Bell Tower via
-//     the portal to raise the Golden Keystone, then cross the optical seam to
+//     the portal to lower the Golden Keystone, then cross the optical seam to
 //     enter the Clockwork Vault!
 //   Act II (内城齿轮迷宫): Two counter-rotating coupled gears (gear_a & gear_b)
 //     turn in opposite directions. Align them to reach the Clutch Crystal,
@@ -87,12 +87,33 @@ function vaultDrive(parent, gold, stone) {
         wheels[2].rotation.x=a;
       }
     },
-    release() {
+    tread(i) {
+      const disk=new THREE.Mesh(new THREE.CylinderGeometry(.54,.54,.12,24).rotateZ(Math.PI/2),stone.material);
+      disk.position.x=.012;
+      wheels[i].add(disk);
+      return disk;
+    },
+    release(land) {
       // Pull the idlers out of mesh before folding them onto the drum.
       new TWEEN.Tween({t:0}).to({t:1},380)
         .onUpdate(({t})=>{
           hinge.position.x=.15*THREE.MathUtils.smoothstep(t,0,.32);
           hinge.rotation.z=-Math.PI/2*THREE.MathUtils.smoothstep(t,.32,1);
+        }).onComplete(()=>{
+          const starts=wheels.slice(1,3).map(w=>{
+            parent.attach(w);
+            return w.position.clone();
+          });
+          new TWEEN.Tween({u:0}).to({u:1},780).onUpdate(({u})=>{
+            const slide=THREE.MathUtils.smoothstep(u,0,.72);
+            const rise=THREE.MathUtils.smoothstep(u,.43,1);
+            starts.forEach((p,i)=>{
+              const w=wheels[i+1];
+              w.position.set(THREE.MathUtils.lerp(p.x,5+i,slide),
+                THREE.MathUtils.lerp(p.y,-.034,rise),THREE.MathUtils.lerp(p.z,-2,slide));
+              w.scale.setScalar(1-.33*slide);
+            });
+          }).onComplete(land).start();
         }).start();
     }
   };
@@ -155,7 +176,7 @@ export const level5 = {
     const upperB = rock.cell(7, 4, -3, { id: 'upper_b' });
 
     const keyGroup = new THREE.Group();
-    keyGroup.position.y = -9.0;
+    keyGroup.position.y = 1.85; // The retracted tower becomes the crossing.
     act1.group.add(keyGroup);
     const keyTerrain = b.terrain({ name: 'key', palette: 'gold', baseY: -12, parent: keyGroup, act: 1 });
     const keystone = keyTerrain.cell(7, 4, -4, { id: 'keystone' });
@@ -174,7 +195,7 @@ export const level5 = {
     const arm = new Rotator({
       builder: b, id: 'penrose_arm', position: new THREE.Vector3(3, 2, -4),
       axis: 'y', steps: 4, initialStep: 1,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dial: true, dialPos: new THREE.Vector3(.47, -.39, .47),
       dialColor: 0x3a6d5b, trimColor: 0xffd54f,
       act: 1
     }).attach(act1.group);
@@ -183,7 +204,7 @@ export const level5 = {
     arm.addTile(1, 0, 0, 'arm_e', moss);
     arm.updateNodes();
 
-    // The keystone starts submerged and cannot receive input until it docks.
+    // The keystone starts above the crossing and cannot receive input until it docks.
     keyGroup.userData.pickDisabled = true;
     g.block(keystone);
     let keystoneTriggered = false;
@@ -277,14 +298,14 @@ export const level5 = {
     vault.cell(3, 0, -5, { walkable: false });
 
     // Upper Escher Terrace (y = 2) -> View 0 (0°) Optical Sanctuary (y = 4)
-    const a2Top = vault.cell(7, 2, -3, { id: 'a2_top', palette: 'moss' });
+    const a2Top = vault.cell(9, 2, -3, { id: 'a2_top', palette: 'moss' });
     const escher = b.terrain({ name: 'escher', support: 'x', palette: 'moss', grounded: false, act: 2 });
-    const escherOpt = escher.cell(10, 4, -1, { id: 'escher_opt', palette: 'gold' });
-    const goalCell = escher.cell(11, 4, -1, { id: 'goal', palette: 'gold' });
-    escher.cell(11, 4, -2, { walkable: false });
-    escher.cell(12, 4, -1, { walkable: false });
-    vault.cell(11, 3, -1, { walkable: false, palette: 'moss' });
-    towerFoot(act2.group, 11, -3.4, -1, jade, b.get('gold'));
+    const escherOpt = escher.cell(12, 4, -1, { id: 'escher_opt', palette: 'gold' });
+    const goalCell = escher.cell(13, 4, -1, { id: 'goal', palette: 'gold' });
+    escher.cell(13, 4, -2, { walkable: false });
+    escher.cell(14, 4, -1, { walkable: false });
+    vault.cell(13, 3, -1, { walkable: false, palette: 'moss' });
+    towerFoot(act2.group, 13, -3.4, -1, jade, b.get('gold'));
 
     const sky2 = b.terrain({ name: 'sky2', palette: 'deep', baseY: -12, act: 2 });
     sky2.cell(-2, 2, -5, { walkable: false });
@@ -292,8 +313,8 @@ export const level5 = {
     // Coupled Clockwork Rotators (gear_a & gear_b, ratio: -1)
     const gearA = new Rotator({
       builder: b, id: 'gear_a', position: new THREE.Vector3(3, 0, 2),
-      axis: 'y', steps: 4, initialStep: 2,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      axis: 'y', steps: 4, initialStep: 3,
+      dial: true, dialPos: new THREE.Vector3(.47, -.39, .47),
       dialColor: 0x3a6d5b, trimColor: 0xffd54f,
       noRiderMove: true,
       act: 2
@@ -308,8 +329,8 @@ export const level5 = {
 
     const gearB = new Rotator({
       builder: b, id: 'gear_b', position: new THREE.Vector3(3, 0, -2),
-      axis: 'y', steps: 4, initialStep: 0,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      axis: 'y', steps: 4, initialStep: 3,
+      dial: true, dialPos: new THREE.Vector3(.47, -.39, .47),
       dialColor: 0x3a6d5b, trimColor: 0xffd54f,
       act: 2
     }).attach(act2.group);
@@ -349,7 +370,7 @@ export const level5 = {
       return { id, move };
     };
 
-    const optDeck = makeDeck('opt_deck', 'a2_opt', 7, 2, -4, 'moss');
+    const optDeck = makeDeck('opt_deck', 'a2_opt', 9, 2, -4, 'moss');
     const optId = optDeck.id;
     let gearsCoupled = true;
     gearB.locked = true;
@@ -385,10 +406,20 @@ export const level5 = {
     g.rule([a2Mid, 'gb_e'], () => gearB.stepIndex === 3);
     g.rule(['gb_w', a2Clutch], () => gearB.stepIndex === 3);
 
-    // Pure geometric/optical links to a2_top (7, 2, -3) at View 3 (270°)
+    // Pure geometric/optical links to a2_top (9, 2, -3) at View 3 (270°)
     g.link(optId, a2Top);
-    g.rule(['gb_e', optId], () => gearB.stepIndex === 0 && ctx.getViewIndex() === 3);
-    g.rule(['gb_w', optId], () => gearB.stepIndex === 2 && ctx.getViewIndex() === 3);
+    for(const i of [1,2]) {
+      const id='idler_'+i, object=drive.tread(i);
+      object.userData.isTile=true;
+      object.userData.tileId=id;
+      b.pickers.push({object,kind:'tile',ref:object,act:2});
+      g.addNode(id,new THREE.Vector3(4+i,0,-2),{act:2});
+      g.block(id);
+    }
+    g.rule(['gb_e','idler_1'],()=>gearB.stepIndex===0);
+    g.rule(['gb_w','idler_1'],()=>gearB.stepIndex===2);
+    g.link('idler_1','idler_2');
+    g.rule(['idler_2',optId],()=>ctx.getViewIndex()===3);
 
     // View 0 (sx = +1, sz = +1): a2_top (7,2,-3) + (+1,0,0) + 2*(+1,+1,+1) = (10,4,-1) = escher_opt
     g.rule([a2Top, escherOpt], () => ctx.getViewIndex() === 0);
@@ -404,12 +435,12 @@ export const level5 = {
       { x: -2, y: 0.55, z: -4.34, w: 1.9, h: 1.9, d: 0.28, name: 'a2Windmill', soft: true, noFrame: true, act: 2 });
 
     b.decor(goalAltar({ gem: 0x9fe8c2, pal: jade, halo: 0xeefff4 }),
-      { x: 11, y: 4, z: -1, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true, act: 2 });
+      { x: 13, y: 4, z: -1, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true, act: 2 });
     b.decor(dome({ roof: 'turbine', radius: 0.46, height: 1.15, bodyPal: jade, gold: 0xffe0a0 }),
-      { x: 12, y: 4, z: -1, w: 0.92, h: 1.65, d: 0.92, name: 'a2GoalDome', act: 2 });
+      { x: 14, y: 4, z: -1, w: 0.92, h: 1.65, d: 0.92, name: 'a2GoalDome', act: 2 });
     b.decor(lantern({ color: 0xbdf0d2, post: 0.45 }),
-      { x: 11, y: 4, z: -2, w: 0.4, h: 0.9, d: 0.4, name: 'a2GoalLamp', act: 2 });
-    [[7, 2, -3], [10, 4, -1]].forEach(([mx, my, mz], i) => {
+      { x: 13, y: 4, z: -2, w: 0.4, h: 0.9, d: 0.4, name: 'a2GoalLamp', act: 2 });
+    [[9, 2, -3], [12, 4, -1]].forEach(([mx, my, mz], i) => {
       b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l5Opt2_${i}`, soft: true, act: 2 });
     });
     b.decor(dome({ roof: 'turbine', radius: 0.44, height: 1.05, bodyPal: moss, gold: 0xffe0a0 }),
@@ -482,7 +513,12 @@ export const level5 = {
       if (!gearsCoupled) return;
       gearsCoupled = false;
       gearB.locked = gearsCoupled;
-      drive.release();
+      drive.release(()=>{
+        g.unblock('idler_1');
+        g.unblock('idler_2');
+        g.refresh();
+        sound.playRotateSnap();
+      });
       clutchProp.userData.setState(!gearsCoupled);
       ringA.userData.setCoupled(gearsCoupled);
       ringB.userData.setCoupled(gearsCoupled);
@@ -493,6 +529,8 @@ export const level5 = {
       }
     };
 
+    const handleViews = { penrose_arm:[0,3], gear_a:[0,1], gear_b:[0,3] };
+    for (const m of b.mechanisms) m.handleViews = handleViews[m.id];
     return {
       rotatable: true,
       initialAct: 1,

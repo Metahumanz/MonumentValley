@@ -70,7 +70,7 @@ export class ActDirector {
     next.group.updateMatrixWorld(true);
     for (const t of next.terrains) t.syncNodes();
     const end = builder.graph.pos(entryNodeId).clone();
-    const crossing = rig.beginCrossing(builder,next,frameOpts);
+    const crossing = rig.beginCrossing(builder,next,frameOpts,{start,end});
     rig.shiftAtmosphere(atmosphere, this.flow.currentLevel);
     const launch = carrier.launch;
     const horizon = prev.group.getObjectByName('ScenicVista_' + this.flow.activeAct);
@@ -82,20 +82,15 @@ export class ActDirector {
     if (horizon && arrival) arrival.visible = !!fadeSky;
     // The two palaces pass beside one another. Sinking them through the
     // water left flags and domes floating after their walls had disappeared.
-    const travel = u => 14*u + (Math.max(16,crossing.width()/2+12)-14)*THREE.MathUtils.smoothstep(u,.56,1);
+    const travel = u => Math.max(16,crossing.width()/2+12)*u;
     const pose = t => {
-      const flight = THREE.MathUtils.smoothstep(t, raft ? .20 : .10, .90);
+      const flight = t;
       const lift = Math.sin(Math.PI * t) ** 2;
-      const depart = THREE.MathUtils.smoothstep(t, .12, .88);
+      const depart = t;
       const arrive = 1 - depart;
       if (raft) {
-        // Leave the west edge of the first harbour. Approach the second
-        // from the open north side, clear of the gate and the stair.
-        const out = THREE.MathUtils.smoothstep(t,.20,.92);
-        const into = THREE.MathUtils.smoothstep(t,.12,.73);
-        prev.group.position.set(30*out,0,0);
-        const approach = THREE.MathUtils.smoothstep(t,.73,.87);
-        next.group.position.set((start.x-end.x)*(1-flight)-18*(1-into), 0, 2.9*(1-approach));
+        prev.group.position.set(26*depart,0,0);
+        next.group.position.set(-26*arrive,0,0);
       } else if (!orbit) {
         prev.group.position.copy(right).multiplyScalar(-travel(depart));
         next.group.position.copy(right).multiplyScalar(travel(arrive));
@@ -135,20 +130,16 @@ export class ActDirector {
         if (horizon) horizon.position.y += waterline - waterOrigin.y;
         carrier.position.y = THREE.MathUtils.lerp(start.y, waterline+.22, lower)
           + rise*dock + .022;
-        carrier.position.z = THREE.MathUtils.lerp(start.z, end.z, THREE.MathUtils.smoothstep(t,.32,.64));
+        carrier.position.z = THREE.MathUtils.lerp(start.z, end.z, flight);
       } else {
         carrier.position.y += .022 + lift * (orbit ? 1.8 : 2.5);
         // Clearance on both sides before unfolding, including taller door jambs.
         carrier.userData.spread?.(THREE.MathUtils.smoothstep(t,.21,.39) *
           (1 - THREE.MathUtils.smoothstep(t,.61,.79)));
       }
-      if (orbit) {
-        carrier.position.addScaledVector(right, 1.35*Math.sin(2*Math.PI*flight));
-        carrier.rotation.y = 2*Math.PI*flight;
-      }
       this.ida.group.position.copy(carrier.position);
       rig.orbitAngle = angle * (1-flight);
-      crossing.sample(flight,carrier.position,lift);
+      crossing.sample(flight,carrier.position);
     };
     pose(0);
     new TWEEN.Tween({ t:0 }).to({ t:1 }, raft ? 3200 : orbit ? 2650 : 1700)
@@ -241,8 +232,7 @@ export class ActDirector {
       const crossing = this.cameraRig.beginCrossing(curBuilder,next,frameOpts);
       // Keep the two models close enough to share the frame. Moving the
       // skyline with the outgoing model would sweep distant towers over Ida.
-      const turning = passage === 'orrery';
-      const duration = turning ? 1840 : passage ? 1560 : 1220;
+      const duration = passage ? 1560 : 1220;
       const rigDepth = new THREE.Vector3(-slideRight.z, 0, slideRight.x);
       const canal = passage === 'canal';
       // Leave the shared middle of the passage intact. On wide screens a
@@ -251,7 +241,7 @@ export class ActDirector {
         const viewW = crossing.width();
         const slideDist = canal ? 11 : passage ? 15 : Math.max(26,viewW*1.18);
         const runout = passage ? Math.max(0,viewW*.5+13-slideDist) : 0;
-        return slideDist*t + runout*THREE.MathUtils.smoothstep(t,.56,1);
+        return (slideDist+runout)*t;
       };
       const horizon = prev?.group.getObjectByName('ScenicVista_' + fromAct);
       const incoming = next.group.getObjectByName('ScenicVista_' + toAct);
@@ -300,13 +290,12 @@ export class ActDirector {
       const slideObj = { p: 0 };
       new TWEEN.Tween(slideObj)
         .to({ p: 1 }, duration)
-        .easing(t => t*t*(3-2*t))
         .onUpdate(() => {
           if (gen !== this.flow._levelGen) return;
           const p = slideObj.p;
           if (passage) {
             const rig = this.cameraRig;
-            rig.orbitAngle = startAngle*(1-p) + (turning ? .46*Math.sin(Math.PI*p) : 0);
+            rig.orbitAngle = startAngle*(1-p);
             slideRight.copy(rig.getCamRight());
           }
           crossing.sample(p);
