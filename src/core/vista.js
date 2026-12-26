@@ -1,6 +1,6 @@
 // Procedural Monument Valley scenic horizon vista:
 //   1. Distant mist-veiled architectural silhouettes (towers, viaducts, twin-spire pavilions, obelisks)
-//   2. Low-profile sea breakwaters & concentric horizon water ripples
+//   2. Concentric horizon water ripples
 //   3. Stylized horizontal mist ribbon bands floating behind the skyline
 //   4. Pastel celestial disc / halo framing the upper sky silhouette
 //
@@ -114,7 +114,7 @@ function buildLonelyObelisk(scale, matMain, matTrim, matCrown) {
  * drifting mist bands, and a soft celestial disc around an act or level root.
  */
 export function buildScenicVista(builder, {
-  theme = {},
+  theme = {}, chapter = 1,
   ambientMode = 'lydian',
   rotatable = false,
   waterY = -3.5,
@@ -155,7 +155,6 @@ export function buildScenicVista(builder, {
   const colMain = cHaze.clone().lerp(cAccent, isDark ? 0.28 : 0.22);
   const colTrim = cBot.clone().lerp(cTop, 0.35).lerp(cAccent, 0.14);
   const colCrown = cTop.clone().lerp(new THREE.Color(0xfff4d6), 0.42);
-  const colReef = cHaze.clone().lerp(cAccent, 0.18);
   const colMist = cTop.clone().lerp(new THREE.Color(0xffffff), isDark ? 0.22 : 0.55);
 
   const vista = new THREE.Group();
@@ -166,6 +165,21 @@ export function buildScenicVista(builder, {
   host.add(vista);
 
   const fadeables = [];
+  const fixedSkyline = [];
+  // Distant orreries belong to the skyline. As they rotate into the
+  // foreground, fade them with the other silhouettes before they mask a door.
+  if (rotatable) host.traverse(group => {
+    if (!group.userData.armillary) return;
+    const x = group.position.x - cx, z = group.position.z - cz;
+    const distance = Math.hypot(x, z) || 1;
+    const materials = new Set(group.children.map(child => child.material));
+    const mats = [...materials].map(mat => {
+      mat.transparent = true;
+      mat.depthWrite = false;
+      return { mat, baseOp: mat.opacity };
+    });
+    fadeables.push({ group, dirX: x / distance, dirZ: z / distance, mats });
+  });
 
   // ---- 1. Distant Mist-Veiled Silhouette Landmarks ----
   const landmarkAngles = rotatable
@@ -178,7 +192,7 @@ export function buildScenicVista(builder, {
     const dz = Math.sin(az);
     // Orthographic projection needs explicit contrast and size falloff.
     const depth = (idx % 3) / 2;
-    const baseOp = 0.46 - 0.24 * depth;
+    const baseOp = 0.29 - 0.15 * depth;
     const scale = 1.03 - 0.29 * depth;
 
     const matMain = makeVistaMaterial(colMain, baseOp);
@@ -209,7 +223,9 @@ export function buildScenicVista(builder, {
     });
     vista.add(landmark);
 
-    if (rotatable) {
+    if (!rotatable) {
+      for (const mat of [matMain,matTrim,matCrown]) fixedSkyline.push({mat,base:mat.opacity});
+    } else {
       fadeables.push({
         group: landmark,
         dirX: dx,
@@ -223,32 +239,9 @@ export function buildScenicVista(builder, {
     }
   });
 
-  // ---- 2. Low-Profile Sea Breakwaters & Concentric Horizon Ripples ----
-  const reefMat = makeVistaMaterial(colReef, 0.29);
+  // Let the negative space separate the distant silhouettes from walkable tiles.
   const ripples = [];
   const breeze = theme.breeze ?? 1;
-
-  for (let i = 0; i < 6; i++) {
-    const az = (i * Math.PI) / 3 + 0.48;
-    const dist = rPlay + 5.4 + (i % 2) * 2.4;
-    const reef = new THREE.Group();
-    const w = 1.4 + (i % 3) * 0.5;
-    const h = 0.35 + (i % 2) * 0.22;
-    const base = new THREE.Mesh(facet(new THREE.BoxGeometry(w, h, w * 0.82)), reefMat);
-    base.position.y = h * 0.5;
-    base.renderOrder = -2;
-    reef.add(base);
-    if (i % 2 === 0) {
-      const top = new THREE.Mesh(facet(new THREE.BoxGeometry(w * 0.55, 0.24, w * 0.52)), reefMat);
-      top.position.y = h + 0.12;
-      top.renderOrder = -2;
-      reef.add(top);
-    }
-    reef.position.set(cx + Math.cos(az) * dist, waterY, cz + Math.sin(az) * dist);
-    reef.rotation.y = az * 0.7;
-    vista.add(reef);
-  }
-
   for (let i = 0; i < 3; i++) {
     const rippleMat = makeVistaMaterial(colCrown, 0.24);
     rippleMat.side = THREE.DoubleSide;
@@ -276,6 +269,7 @@ export function buildScenicVista(builder, {
     const baseOp = 0.16 + (i % 3) * 0.035;
     const bandMat = new THREE.MeshBasicMaterial({
       color: colMist,
+      vertexColors: true,
       transparent: true,
       opacity: baseOp,
       depthWrite: false,
@@ -283,7 +277,13 @@ export function buildScenicVista(builder, {
     });
     const w = 6.2 + (i % 3) * 1.4;
     const h = 0.44 + (i % 2) * 0.18;
-    const band = new THREE.Mesh(new THREE.PlaneGeometry(w, h), bandMat);
+    // A hard ellipse reads as a stripe when the camera closes in on a
+    // tower. Fade from the centre vertex to the silhouette of the mist.
+    const veil = new THREE.CircleGeometry(0.5, 24).scale(w, h, 1);
+    const colors = new Float32Array(veil.attributes.position.count * 4).fill(1);
+    for (let k=7; k<colors.length; k+=4) colors[k]=0;
+    veil.setAttribute('color', new THREE.BufferAttribute(colors,4));
+    const band = new THREE.Mesh(veil, bandMat);
     const baseY = waterY + 3.2 + (i % 3) * 1.65;
     band.position.set(cx + dx * dist, baseY, cz + dz * dist);
     band.renderOrder = -3;
@@ -329,10 +329,85 @@ export function buildScenicVista(builder, {
   celestial.position.set(cx - celRadius * Math.SQRT1_2, waterY + 8.6, cz - celRadius * Math.SQRT1_2);
   vista.add(celestial);
 
+  // Keep the moving silhouettes out over the water, below the walking
+  // planes. The four little sets share geometry and never enter picking.
+  const motif=['','petal','sail','lily','vane','mill','wing','kite','sail','star','chime'][chapter];
+  const gold=new THREE.MeshBasicMaterial({color:colCrown.clone().lerp(new THREE.Color(0xffce78),.64),side:THREE.DoubleSide});
+  const silk=new THREE.MeshBasicMaterial({color:cBot.clone().lerp(new THREE.Color(0xfff6d2),.48),side:THREE.DoubleSide});
+  const enamel=new THREE.MeshBasicMaterial({color:cAccent.clone().lerp(cTop,.25),side:THREE.DoubleSide});
+  const bead=new THREE.OctahedronGeometry(.13);
+  const slat=new THREE.BoxGeometry(.1,.55,.055);
+  const rim=new THREE.TorusGeometry(.38,.025,5,20);
+  const triangle=new THREE.BufferGeometry();
+  triangle.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,.44,.08,0,.05,.78,0],3));
+  const ornaments=[];
+  for(let i=0;i<5;i++){
+    const anchor=new THREE.Group(),rotor=new THREE.Group();
+    anchor.add(rotor);
+    vista.add(anchor);
+    const add=(geo,mat,x=0,y=0,z=0,host=rotor)=>{
+      const m=new THREE.Mesh(geo,mat);
+      m.position.set(x,y,z);
+      host.add(m);
+      return m;
+    };
+    const sails=[];
+    if(motif==='sail'){
+      add(triangle,i%2?enamel:silk);
+      add(triangle,gold,0,.05).scale.set(-.65,.76,1);
+      add(bead,enamel).scale.set(4,.74,1.6);
+    }else if(motif==='lily' || motif==='petal'){
+      for(let n=0;n<6;n++){
+        const a=n*Math.PI/3;
+        const petal=add(bead,n%2?enamel:silk,.2*Math.sin(a),.05,.2*Math.cos(a));
+        petal.rotation.order='YXZ';
+        petal.rotation.y=a;
+        petal.rotation.x=-.4;
+        petal.scale.set(.75,.42,1.35);
+      }
+      add(bead,gold,0,.1);
+    }else if(motif==='wing' || motif==='kite'){
+      for(const sign of [-1,1]){
+        const wing=add(triangle,motif==='wing'?enamel:silk);
+        wing.scale.set(sign*.79,.48,1);
+        sails.push(wing);
+      }
+      if(motif==='kite')add(slat,gold,0,-.16).scale.x=.3;
+    }else if(motif==='chime'){
+      for(let n=-1;n<=1;n++){
+        const pipe=add(slat,n?gold:silk,n*.155,-.12*Math.abs(n));
+        pipe.scale.y=1.45-.36*Math.abs(n);
+      }
+      add(slat,enamel,0,.4).rotation.z=Math.PI/2;
+    }else{
+      if(motif!=='vane')add(rim,gold);
+      const count=motif==='mill'?6:4;
+      for(let n=0;n<count;n++){
+        const a=n*Math.PI*2/count;
+        const blade=add(motif==='star'?bead:slat,n%2?enamel:silk,.23*Math.cos(a),.23*Math.sin(a));
+        blade.rotation.z=a+1.36;
+        blade.scale.y=motif==='star'?1.78:.62;
+      }
+      add(bead,gold,0,0,.065);
+      if(motif!=='star'){
+        add(slat,enamel,0,-.66,0,anchor).scale.set(.69,2.52,.72);
+        add(bead,enamel,0,-1.16,0,anchor).scale.set(2.5,1.55,2.5);
+        add(bead,gold,0,-1.03,0,anchor).scale.set(1.72,.54,1.72);
+      }
+    }
+    ornaments.push({anchor,rotor,sails,i});
+  }
+
+  const discOpacity = discMat.opacity, haloOpacity = haloMat.opacity;
   // ---- Animator: orient mist/celestial toward camera & fade foreground clusters ----
   builder.animators.push((t) => {
     if (!vista.visible) return;
-    if (act && builder.graph && builder.graph.activeAct && builder.graph.activeAct !== act) return;
+    const mix = vista.userData.flightOpacity;
+    if (mix == null && act && builder.graph?.activeAct && builder.graph.activeAct !== act) return;
+    const alpha = mix ?? 1;
+    discMat.opacity = discOpacity * alpha;
+    haloMat.opacity = haloOpacity * alpha;
+    for (const {mat,base} of fixedSkyline) mat.opacity = base*alpha;
 
     const camDir = typeof getCamDir === 'function'
       ? getCamDir()
@@ -351,7 +426,7 @@ export function buildScenicVista(builder, {
           item.group.visible = fade > 0.02;
           if (item.group.visible) {
             for (const entry of item.mats) {
-              entry.mat.opacity = entry.baseOp * fade;
+              entry.mat.opacity = entry.baseOp * fade * alpha;
             }
           }
         }
@@ -360,11 +435,23 @@ export function buildScenicVista(builder, {
 
     // Stagger outgoing wave crests, resetting radius only at zero opacity.
     const windTime = t * breeze;
+    const flying=['wing','kite','star','chime'].includes(motif);
+    for(const {anchor,rotor,sails,i} of ornaments){
+      const phase=windTime*.78+2.31*i+act;
+      const a=2*Math.PI*i/5+.36*act+.045*Math.sin(phase);
+      const radius=rPlay+1.14+i%2;
+      const h=flying?2.52:motif==='mill'||motif==='vane'?1:.13;
+      anchor.position.set(cx+radius*Math.sin(a),waterY+h+(flying ? .32:.054)*Math.sin(phase),cz+radius*Math.cos(a));
+      anchor.rotation.y=Math.atan2(camX,camZ)+.24*Math.sin(phase);
+      anchor.scale.setScalar(.81*alpha);
+      rotor.rotation.z=['mill','star','vane'].includes(motif)?phase:.13*Math.sin(phase);
+      sails.forEach((wing,j)=>wing.rotation.z=(j?1:-1)*(.49+.39*Math.sin(phase*4)));
+    }
     for (const { ring, rr } of ripples) {
       const phase = (windTime * 0.107 + (rr - rPlay) / 9.3) % 1;
       const scale = 1 + (phase - 0.5) * 2.8 / rr;
       ring.scale.set(scale, 1, scale);
-      ring.material.opacity = 0.28 * Math.sin(Math.PI * phase) ** 2;
+      ring.material.opacity = alpha * 0.13 * Math.sin(Math.PI * phase) ** 2;
     }
     const driftRightX = camZ;
     const driftRightZ = -camX;
@@ -383,7 +470,7 @@ export function buildScenicVista(builder, {
       const shift = Math.sin(windTime * 0.17 + b.phase) * 1.25;
       b.mesh.scale.x = 1 + 0.12 * Math.sin(windTime * 0.23 + b.phase);
       const density = 0.83 + 0.17 * Math.sin(windTime * 0.29 + b.phase);
-      b.mat.opacity = b.baseOp * visibility * density;
+      b.mat.opacity = b.baseOp * visibility * density * alpha;
       b.mesh.position.set(
         b.baseX + driftRightX * shift,
         b.baseY + Math.cos(t * 0.18 + b.phase) * 0.08,

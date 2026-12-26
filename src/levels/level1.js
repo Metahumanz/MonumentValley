@@ -1,3 +1,4 @@
+import { followDrive } from './crossings.js';
 // Level 1 · 初见错视 — The Impossible Corner
 // A true Monument Valley opening chapter: an L-shaped rotating corner bridge
 // at (3, 0, 2) is used twice — first at y = 0 to reach the southern bronze seal
@@ -7,7 +8,7 @@
 // the summit stone lift to carry Ida to the altar.
 
 import {
-  dome, minaret, pillar, lantern, pressurePlate, goalAltar, cypress, water, lotusBeacon,
+  dome, minaret, pillar, lantern, pressurePlate, goalAltar, monolithCounterweightLift, water, lotusBeacon,
   waterfallRibbon
 } from '../core/props.js';
 import { Rotator, Elevator, HingedBridge } from '../mechanisms.js';
@@ -19,6 +20,7 @@ export const level1 = {
   subtitle: 'The Garden',
   description: '转过一道石墙，尽头便生出新路。',
   theme: {
+    grip: 'round',
     masonry: 'sandstone', shadow: 0x985544, breeze: 0.83,
     skyTop: '#ffeecd', skyBottom: '#f7c489', accent: '#d96a3f',
     haze: '#ffdcb0', hazeAmount: 0.15
@@ -44,8 +46,18 @@ export const level1 = {
     rock.cell(-2, 2, 1, { walkable: false });
 
     const stairDown = rock.stairs(-1, 2, 2, 'x+', 2);
-    const westApproach = rock.cell(1, 0, 2, { id: 'west_app' });
-    const westSouth = rock.cell(1, 0, 3, { id: 'west_s' });
+    const balance = new Elevator({
+      builder:b, id:'balance_pier', position:new THREE.Vector3(1,0,2),
+      positions:[-1.65,0], initialIndex:1, noRiderMove:true,
+      gripStyle:'dots', gripDots:3, handlePalette:'terra',
+      handleOffset:{x:0,y:-.42,z:.51,fixed:true}
+    }).attach();
+    balance.addTile(0,0,0,'west_app',terra,{thickness:.92});
+    balance.group.add(monolithCounterweightLift({shaftDepth:4,pal:terra,trimPal:gold}));
+    balance.locked=true;
+    balance.updateNodes();
+    const westApproach = 'west_app';
+    const westSouth = rock.cell(1, 0, 1, { id: 'west_s' });
 
     // Support pier under the L-bridge hub at (3, -1, 2)
     rock.cell(3, -1, 2, { walkable: false });
@@ -53,7 +65,6 @@ export const level1 = {
     // South switch island at y = 0
     const southA = rock.cell(3, 0, 4, { id: 'south_a' });
     const plate1 = rock.cell(4, 0, 4, { id: 'plate1' });
-    rock.cell(4, 0, 5, { walkable: false });
 
     // ------------------------------------------- Rising Terracotta Colonnade (y = 2)
     // When corner_arm at (3, 0, 2) is at step 1 (90°), its east tip is at (4, 0, 2).
@@ -63,7 +74,9 @@ export const level1 = {
     b.group.add(risers);
 
     // Ungrounded cantilevered optical landing at (7, 2, 4) in 'terra' palette
-    const optLedge = b.terrain({ name: 'optLedge', support: 'z+', palette: 'terra', grounded: false, parent: risers });
+    const shoe = new THREE.Group();
+    risers.add(shoe);
+    const optLedge = b.terrain({ name: 'optLedge', support: 'z+', palette: 'terra', grounded: false, parent: shoe });
     const optLand = optLedge.cell(7, 2, 4, { id: 'opt_land' });
 
     const riseTerrain = b.terrain({ name: 'risers', palette: 'terra', baseY: -12, parent: risers });
@@ -72,11 +85,6 @@ export const level1 = {
     const plate2 = riseTerrain.cell(7, 2, 1, { id: 'plate2' });
     riseTerrain.cell(6, 2, 2, { walkable: false });
     riseTerrain.cell(8, 2, 3, { walkable: false });
-
-    // Golden return causeway at y = 0 (placed at z = 4 outside the r = 1.5 sweep circle
-    // of corner_arm at (3, 0, 2)) that rises with risers so the player is never stranded
-    const causeway1 = riseTerrain.cell(1, 0, 4, { id: 'causeway1', palette: 'gold' });
-    const causeway2 = riseTerrain.cell(2, 0, 4, { id: 'causeway2', palette: 'gold' });
 
     // ------------------------------------------- Final Summit Sanctuary (y = 3)
     const summitGroup = new THREE.Group();
@@ -95,17 +103,19 @@ export const level1 = {
     // Hinged terracotta drawbridge at (7, 2, 0) (folds upright until plate2 is pressed)
     const drawbridge = new HingedBridge({
       builder: b, id: 'drawbridge', position: new THREE.Vector3(7, 2, 0),
-      axis: 'x', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false
+      axis: 'x', bearing: gold, openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false
     }).attach(risers);
     drawbridge.addTile(0, 0, 0, 'db_tile', terra);
 
     // Summit stone lift at (7, y, -1) carrying Ida from y = 2 up to sum_a (y = 3)
     const summitLift = new Elevator({
-      builder: b, id: 'summit_lift', position: new THREE.Vector3(7, 2, -1),
+      builder: b, id: 'summit_lift', lockColor: 0x9a4a2c, lockTrim: 0xffdda0, position: new THREE.Vector3(7, 2, -1),
       axis: 'y', positions: [2, 3], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f
+      gripStyle: 'dots', gripDots: 3,
+      handlePalette: 'terra', handleOffset: { x: 0.51, y: -.4, z: 0, fixed: true, rotY: Math.PI / 2 }, handleColor: 0xffd54f
     }).attach(summitGroup);
-    summitLift.addTile(0, 0, 0, 'summit_lift_top', gold, { thickness: 0.65 });
+    summitLift.addTile(0, 0, 0, 'summit_lift_top', gold, { thickness: 0.34 });
+    summitLift.group.add(monolithCounterweightLift({ shaftDepth: 2, pal: terra, trimPal: gold }));
     summitLift.locked = true;
 
     // --------------------------------------------------- L-shaped Corner Rotator
@@ -115,8 +125,8 @@ export const level1 = {
     //   arm_s = (0, 0, 1)   -> step 0: (3,0,3), step 1: (4,0,2), step 2: (3,0,1), step 3: (2,0,2)
     const arm = new Rotator({
       builder: b, id: 'corner_arm', position: new THREE.Vector3(3, 0, 2),
-      axis: 'y', steps: 4, initialStep: 2,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      axis: 'y', steps: 4, initialStep: 3,
+      dial: true, dialPos: new THREE.Vector3(.47, -.39, .47),
       dialColor: 0xac5735, trimColor: 0xffd54f,
       noRiderMove: true
     }).attach();
@@ -132,60 +142,62 @@ export const level1 = {
     let stage2Up = false;
 
     const g = b.graph;
-    g.chain([start, startB, stairDown[0], stairDown[1], westApproach, westSouth]);
+    // Both ends run on one cable. Read actual travel during drag and undo.
+    followDrive(balance,[optLand],()=>{
+      shoe.position.y = -1.65-balance.group.position.y;
+      if (!balance.inTransit) optLedge.syncNodes();
+    });
+    const westDock = () => !balance.inTransit && Math.abs(balance.group.position.y)<.001;
+    g.chain([start,startB,...stairDown]);
+    g.rule([stairDown[1],westApproach,westSouth],westDock);
+    const eastDock = () => stage1Up && !balance.inTransit && Math.abs(shoe.position.y)<.001;
     g.chain(['arm_w', 'arm_c', 'arm_s']);
     g.chain([southA, plate1]);
-    g.chain([optLand, t1, t2, plate2]);
+    g.rule([optLand,t1],eastDock);
+    g.chain([t1,t2,plate2]);
     g.chain([sumA, goalCell]);
 
     // Step 0: arm_w at (2,0,2) meets westApproach (1,0,2); arm_s at (3,0,3) meets southA (3,0,4)
-    g.rule([westApproach, 'arm_w'], () => arm.stepIndex === 0);
+    g.rule([westApproach, 'arm_w'], () => arm.stepIndex === 0 && westDock());
     g.rule(['arm_s', southA], () => arm.stepIndex === 0);
 
     // Step 3: arm_s at (2,0,2) meets westApproach (1,0,2)
-    g.rule([westApproach, 'arm_s'], () => arm.stepIndex === 3);
+    g.rule([westApproach, 'arm_s'], () => arm.stepIndex === 3 && westDock());
 
     // Step 1 (90°): arm_w is at (3,0,3) [meets southA (3,0,4)], and arm_s is at (4,0,2)
     // which optically fuses (+2·(1,1,1)) with optLand at (7, 2, 4)!
     g.rule([southA, 'arm_w'], () => arm.stepIndex === 1);
-    g.rule(['arm_s', optLand], () => arm.stepIndex === 1 && stage1Up);
+    g.rule(['arm_s', optLand], () => arm.stepIndex === 1 && eastDock());
 
     // Step 2 (180°): arm_w is at (4,0,2) -> also optically fuses with optLand (7, 2, 4)!
-    g.rule(['arm_w', optLand], () => arm.stepIndex === 2 && stage1Up);
-
-    // Return causeway once plate1 is pressed
-    g.rule([westSouth, causeway1, causeway2, southA], () => stage1Up);
+    g.rule(['arm_w', optLand], () => arm.stepIndex === 2 && eastDock());
 
     // Stage 2 drawbridge + summit lift once plate2 is pressed
-    g.rule([plate2, 'db_tile', 'summit_lift_top'], () => stage2Up && drawbridge.isOpen && summitLift.index === 0);
+    g.rule([plate2, 'db_tile'], () => stage2Up && drawbridge.isOpen);
+    g.rule(['db_tile', 'summit_lift_top'], () => stage2Up && drawbridge.isOpen && summitLift.index === 0);
     g.rule(['summit_lift_top', sumA], () => stage2Up && summitLift.index === 1);
 
     // ------------------------------------------------ background skyline
     const sky = b.terrain({ name: 'skyline', palette: 'deeprock', baseY: -9 });
-    sky.cell(2, 3, -3, { walkable: false });
+
     sky.cell(-3, 2, -1, { walkable: false });
 
     // -------------------------------------------------------------- decor
-    b.decor(dome({ radius: 0.48, height: 1.15, bodyPal: terra, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'kiln', radius: 0.48, height: 1.15, bodyPal: terra, gold: 0xffe0a0 }),
       { x: -3, y: 2, z: 1, w: 0.96, h: 1.65, d: 0.96, name: 'startDome' });
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
       { x: -2, y: 2, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lampStart' });
-
-    b.decor(cypress({ height: 1.45, color: 0x76a06b }),
-      { x: 4, y: 0, z: 5, w: 0.6, h: 1.45, d: 0.6, name: 'tree1' });
 
     b.decor(pillar({ height: 1.15, radius: 0.2, pal: stone }),
       { x: 6, y: 2, z: 2, w: 0.52, h: 1.15, d: 0.52, name: 'midPillar', parent: risers });
     b.decor(lantern({ color: 0xffce6b, post: 0.5 }),
       { x: 8, y: 2, z: 3, w: 0.4, h: 0.95, d: 0.4, name: 'lampMid', parent: risers });
 
-    b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: terra, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'kiln', radius: 0.46, height: 1.15, bodyPal: terra, gold: 0xffe0a0 }),
       { x: 7, y: 3, z: -4, w: 0.92, h: 1.65, d: 0.92, name: 'sumDome', parent: summitGroup });
     b.decor(pillar({ height: 1.2, radius: 0.2, pal: gold }),
       { x: 6, y: 3, z: -2, w: 0.5, h: 1.2, d: 0.5, name: 'sumPillar', parent: summitGroup });
 
-    b.decor(dome({ radius: 0.48, height: 1.2, bodyPal: stone, gold: 0xffe0a0 }),
-      { x: 2, y: 3, z: -3, w: 0.96, h: 1.7, d: 0.96, name: 'farDome' });
     b.decor(minaret({ height: 1.5, radius: 0.24, pal: terra, gold: 0xffd98a }),
       { x: -3, y: 2, z: -1, w: 0.65, h: 2.1, d: 0.65, name: 'farSpire' });
 
@@ -206,11 +218,12 @@ export const level1 = {
     });
 
     const wf1 = waterfallRibbon({ height: 5.4, width: 0.56, color: 0x76d6ca, foam: 0xf4fffd });
-    b.decor(wf1, { x: 7.0, y: 2.0, z: 4.57, w: 0.56, h: 5.4, d: 0.16, name: 'colonnadeFall', parent: risers, soft: true, noFrame: true });
+    b.decor(wf1, { x: 7.0, y: 2.0, z: 4.57, w: 0.56, h: 5.4, d: 0.16, name: 'colonnadeFall', parent: shoe, soft: true, noFrame: true });
 
     const triggerStage1 = () => {
       if (stage1Triggered) return;
       stage1Triggered = true;
+
       sound.playSwitch();
       if (ctx) {
         if (ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(4, 0.06, 4), 0xd96a3f);
@@ -222,6 +235,7 @@ export const level1 = {
         .easing(TWEEN.Easing.Cubic.Out)
         .onComplete(() => {
           stage1Up = true;
+          balance.locked = false;
           sound.playRotateSnap();
           optLedge.syncNodes();
           riseTerrain.syncNodes();
@@ -264,6 +278,7 @@ export const level1 = {
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: -1.2 },
+      puzzleState: () => [stage1Up,stage2Up],
       onEnterNode(id) {
         if (id === 'plate1') triggerStage1();
         else if (id === 'plate2') triggerStage2();

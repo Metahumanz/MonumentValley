@@ -53,7 +53,51 @@ export function trackStone(Terrain) {
   };
 }
 
+// The clutch animation continues after the last bridge has stopped.
+// Measure actual vertices, since rotating the square bounds of a gear
+// would report collisions in the empty corners.
+function inspectVault(builder) {
+  const train = builder.group.getObjectByName('vaultDrive');
+  const hinge = train.getObjectByName('clutchHinge');
+  const cogs = [0,1,2,3].map(i=>train.getObjectByName('cog'+i));
+  const [a,b] = ['gear_a','gear_b'].map(id=>builder.mechanisms.find(m=>m.id===id));
+  const stats = {frames:0, folding:0, above:Infinity, below:Infinity};
+  const point = new THREE.Vector3();
+  return { stats, sample() {
+    const root = train.parent;
+    root.updateWorldMatrix(true,true);
+    const [left,first,last,right] = cogs.map(o=>o.rotation.x);
+    if (Math.abs(left-a.group.rotation.y)>1e-6 || Math.abs(right-b.group.rotation.y-Math.PI/10)>1e-6)
+      throw Error('Bridge shaft slipped');
+    // Ten teeth. The sum of adjacent angles must stay half a pitch
+    // out of phase, even while a reverse drag passes through zero.
+    if (b.locked && [left+first,first+last,last+right].some(angle=>Math.abs(Math.cos(5*angle))>1e-5))
+      throw Error('Adjacent teeth out of phase');
+    if (hinge.rotation.z) {
+      if (hinge.position.x<=cogs[0].geometry.parameters.options.depth) throw Error('Idlers still engaged');
+      if (Math.abs(hinge.rotation.z)<Math.PI/2) stats.folding++;
+    }
+    const top = Math.min(...[a,b].map(m=>new THREE.Box3().setFromObject(m.tiles[0].object).min.y));
+    const down = new THREE.Raycaster(root.getWorldPosition(point).add(new THREE.Vector3(3.75,0,0)),new THREE.Vector3(0,-1,0));
+    const floor = down.intersectObject(builder.compassRings[1],true)[0].point.y;
+    train.traverseVisible(mesh=>{
+      if (!mesh.isMesh) return;
+      const pos = mesh.geometry.attributes.position;
+      for (let i=0; i<pos.count; i++) {
+        const y = point.fromBufferAttribute(pos,i).applyMatrix4(mesh.matrixWorld).y;
+        stats.above=Math.min(stats.above,top-y);
+        stats.below=Math.min(stats.below,y-floor);
+      }
+    });
+    if (Math.min(stats.above,stats.below)<=0) throw Error('Clipped drive '+JSON.stringify(stats));
+    stats.frames++;
+  }};
+}
+
 export function inspector(g) {
+  const tracked = g.builder;
+  const vault = g.currentLevel.id===5 ? inspectVault(tracked) : null;
+  const cargo = tracked.group.getObjectByName('lockFloat');
   const hits = new Map(), seen = new Set(), hidden = new Map();
   const docks = new Set(), gaps = new Map();
   let frames = 0, elapsed = 0;
@@ -68,6 +112,21 @@ export function inspector(g) {
         const key = [a.id, id].sort().join('/');
         docks.add(key);
         const delta = a.position.clone().sub(b.position);
+        const na = a.normal, nb = b.normal;
+        if (na && nb && Math.abs(na.dot(nb)) < 0.2) {
+          const da = Math.abs(Math.abs(delta.dot(na)) - 0.5);
+          const db = Math.abs(Math.abs(delta.dot(nb)) - 0.5);
+          const perp = delta.clone().addScaledVector(na, -delta.dot(na)).addScaledVector(nb, -delta.dot(nb)).length();
+          if (da > 0.03 || db > 0.03 || perp > 0.03) gaps.set(key, delta.toArray());
+          continue;
+        }
+        if (na && na.y < 0.99) {
+          const nd = Math.abs(delta.dot(na));
+          delta.addScaledVector(na, -delta.dot(na));
+          const man = Math.abs(delta.x) + Math.abs(delta.y) + Math.abs(delta.z);
+          if (nd > 0.03 || Math.abs(man - 1) > 0.03) gaps.set(key, delta.toArray());
+          continue;
+        }
         const k = Math.abs(delta.y) > 0.9 ? delta.y : 0;
         const x = Math.abs(delta.x - k * sx), z = Math.abs(delta.z - k * sz);
         if (Math.min(x,z) > 0.02 || Math.abs(Math.max(x,z) - 1) > 0.02 ||
@@ -84,8 +143,10 @@ export function inspector(g) {
   });
   const sample = () => {
     const { builder, activeAct } = g;
+    if (builder !== tracked) throw Error('Motion inspector cannot span different chapters');
     elapsed += 0.02;
     for (const animator of builder.animators) animator(elapsed);
+    if (vault && activeAct===2) vault.sample();
     const active = o => !o.act || !activeAct || o.act === activeAct;
     const mechanisms = builder.mechanisms.filter(active);
     if (!mechanisms.some(m => m.inTransit)) return;
@@ -103,6 +164,13 @@ export function inspector(g) {
       }
     }
     const decks = [];
+    if (cargo && activeAct===2) {
+      const mover = mechanisms.find(m => m.id==='sluice' && m.inTransit) ||
+        mechanisms.find(m => m.id==='float_barge');
+      cargo.traverseVisible(mesh => {
+        if (mesh.isMesh) decks.push(box(mesh,'lockFloat',mover));
+      });
+    }
     for (const m of mechanisms) {
       if (m.handle?.userData.pullGrip && m.handle.visible) {
         if (m.inTransit) seen.add(m.id);
@@ -124,6 +192,9 @@ export function inspector(g) {
         decks.push(box(mesh, tile.id, m));
         const trim = tile.object.children[1];
         if (trim?.isMesh) decks.push(box(trim, tile.id + '/trim', m));
+        for (const part of tile.object.children) {
+          if (part.userData.ridingTongue) decks.push(box(part,tile.id+'/tongue',m));
+        }
         if (m.inTransit) {
           seen.add(m.id);
           if (builder.graph.isNodeActive(builder.graph.nodes.get(tile.id))) throw Error('Live moving node ' + tile.id);
@@ -149,8 +220,8 @@ export function inspector(g) {
       const cover = stone.find(item => sightline.intersectsBox(item.bounds));
       if (cover) hidden.set(m.id + '/grip', cover.name);
     }
-    const head = g.ida.group.position.clone();
-    head.y += 0.59;
+    const up = new THREE.Vector3(0, 1, 0);
+    const head = g.ida.group.position.clone().addScaledVector(g.ida.surfaceNormal || up, 0.59);
     const ray = new THREE.Ray(head, direction);
     const target = new THREE.Vector3();
     for (const item of [...stone, ...decks]) {
@@ -160,5 +231,5 @@ export function inspector(g) {
       }
     }
   };
-  return { sample, checkDock, report: () => ({frames, docks:docks.size, gaps:Object.fromEntries(gaps), moving:[...seen], hits:Object.fromEntries(hits), hidden:Object.fromEntries(hidden)}) };
+  return { sample, checkDock, report: () => ({frames, vault:vault?.stats, foundations:foundations.length, docks:docks.size, gaps:Object.fromEntries(gaps), moving:[...seen], hits:Object.fromEntries(hits), hidden:Object.fromEntries(hidden)}) };
 }

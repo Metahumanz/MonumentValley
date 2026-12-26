@@ -37,9 +37,16 @@ export class InputController {
     };
 
     if (this.win) {
-      this.win.addEventListener('blur', () => {
+      const interrupt = () => {
         this.cancel();
         this._clearHover();
+      };
+      this.win.addEventListener('blur', interrupt);
+      // A covered page can retain focus. A later mouse release must
+      // not commit the crank or camera angle held when it disappeared.
+      const doc = this.win.document;
+      doc?.addEventListener('visibilitychange', () => {
+        if (doc.hidden) interrupt();
       });
       this.win.addEventListener('resize', handleResize);
       this.win.addEventListener('orientationchange', () => setTimeout(handleResize, 120));
@@ -54,7 +61,7 @@ export class InputController {
       el.addEventListener('lostpointercapture', e => this.onLostCapture(e));
       el.addEventListener('pointercancel', (e) => this.onPointerCancel(e));
       el.addEventListener('pointerleave', () => this._clearHover());
-      el.addEventListener('touchmove', (e) => { e.preventDefault(); }, { passive: false });
+      el.addEventListener('touchmove', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
       el.addEventListener('gesturestart', (e) => { e.preventDefault(); });
     }
   }
@@ -90,7 +97,7 @@ export class InputController {
   }
 
   setActiveMechanism(m) {
-    if (m && !m.locked) this.activeMechanism = m;
+    if (m && !m.automatic && !m.locked) this.activeMechanism = m;
   }
 
   _setHoveredHandle(mech) {
@@ -105,7 +112,7 @@ export class InputController {
   }
 
   canOperateMechanism(mech) {
-    if (!mech || mech.locked || mech.inTransit || mech._shaking) return false;
+    if (!mech || mech.automatic || mech.locked || mech.inTransit || mech._shaking) return false;
     const { ida } = this.getContext();
     return !(mech.isBlockedByRider && mech.isBlockedByRider(ida && ida.currentTileId, ida && ida.isMoving, ida && ida.nextTileId));
   }
@@ -185,7 +192,7 @@ export class InputController {
           gesture.mechanism = mech;
           const wp = new THREE.Vector3();
           if (kind === 'handle' && mech.handle) {
-            mech.handle.getWorldPosition(wp);
+            (hit.picker.object || mech.handle).getWorldPosition(wp);
           } else {
             mech.group.getWorldPosition(wp);
           }
@@ -196,7 +203,7 @@ export class InputController {
       } else {
         this.state = PointerState.PRESSED;
       }
-      gesture.pendingTap = kind === 'both' ? hit.picker.ref : null;
+      gesture.pendingTap = kind === 'both' ? hit.picker.ref : hit.tap || null;
     } else if (hit && (kind === 'tile' || kind === 'portal')) {
       gesture.pendingTap = hit.picker.ref;
       gesture.orbitScene = ctx.rotatable && !ctx.ida?._isCrossingIllusion && !ctx.isOrbiting;
@@ -335,7 +342,7 @@ export class InputController {
       if (pos) {
         hoveringTile = true;
         const accent = (ctx.currentLevel && ctx.currentLevel.theme && ctx.currentLevel.theme.accent) || 0xffffff;
-        this.callbacks.onHighlightTile?.(pos, accent);
+        this.callbacks.onHighlightTile?.(pos, accent, nodeId);
       } else {
         this.callbacks.onClearHighlight?.();
       }
@@ -408,10 +415,9 @@ export class InputController {
     const ctx = this.getContext();
 
     if (prevState === PointerState.BLOCKED_PRESS || d.blockedMechanism) {
-      const isHandle = d.picker && d.picker.kind === 'handle';
       if (!d.moved && d.blockedMechanism) {
         const tapId = d.pendingTap && d.pendingTap.userData && d.pendingTap.userData.tileId;
-        if (isHandle || !tapId || tapId === (ctx.ida && ctx.ida.currentTileId)) {
+        if (!tapId || tapId === (ctx.ida && ctx.ida.currentTileId)) {
           d.blockedMechanism.shakeDenied();
           return;
         }
@@ -421,11 +427,10 @@ export class InputController {
     }
 
     if (d.mechanism) {
-      const isHandle = d.picker && d.picker.kind === 'handle';
       d.mechanism.setHandleState?.('idle');
       if (prevState !== PointerState.DRAG_MECH && !d.moved) {
-        // Click-triggers on mechanisms are disabled; only allow walking onto a reachable 'both' tile.
-        if (!isHandle && d.pendingTap) {
+        // A tap walks. A drag exclusively operates the mechanism.
+        if (d.pendingTap) {
           const tileId = d.pendingTap.userData && d.pendingTap.userData.tileId;
           if (tileId && (!ctx.ida || tileId !== ctx.ida.currentTileId)) {
             this.callbacks.onTapTile?.(tileId);

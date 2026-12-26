@@ -11,7 +11,7 @@ import { RunStats } from '../ui/RunStats.js';
 import { GameLoop } from './GameLoop.js';
 
 export class GameApp {
-  constructor({ container = null, screens = null, startOnTitle = false, viewport = globalThis, events = globalThis } = {}) {
+  constructor({ freeSelect = false, storage, container = null, screens = null, startOnTitle = false, viewport = globalThis, events = globalThis } = {}) {
     this.container = container;
     this.screens = screens;
     this._viewport = viewport;
@@ -21,7 +21,7 @@ export class GameApp {
     this.inputLocked = false;
     this._fallbackCurtainActive = false;
 
-    this.stats = new RunStats({ levels });
+    this.stats = new RunStats({ levels, freeSelect, storage });
 
     this._initStage();
     this.ida = new Ida();
@@ -32,8 +32,8 @@ export class GameApp {
     this.cameraRig = new CameraRig({
       scene: this.scene,
       aspect: width / height,
-      onSkyChange: (topHex, botHex) => {
-        if (this.screens) this.screens.applySkyGradient(topHex, botHex);
+      onSkyChange: (topHex, botHex, immediate) => {
+        if (this.screens) this.screens.applySkyGradient(topHex, botHex, immediate);
       },
       sound
     });
@@ -62,7 +62,7 @@ export class GameApp {
       callbacks: {
         onTapTile: (nodeId) => this.tapTile(nodeId),
         onInteraction: () => this.stats.recordInteraction(),
-        onHighlightTile: (pos, accent) => this._showHighlight(pos, accent),
+        onHighlightTile: (pos, accent, nodeId) => this._showHighlight(pos, accent, nodeId),
         onClearHighlight: () => this._clearHighlight(),
         onBeginOrbit: () => {
           this.cameraRig.beginOrbit(this.builder, this.activeAct);
@@ -106,7 +106,7 @@ export class GameApp {
           this.highlight.scale.setScalar(1);
         },
         spawnTapRipple: (nodeId) => this._spawnTapRipple(nodeId),
-        pulseHighlight: (nodeId) => this._pulseHighlight(nodeId),
+        pulseHighlight: (nodeId) => this._spawnTapRipple(nodeId, true),
         clearHighlight: () => this._clearHighlight()
       },
       callbacks: {
@@ -160,6 +160,8 @@ export class GameApp {
 
   _initStage() {
     this.scene = new THREE.Scene();
+    // Identity roots must not force a full hidden-act update every frame.
+    this.scene.matrixAutoUpdate = false;
 
     const width = (this._viewport && this._viewport.innerWidth) || 1280;
     const height = (this._viewport && this._viewport.innerHeight) || 800;
@@ -209,10 +211,13 @@ export class GameApp {
 
   _handleResize(width, height) {
     if (!width || !height) return;
+    // Coordinates captured in the previous viewport cannot be reused.
+    if (this.input.gesture) this.input.cancel();
     this.renderer.setSize(width, height);
     this.cameraRig.resize(width, height, {
       builder: this.levelFlow.builder,
       activeAct: this.levelFlow.activeAct,
+      victoryFired: this.levelFlow.victoryFired,
       levelRuntime: this.levelFlow.levelRuntime
     });
   }
@@ -232,9 +237,31 @@ export class GameApp {
     }
   }
 
-  _showHighlight(pos, accent) {
+  _placeFeedback(mark, pos, node, offset) {
+    const up = new THREE.Vector3(0, 1, 0);
+    let normal = node?.normal || up;
+    // A raised leaf may show its underside instead of its walking surface.
+    if (node?.leafThickness && normal.dot(this.cameraRig.getCamDir()) < 0) {
+      normal = normal.clone().negate();
+      offset += node.leafThickness;
+    } else if (this.builder?.tapSurfaces.length) {
+      const anchor = new THREE.Vector3();
+      for (const prop of this.builder.tapSurfaces) {
+        if (prop.userData.act && prop.userData.act !== this.activeAct) continue;
+        if (prop.getWorldPosition(anchor).distanceToSquared(pos) > .001) continue;
+        const {pad,tapSurface} = prop.userData;
+        // The enamel on the pad travels with it as it is pressed.
+        offset += pad ? pad.position.y + .041 : tapSurface.position.y;
+        break;
+      }
+    }
+    mark.position.copy(pos).addScaledVector(normal, offset);
+    mark.quaternion.setFromUnitVectors(up, normal);
+  }
+
+  _showHighlight(pos, accent, nodeId = null) {
     if (!this.highlight) return;
-    this.highlight.position.set(pos.x, pos.y + 0.02, pos.z);
+    this._placeFeedback(this.highlight, pos, this.builder?.graph.nodes.get(nodeId), .02);
     this.highlight.visible = true;
     const c = new THREE.Color(accent || 0xffffff);
     this.highlightDisc.material.color.copy(c);
@@ -245,42 +272,28 @@ export class GameApp {
     if (this.highlight) this.highlight.visible = false;
   }
 
-  _spawnTapRipple(nodeId) {
-    if (!this.tapRipple || !this.builder) return;
-    const pos = this.builder.graph.pos(nodeId);
-    if (!pos) return;
-    const accent = new THREE.Color((this.currentLevel && this.currentLevel.theme && this.currentLevel.theme.accent) || 0xffffff);
-    this.tapRippleMat.color.copy(accent);
-    this.tapRippleMat.opacity = 0.9;
-    this.tapRipple.position.set(pos.x, pos.y + 0.025, pos.z);
+  _spawnTapRipple(nodeId, denied = false) {
+    const node = this.builder?.graph.nodes.get(nodeId);
+    if (!this.tapRipple || !node) return;
+    // Touch release also sends pointerleave, clearing the hover marker.
+    // Keep tap feedback independent: a refusal contracts, a walk expands.
     this._rippleTween?.stop();
-    this.tapRipple.scale.set(0.45, 0.45, 0.45);
+    this._placeFeedback(this.tapRipple, node.position, node, .025);
+    this.tapRippleMat.color.set(denied ? 0xcd4b32 : this.currentLevel?.theme?.accent || 0xffffff);
+    const obj = { s: denied ? 1.06 : .45, o: .9 };
+    this.tapRippleMat.opacity = obj.o;
+    this.tapRipple.scale.setScalar(obj.s);
     this.tapRipple.visible = true;
-    const obj = { s: 0.45, o: 0.9 };
     this._rippleTween = new TWEEN.Tween(obj)
-      .to({ s: 1.55, o: 0 }, 420)
-      .easing(TWEEN.Easing.Cubic.Out)
+      .to({ s: denied ? .18 : 1.55, o: 0 }, denied ? 340 : 420)
+      .easing(denied ? TWEEN.Easing.Quadratic.In : TWEEN.Easing.Cubic.Out)
       .onUpdate(() => {
-        this.tapRipple.scale.set(obj.s, obj.s, obj.s);
+        this.tapRipple.scale.setScalar(obj.s);
         this.tapRippleMat.opacity = obj.o;
       })
       .onComplete(() => {
         this.tapRipple.visible = false;
       })
-      .start();
-  }
-
-  _pulseHighlight(nodeId) {
-    if (!this.builder || !this.highlight) return;
-    const pos = this.builder.graph.pos(nodeId);
-    if (!pos) return;
-    this.highlight.position.set(pos.x, pos.y + 0.02, pos.z);
-    this.highlight.visible = true;
-    new TWEEN.Tween(this.highlight.scale)
-      .to({ x: 1.5, y: 1.5, z: 1.5 }, 260)
-      .yoyo(true).repeat(1)
-      .easing(TWEEN.Easing.Quadratic.Out)
-      .onComplete(() => { this.highlight.scale.set(1, 1, 1); })
       .start();
   }
 
@@ -296,7 +309,10 @@ export class GameApp {
         : null;
       for (const m of builder.mechanisms) {
         moving ||= m.isBusy || m.moving || m._shaking;
-        if (m.update && m.group.parent?.visible !== false) m.update(viewInfo);
+        if (m.update && m.group.parent?.visible !== false) {
+          m.update(viewInfo);
+          m.updateHandleView?.(this.cameraRig.viewIndex);
+        }
       }
       for (const fn of builder.animators) {
         fn(t);
@@ -311,8 +327,9 @@ export class GameApp {
         const orbiting = !!(this.cameraRig && this.cameraRig.isOrbiting);
         const held = this.input.gesture?.picker?.detent;
         const hovered = this.input.hoveredPicker?.detent;
+        const pressingOrbit = !!(this.input.gesture && this.input.gesture.orbitScene);
         const hovering = !!(held || hovered);
-        const active = orbiting || hovering;
+        const active = orbiting || hovering || pressingOrbit;
         const alpha = 1 - Math.exp(-9.0 * Math.min(dt || 0.016, 0.05));
         const orbitAngle = this.cameraRig ? this.cameraRig.orbitAngle : 0;
         const lockedStop = orbit && this.input.gesture.snap;
@@ -320,11 +337,18 @@ export class GameApp {
         const nearestView = ((view % 4) + 4) % 4;
         const breathe = 0.5 + 0.5 * Math.sin(t * 1.9);
 
+        const accentColor = new THREE.Color(builder.theme.accent || 0xffd54f);
+        const camDir = this.cameraRig ? this.cameraRig.getCamDir() : null;
         for (const cr of builder.compassRings) {
           if (!cr.visible || !cr.parent.visible) continue;
           const data = cr.userData.compassRing;
           if (!data) continue;
           const ready = !!lockedStop;
+          if (data.updateView) {
+            data.ready = ready;
+            data.updateView({ camDir, active, ready, orbiting, held, hovered, pressingOrbit, nearestView, breathe, alpha, dt, accentColor, orbitAngle });
+            continue;
+          }
           if (ready !== !!data.ready) {
             data.ready = ready;
             data.baseTrackColor ??= data.trackMat.color.clone();

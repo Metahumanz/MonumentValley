@@ -1022,6 +1022,43 @@ body, html {
   }
 }
 
+/* Leave the skyline and high bridges clear on compact landscape screens. */
+@media (min-aspect-ratio: 4/5) and (max-width: 1500px) {
+  .header-actions {
+    flex-direction: column;
+  }
+}
+
+#btn-tools {
+  display: none;
+}
+
+/* A nearly square window leaves no free strip on either side of a tower. */
+@media (min-aspect-ratio: 4/5) and (max-aspect-ratio: 4/3) and (max-width: 900px) {
+  .game-header {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+  #ui-overlay:not(.hidden-hud) #btn-tools {
+    display: flex;
+    pointer-events: auto;
+  }
+  #btn-tools[aria-expanded="false"] + .header-actions {
+    display: none;
+  }
+  .header-actions {
+    flex-direction: row;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-height: 340px) {
+  .header-actions {
+    gap: 4px;
+  }
+}
+
 @media (max-width: 600px) {
   #ui-overlay {
     padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));

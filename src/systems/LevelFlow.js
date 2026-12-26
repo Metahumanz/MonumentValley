@@ -1,6 +1,6 @@
 // Level lifecycle, walking orchestration, orbit viewpoint sync, victory, and subtree disposal.
 
-import { Builder } from '../core/builder.js';
+import { Builder, prepareRigidParts } from '../core/builder.js';
 import { setAtmosphere } from '../core/materials.js';
 import { buildScenicVista } from '../core/vista.js';
 import { getLevelById, levels } from '../levels/registry.js';
@@ -13,8 +13,9 @@ export { disposeSubtree };
 /**
  * Narrow, frozen LevelContext exposed to level modules.
  */
-export function createLevelContext({ effects, cameraRig, acts }) {
+export function createLevelContext({ effects, cameraRig, acts, occupies, walking }) {
   return Object.freeze({
+    occupies, walking,
     spawnPulse: effects.spawnPulse,
     reframe: cameraRig.reframe,
     shiftAtmosphere: cameraRig.shiftAtmosphere,
@@ -95,7 +96,7 @@ export class LevelFlow {
   }
 
   isRotatable() {
-    return !!(this.levelRuntime && this.levelRuntime.rotatable);
+    return !!this.levelRuntime?.rotatable && !this.levelRuntime.fixedViews?.includes(this.activeAct);
   }
 
   onOrbitSettled(changed) {
@@ -166,6 +167,8 @@ export class LevelFlow {
     });
 
     const ctx = createLevelContext({
+      walking: () => this.ida.isMoving,
+      occupies: id => this.ida.currentTileId === id || this.ida.nextTileId === id,
       effects: {
         spawnPulse: (pos, color, opts) => this.spawnPulse(pos, color, opts)
       },
@@ -208,6 +211,7 @@ export class LevelFlow {
     this.cameraRig.setRotatable(rotatable);
     const vistaOpts = {
       theme,
+      chapter: data.id,
       ambientMode: data.ambientMode,
       rotatable,
       getCamDir: () => this.cameraRig.getCamDir()
@@ -232,6 +236,7 @@ export class LevelFlow {
       });
     }
 
+    prepareRigidParts(this.builder.group);
     const problems = this.builder.validate();
     if (problems.length) {
       console.warn(`[level ${levelId}] ${problems.length} interpenetration issue(s):`);
@@ -334,6 +339,7 @@ export class LevelFlow {
     }
 
     const fromId = this.ida.currentTileId;
+    if(this.levelRuntime.withdrawn && nodeId!==this.levelRuntime.goalNodeId)return;
     const portalTarget = graph.getPortalTarget(nodeId);
 
     const runWalk = (pathIds) => {
@@ -350,7 +356,7 @@ export class LevelFlow {
           }
           this.levelRuntime.onEnterNode?.(step.id, prevId);
           const owner = graph.nodes.get(step.id)?.owner;
-          if (owner && graph.nodes.get(prevId)?.owner !== owner &&
+          if (owner?.autoStepOnBoard && graph.nodes.get(prevId)?.owner !== owner &&
               owner.tiles.some(tile => tile.id === step.id && tile.gimbal)) {
             owner.step();
           }
@@ -358,10 +364,24 @@ export class LevelFlow {
         () => {
           if (this.ida.currentTileId === this.levelRuntime.goalNodeId) {
             this.triggerVictory();
+          } else if(!this.levelRuntime.withdrawn && this.levelRuntime.lastStep?.(this.ida.currentTileId)){
+            const runtime=this.levelRuntime;
+            runtime.withdrawn=true;
+            runtime.rotatable=false;
+            this.cameraRig.setRotatable(false);
+            this.callbacks.setInputLocked(true);
+            this.cameraRig.frameVictory(runtime.victoryFrame,2150);
+            runtime.withdraw(this.ida.currentTileId,()=>{
+              if(runtime!==this.levelRuntime)return;
+              this.picker.invalidateCache();
+              this.callbacks.setInputLocked(false);
+              this.spawnPulse(graph.pos(runtime.goalNodeId),0xffed99);
+            });
           }
         },
         graph,
-        () => this.cameraRig.getViewSigns()
+        () => this.cameraRig.getViewSigns(),
+        (from,to) => this.levelRuntime.challenge?.(from,to,this.ida)
       );
     };
 
@@ -372,6 +392,7 @@ export class LevelFlow {
 
     let path = graph.findPath(fromId, nodeId);
     if (!path || path.length < 2) {
+      if(this.levelRuntime.challenge?.(fromId,nodeId,this.ida)) return;
       this.sound?.playDenied();
       this.effects.pulseHighlight?.(nodeId);
       return;
@@ -380,6 +401,9 @@ export class LevelFlow {
     if (portalTarget && !graph.isPortal(path[path.length - 2], nodeId)) {
       path = [...path, portalTarget];
     }
+    // A long tap to the altar stops one step short. The last step is intentional.
+    if(!this.levelRuntime.withdrawn && nodeId===this.levelRuntime.goalNodeId &&
+        path.length>2 && this.levelRuntime.lastStep?.(path.at(-2)))path.pop();
     runWalk(path);
   }
 
@@ -397,9 +421,24 @@ export class LevelFlow {
     this.runStats.recordCompletion(levelId, elapsedMs);
     const isFinale = this.allCleared;
     const summary = this.runStats.getSummary();
-    this.ida.celebrate();
+    const rig = this.cameraRig;
+    if (this.levelRuntime.victoryFrame) {
+      rig.frameVictory(this.levelRuntime.victoryFrame);
+    } else if (this.builder.goalArtifact) {
+      // Follow the rising crown only when its top would cross the safe edge.
+      const top = this.ida.group.position.clone();
+      top.y += 3.35;
+      const excess = top.project(rig.camera).y - .91;
+      if (excess > 0) {
+        const height = FRUSTUM / rig.camera.zoom;
+        const up = new THREE.Vector3().setFromMatrixColumn(rig.camera.matrixWorld, 1);
+        const target = rig.cameraTarget.clone().addScaledVector(up, excess * height / 2);
+        rig.flyCameraTo(target, height, 810);
+      }
+    }
+    this.ida.celebrate(this.builder.goalArtifact);
     this.spawnPulse(this.builder.graph.pos(this.levelRuntime.goalNodeId), 0xffed99);
-    this.victoryTimer = setTimeout(() => {
+    const finish = () => {
       this.victoryTimer = null;
       this.callbacks.emit('levelComplete', {
         levelId,
@@ -413,7 +452,8 @@ export class LevelFlow {
         summary
       });
       this.callbacks.setInputLocked(false);
-    }, 1450);
+    };
+    this.victoryTimer=setTimeout(finish,1450);
   }
 
   nextLevel() {

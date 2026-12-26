@@ -2,6 +2,7 @@
 
 export class WalkGraph {
   constructor() {
+    this.revision = 0;
     this.nodes = new Map();   // id -> { id, position, neighbors:Set, stairDir:string|null, act:number }
     this.rules = [];          // { ids:[...], when:()=>bool, bidirectional:bool }
     this._ruledPairs = new Set();
@@ -10,6 +11,7 @@ export class WalkGraph {
     this._autoEdges = [];     // [a, b]
     this._portals = new Set();// `${a}|${b}`
     this.portalMeta = new Map(); // id -> { intoArch, door }
+    this.occupants = new Map();
     this.blocked = new Set(); // blocked node IDs (e.g. Crow-occupied or folded drawbridge)
     this.activeAct = 0;       // 0 = no act filter; >0 = restrict to act 0 or matching act
     this.autoLink = true;
@@ -30,11 +32,35 @@ export class WalkGraph {
     this.refresh();
   }
 
-  isNodeActive(node) {
+  isNodeStructural(node) {
     if (!node || node.owner?.inTransit) return false;
     if (this.blocked.has(node.id)) return false;
     if (this.activeAct && node.act && node.act !== this.activeAct) return false;
     return true;
+  }
+
+  isNodeActive(node) {
+    return this.isNodeStructural(node) && !this.occupants.has(node.id);
+  }
+
+  // Use the live structural edges even when the starting tile is held
+  // by this actor. Never treat a different occupant as a walkable tile.
+  routeTo(start, accepts, canEnter) {
+    const queue=[start], via=new Map([[start,null]]);
+    for(let i=0;i<queue.length;i++){
+      const id=queue[i];
+      if(accepts(id)){
+        const path=[];
+        for(let n=id;n!=null;n=via.get(n)) path.push(n);
+        return path.reverse();
+      }
+      for(const next of this.nodes.get(id)?.neighbors || []){
+        if(via.has(next) || !canEnter(next,id)) continue;
+        queue.push(next);
+        via.set(next,id);
+      }
+    }
+    return null;
   }
 
   /** Register a two-way portal doorway connection between two distant nodes. */
@@ -74,10 +100,12 @@ export class WalkGraph {
 
   addNode(id, position, opts = {}) {
     let node = this.nodes.get(id);
+    const norm = opts.normal ? opts.normal.clone().normalize() : null;
     if (!node) {
       node = {
         id,
         position: position.clone(),
+        normal: norm || new THREE.Vector3(0, 1, 0),
         neighbors: new Set(),
         stairDir: opts.stairDir || null,
         act: opts.act || 0
@@ -85,6 +113,7 @@ export class WalkGraph {
       this.nodes.set(id, node);
     } else {
       node.position.copy(position);
+      if (norm) node.normal.copy(norm);
       if (opts.stairDir !== undefined) node.stairDir = opts.stairDir;
       if (opts.act !== undefined) node.act = opts.act;
     }
@@ -102,7 +131,7 @@ export class WalkGraph {
 
   _rawLink(a, b, bidirectional = true) {
     const na = this.nodes.get(a), nb = this.nodes.get(b);
-    if (!na || !nb || a === b) return;
+    if (!na || !nb || a === b || na.isolated || nb.isolated) return;
     na.neighbors.add(b);
     if (bidirectional) nb.neighbors.add(a);
   }
@@ -137,6 +166,7 @@ export class WalkGraph {
   }
 
   refresh() {
+    this.revision++;
     // 1. Remove previous auto-linked physical edges
     for (const [a, b] of this._autoEdges) {
       this.unlink(a, b, true);
@@ -177,10 +207,11 @@ export class WalkGraph {
       const list = [...this.nodes.values()];
       for (let i = 0; i < list.length; i++) {
         const a = list[i];
-        if (!this.isNodeActive(a)) continue;
+        if (!this.isNodeStructural(a)) continue;
         for (let j = i + 1; j < list.length; j++) {
           const b = list[j];
-          if (!this.isNodeActive(b)) continue;
+          if (!this.isNodeStructural(b)) continue;
+          if (a.act && b.act && a.act !== b.act) continue;
           if (a.neighbors.has(b.id)) continue;
           const dx = Math.abs(a.position.x - b.position.x);
           const dz = Math.abs(a.position.z - b.position.z);
@@ -188,20 +219,39 @@ export class WalkGraph {
           if (Math.abs(dx + dz - 1) > 0.06 || (dx > 0.06 && dz > 0.06)) continue;
 
           if (this._ruledPairs.has(`${a.id}|${b.id}`)) continue;
-          if (!a.stairDir && !b.stairDir) {
-            if (dy < 0.12) {
-              this._rawLink(a.id, b.id, true);
-              this._autoEdges.push([a.id, b.id]);
-            }
-          } else {
-            // Stair node only links along its stair axis
-            const dir = a.stairDir || b.stairDir;
-            const alongX = dir === 'x+' || dir === 'x-';
-            if ((alongX && dx > 0.9 && dz < 0.06) || (!alongX && dz > 0.9 && dx < 0.06)) {
-              if (dy <= 0.58) {
+          const na = a.normal;
+          const nb = b.normal;
+          if (na && nb && na.dot(nb) <= 0.99) continue;
+
+          if (!na || na.y > 0.99) {
+            if (!a.stairDir && !b.stairDir) {
+              if (dy < 0.12) {
                 this._rawLink(a.id, b.id, true);
                 this._autoEdges.push([a.id, b.id]);
               }
+            } else {
+              // Stair node only links along its stair axis
+              const dir = a.stairDir || b.stairDir;
+              const alongX = dir === 'x+' || dir === 'x-';
+              if ((alongX && dx > 0.9 && dz < 0.06) || (!alongX && dz > 0.9 && dx < 0.06)) {
+                if (dy <= 0.58) {
+                  this._rawLink(a.id, b.id, true);
+                  this._autoEdges.push([a.id, b.id]);
+                }
+              }
+            }
+          } else {
+            // Non-horizontal surface (wall/ceiling) with matching surface normal
+            const delta = b.position.clone().sub(a.position);
+            const normDist = delta.dot(na);
+            if (Math.abs(normDist) > 0.12) continue;
+            delta.addScaledVector(na, -normDist);
+            const ax = Math.abs(delta.x), ay = Math.abs(delta.y), az = Math.abs(delta.z);
+            const sum = ax + ay + az;
+            const maxAxis = Math.max(ax, ay, az);
+            if (Math.abs(sum - 1) <= 0.06 && Math.abs(maxAxis - 1) <= 0.06) {
+              this._rawLink(a.id, b.id, true);
+              this._autoEdges.push([a.id, b.id]);
             }
           }
         }
@@ -210,9 +260,12 @@ export class WalkGraph {
   }
 
   /** Move a node (used by moving mechanisms) then refresh the rules. */
-  moveNode(id, position, refresh = true) {
+  moveNode(id, position, refresh = true, normal = null) {
     const n = this.nodes.get(id);
-    if (n) n.position.copy(position);
+    if (n) {
+      n.position.copy(position);
+      if (normal) n.normal.copy(normal).normalize();
+    }
     if (refresh) this.refresh();
   }
 

@@ -12,14 +12,19 @@ function bootstrap() {
   initHeartbeat();
   sound.setupUnlockListeners();
 
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const preview = local && new URLSearchParams(location.search).has('preview');
   const screens = new Screens({ levels, sound });
   game = new Game({
     container: document.getElementById('canvas-container'),
     screens,
+    freeSelect: local && !new URLSearchParams(location.search).has('journey'),
+    storage: preview ? null : undefined,
     startOnTitle: true
   });
   screens.attach(game);
   window.gameInstance = game;
+  if (preview) document.getElementById('btn-title-chapters')?.click();
 }
 
 if (document.readyState === 'loading') {

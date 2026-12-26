@@ -6,9 +6,9 @@
 // Balcony (summit lift seal).
 
 import {
-  dome, minaret, pillar, lantern, arch, pressurePlate, portalDoor,
-  toggleCrystal, prismRelay, goalAltar, cypress, water, lotusBeacon, banner, floatingObelisk,
-  opticalLens
+  dome, pillar, lantern, arch, pressurePlate, portalDoor,
+  toggleCrystal, prismRelay, goalAltar, cypress, water, lotusBeacon, banner,
+  opticalLens, aqueductPierLift
 } from '../core/props.js';
 import { Rotator, Elevator, HingedBridge } from '../mechanisms.js';
 import { sound } from '../audio.js';
@@ -19,6 +19,7 @@ export const level3 = {
   subtitle: 'Water Palace',
   description: '四方高台环水而立，双塔光启方成归途。',
   theme: {
+    grip: 'gem',
     masonry: 'star', shadow: 0x523883, breeze: 0.65,
     skyTop: '#efe6fb', skyBottom: '#cbb8ea', accent: '#7a5cc4',
     haze: '#ddd0f4', hazeAmount: 0.18
@@ -39,18 +40,45 @@ export const level3 = {
 
     // ---- 1. West Start Plaza (y = 0) — reached at step 2 (-x)
     const start = rock.cell(0, 0, 0, { id: 'start' });
-    const p1 = rock.cell(0, 0, 1, { id: 'p1' });
-    const prismBtn = rock.cell(0, 0, 2, { id: 'prism_btn' });
+    const prismCourt = new THREE.Group();
+    prismCourt.position.y = -4.2;
+    b.group.add(prismCourt);
+    const prismBank = b.terrain({ name: 'prismBank', palette: 'lilac', baseY: -8, parent: prismCourt });
+    const p1 = prismBank.cell(0, 0, 1, { id: 'p1' });
+    const prismBtn = prismBank.cell(-1, 0, 2, { id: 'prism_btn' });
     rock.cell(-2, 0, -1, { walkable: false });
     rock.cell(0, 0, -1, { walkable: false });
     rock.cell(-1, 0, 0, { walkable: false });
-    rock.cell(-1, 0, 2, { walkable: false }); // pedestal for prism relay obelisk
+    prismBank.cell(-2, 0, 2, { walkable: false }); // pedestal for prism relay obelisk
 
     // Support pier under the central turntable at (2, -1, 0)
-    rock.cell(2, -1, 0, { walkable: false });
+    rock.cell(2, -2.35, 0, { walkable: false });
+    const hubPost = new THREE.Mesh(new THREE.CylinderGeometry(.30,.38,1.66,12),plum.material);
+    hubPost.position.set(2,-1.52,0);
+    b.group.add(hubPost);
 
     // ---- 2. South Seal Island (y = 0) — reached when bridge points South (step 3)
-    const southA = rock.cell(2, 0, 2, { id: 'south_a' });
+    // One real slab serves both shores. The seal at the bell releases
+    // its travel along the empty bay in front of the prism.
+    const shuttle = new Elevator({
+      builder:b,id:'prism_slide',position:new THREE.Vector3(2,0,2),
+      axis:'x',positions:[0,2],initialIndex:1,noRiderMove:true,
+      gripStyle:'dots',gripAxis:'x',handlePalette:'plum',gripDots:3,
+      handleOffset:{x:0,y:.009,z:-.32,fixed:true}
+    }).attach();
+    // The south face sits against the seal. Recess the grip into the
+    // north rim of the deck so it remains visible at both ends.
+    shuttle.handle.rotation.x=-Math.PI/2;
+    shuttle.handle.scale.z=.30;
+    const southA='south_a';
+    shuttle.addTile(0,0,0,southA,plum,{thickness:.72});
+    shuttle.locked=true;
+    shuttle.updateNodes();
+    for (const z of [1.72,2.28]) {
+      const rail=new THREE.Mesh(new THREE.BoxGeometry(2.88,.11,.11),gold.material);
+      rail.position.set(1,-.8,z);
+      b.group.add(rail);
+    }
     const seal1 = rock.cell(2, 0, 3, { id: 'seal_1' });
     rock.cell(3, 0, 3, { walkable: false });
 
@@ -69,9 +97,6 @@ export const level3 = {
     rockE.cell(7, 2, 0, { walkable: false });
     rockE.cell(8, 2, 1, { walkable: false });
 
-    // Golden return stone at y = 0 that rises with eastGroup
-    const retStone = rockE.cell(1, 0, 2, { id: 'ret_stone', palette: 'gold' });
-
     // ---- 3b. West Bell Balcony (y = 3) — Portal A destination when portalMode === 0
     const bellB1 = rock.cell(-2, 3, -2, { id: 'portal_b1', palette: 'pale' });
     const bellSeal = rock.cell(-2, 3, -3, { id: 'bell_seal', palette: 'gold' });
@@ -86,32 +111,33 @@ export const level3 = {
     rock.cell(7, 2, -3, { walkable: false });
 
     // ---- 4. North Summit Sanctuary (y = 0 -> 2, aligned directly north of palace_arm step 1)
-    const northB = rock.cell(2, 0, -2, { id: 'north_b' });
-    rock.cell(2, -1, -4, { walkable: false, palette: 'deep' }); // lift shaft base
+    const approach = b.terrain({ name: 'approach', palette: 'pale', grounded: false, support: 'z' });
+    rock.cell(2, -1, -2, { walkable: false, palette: 'deep' });
+    const northB = approach.cell(2, 0, -2, { id: 'north_b' });
+    rock.cell(2, -3, -4, { walkable: false, palette: 'deep' }); // lift shaft socket
     const goalCell = rock.cell(2, 2, -5, { id: 'goal', palette: 'pale' });
     rock.cell(2, 2, -6, { walkable: false });
     rock.cell(1, 2, -5, { walkable: false });
 
-    // Hinged Summit Drawbridge at (2, 0, -3) (unfolds when bell_seal is pressed)
+    // The summit drawbridge unfolds once both balcony seals are down.
     const sumBridge = new HingedBridge({
       builder: b, id: 'sum_bridge', position: new THREE.Vector3(2, 0, -3),
-      axis: 'x', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false
+      axis: 'x', bearing: plum, openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false
     }).attach();
     sumBridge.addTile(0, 0, 0, 'sum_db', gold);
 
-    // Summit Lift at (2, y, -4) carrying Ida from y = 0 up to goal (2, 2, -5)
+    // Summit Hydraulic Pier at (2, y, -4) carrying Ida from y = 0 up to goal (2, 2, -5)
     const northLift = new Elevator({
-      builder: b, id: 'north_lift', position: new THREE.Vector3(2, 0, -4),
+      builder: b, id: 'north_lift', lockColor: 0x694a98, lockTrim: 0xffdda0, position: new THREE.Vector3(2, 0, -4),
       axis: 'y', positions: [0, 2], initialIndex: 0,
-      insetRing: true, handleOffset: { x: .5, y: -.12, z: 0, rotY: Math.PI / 2, fixed: true }
+      gripStyle: 'dots', gripAxis: 'y', gripDots: 3,
+      handlePalette: 'plum', handleOffset: { x: 0.49, y: -0.52, z: 0, rotY: Math.PI / 2, fixed: true }, handleColor: 0xffd54f
     }).attach();
-    northLift.addTile(0, 0, 0, 'north_lift_top', pale, { thickness: 0.65 });
+    northLift.addTile(0, 0, 0, 'north_lift_top', pale, { thickness: 0.34 });
+    northLift.group.add(aqueductPierLift({
+      shaftDepth: 5.5, pal: plum, accentPal: pale, trimPal: gold
+    }));
     northLift.locked = true;
-
-    // Distant framing spires cleanly behind the courtyard
-    const sky = b.terrain({ name: 'sky', palette: 'deep', baseY: -11 });
-    sky.cell(-1, 2, -5, { walkable: false });
-    sky.cell(-4, 2, -1, { walkable: false });
 
     // --------------------------------------------------- 4-Way Palace Bridge
     // Asymmetric 2-tile radial arm + hub:
@@ -124,12 +150,39 @@ export const level3 = {
     const arm = new Rotator({
       builder: b, id: 'palace_arm', position: new THREE.Vector3(2, 0, 0),
       axis: 'y', steps: 4, initialStep: 2,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
+      dial: true, dialPos: new THREE.Vector3(.47, -.39, .47),
       dialColor: 0x5b4182, trimColor: 0xffd54f
     }).attach();
     arm.addTile(0, 0, 0, 'arm_c', pale);
     arm.addTile(1, 0, 0, 'arm_tip', pale);
-    arm.updateNodes();
+    // As the prism carriage withdraws from the south quay, its opposite
+    // counterweight lifts a second span. The two halves now cross the lake.
+    const g = b.graph;
+    const tail = new THREE.Group();
+    arm.group.add(tail);
+    const returnTile = arm.addTile(-1,0,0,'arm_return',plum,{parent:tail,thickness:.46});
+    for (const side of [-1,1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.16,.105,.085),gold.material);
+      rail.position.set(-.58,-.54,side*.25);
+      tail.add(rail);
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,1.65,8),gold.material);
+      pin.position.set(-.31,-1.32,side*.25);
+      arm.group.add(pin);
+    }
+    const spanUp = () => !shuttle.inTransit && Math.abs(shuttle.group.position.x)<.001;
+    shuttle.supportsTile = id => id==='arm_return';
+    shuttle.onChange = () => {
+      tail.position.y = -.78*shuttle.group.position.x;
+      returnTile.userData.pickDisabled = !spanUp();
+      arm.updateNodes();
+      if (spanUp()) g.unblock('arm_return');
+      else if (!g.blocked.has('arm_return')) g.block('arm_return');
+    };
+    shuttle.onChange();
+    g.rule(['arm_return','arm_c'],spanUp);
+    g.rule([start,'arm_return'],()=>spanUp() && arm.stepIndex===0);
+    g.rule(['arm_return',landE],()=>spanUp() && arm.stepIndex===2 && eastRisen);
+    g.rule(['arm_return',northB],()=>spanUp() && arm.stepIndex===3);
 
     // ------------------------------------------------------------- links
     let eastTriggered = false;
@@ -139,10 +192,11 @@ export const level3 = {
     let liftUnlocked = false;
     let summitReady = false;
 
-    const g = b.graph;
-    g.chain([start, p1, prismBtn]);
+    let prismReady = false;
+    g.rule([start,p1],()=>prismReady);
+    g.rule([p1,southA,prismBtn],()=>prismReady && Math.abs(shuttle.group.position.x)<.001 && !shuttle.inTransit);
     g.chain(['arm_c', 'arm_tip']);
-    g.chain([southA, seal1]);
+    g.rule([southA,seal1],()=>Math.abs(shuttle.group.position.x-2)<.001 && !shuttle.inTransit);
     g.chain([landE, eastB, portalA]);
     g.chain([bellB1, bellSeal]);
     g.chain([spirePortal, liftSeal]);
@@ -153,10 +207,7 @@ export const level3 = {
     g.rule([start, 'arm_tip'], () => arm.stepIndex === 2);
 
     // Orientation 3 (South, 270°): arm_tip at (2, 0, 1) meets southA (2, 0, 2)
-    g.rule(['arm_tip', southA], () => arm.stepIndex === 3);
-
-    // Return stone once seal_1 is pressed
-    g.rule([prismBtn, retStone, southA], () => eastRisen);
+    g.rule(['arm_tip', southA], () => Math.abs(shuttle.group.position.x-2)<.001 && !shuttle.inTransit && arm.stepIndex === 3);
 
     // Orientation 0 (East, 0°): arm_tip at (3, 0, 0) optically fuses (+2·(1,1,1)) with land_e (6, 2, 2)
     g.rule(['arm_tip', landE], () => arm.stepIndex === 0 && eastRisen);
@@ -165,15 +216,22 @@ export const level3 = {
     g.rule(['arm_tip', northB], () => arm.stepIndex === 1);
 
     // Summit drawbridge + lift (requires both balcony beacons to be lit)
-    g.rule([northB, 'sum_db', 'north_lift_top'], () => summitReady && sumBridge.isOpen && northLift.index === 0);
+    g.rule([northB, 'sum_db'], () => summitReady && sumBridge.isOpen);
+    g.rule(['sum_db', 'north_lift_top'], () => summitReady && sumBridge.isOpen && northLift.index === 0);
     g.rule(['north_lift_top', goalCell], () => summitReady && northLift.index === 1);
 
     // -------------------------------------------------------------- decor
     const prismProp = toggleCrystal({ colorA: 0xffd54f, colorB: 0xc9a6ff, pal: plum });
-    b.decor(prismProp, { x: 0, y: 0, z: 2, w: 0.88, h: 0.65, d: 0.88, name: 'prismProp', soft: true });
+    b.decor(prismProp, { x: -1, y: 0, z: 2, w: 0.88, h: 0.65, d: 0.88, name: 'prismProp', parent: prismCourt, soft: true });
 
-    const relayProp = prismRelay({ colors: [0xffd54f, 0xc9a6ff], pal: plum });
-    b.decor(relayProp, { x: -1, y: 0, z: 2, w: 0.72, h: 1.0, d: 0.72, name: 'relayProp' });
+    // A single crystal for the bell, two for the spire. The same split is
+    // visible on the selector and on the lintel that changes destination.
+    const routePrism = (paired=false) => prismRelay({
+      colors:[0xffd54f,0xe4ceff], pal:plum, split:true, mode:+paired
+    });
+    const relayProp = routePrism();
+    relayProp.name = 'prismSelector';
+    b.decor(relayProp, { x: -2, y: 0, z: 2, w: 0.86, h: 1.02, d: 0.86, name: 'relayProp', parent: prismCourt });
 
     const sealProp = pressurePlate({ color: 0xffd54f, pal: plum });
     b.decor(sealProp, { x: 2, y: 0, z: 3, w: 0.88, h: 0.2, d: 0.88, name: 'sealProp', soft: true });
@@ -186,13 +244,23 @@ export const level3 = {
 
     const pDoorA = portalDoor({ color: 0xffd54f, pal: plum, back: 'z-', initialOpen: true });
     b.decor(pDoorA,
-      { x: 7, y: 2, z: 1, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorA', parent: eastGroup, soft: true });
+      { x: 7, y: 2, z: 1, w: 0.8, h: 1.55, d: 0.8, name: 'pDoorA', parent: eastGroup, soft: true });
     const pDoorB1 = portalDoor({ color: 0xffd54f, pal: plum, back: 'x-', initialOpen: true });
     b.decor(pDoorB1,
-      { x: -2, y: 3, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB1', soft: true });
+      { x: -2, y: 3, z: -2, w: 0.8, h: 1.55, d: 0.8, name: 'pDoorB1', soft: true });
     const pDoorB2 = portalDoor({ color: 0xc9a6ff, pal: plum, back: 'z-', initialOpen: false });
     b.decor(pDoorB2,
-      { x: 6, y: 2, z: -2, w: 0.8, h: 0.95, d: 0.8, name: 'pDoorB2', soft: true });
+      { x: 6, y: 2, z: -2, w: 0.8, h: 1.55, d: 0.8, name: 'pDoorB2', soft: true });
+    function keystone(door,paired) {
+      const crest = routePrism(paired);
+      crest.position.copy(door.userData.intoArch).setY(.93);
+      crest.scale.setScalar(.61);
+      door.add(crest);
+      return crest;
+    }
+    const portalPrism = keystone(pDoorA,false);
+    keystone(pDoorB1,false);
+    keystone(pDoorB2,true);
 
     const altar = goalAltar({ gem: 0xc9a6ff, pal: plum, halo: 0xf3ecff });
     b.decor(altar, { x: 2, y: 2, z: -5, w: 0.9, h: 1.7, d: 0.9, name: 'altar', soft: true });
@@ -204,7 +272,7 @@ export const level3 = {
     b.decor(arch({ span: 2.0, spring: 0.6, thick: 0.34, depth: 0.4, pal: pale }),
       { x: -1, y: 0.9, z: -1, w: 2.34, h: 1.77, d: 0.4, name: 'archA' });
 
-    b.decor(dome({ radius: 0.46, height: 1.1, bodyPal: plum, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'crystal', radius: 0.46, height: 1.1, bodyPal: plum, gold: 0xffe0a0 }),
       { x: 8, y: 2, z: 1, w: 0.92, h: 1.6, d: 0.92, name: 'landDome', parent: eastGroup });
     b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
       { x: 7, y: 2, z: 0, w: 0.4, h: 0.95, d: 0.4, name: 'lamp1', parent: eastGroup });
@@ -219,7 +287,7 @@ export const level3 = {
     b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
       { x: 7, y: 2, z: -3, w: 0.4, h: 0.95, d: 0.4, name: 'lampEastBalcony' });
 
-    b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: plum, gold: 0xffe0a0 }),
+    b.decor(dome({ roof: 'crystal', radius: 0.46, height: 1.15, bodyPal: plum, gold: 0xffe0a0 }),
       { x: 2, y: 2, z: -6, w: 0.92, h: 1.65, d: 0.92, name: 'summitDome' });
     b.decor(pillar({ height: 1.1, radius: 0.18, pal: pale }),
       { x: 1, y: 2, z: -5, w: 0.45, h: 1.1, d: 0.45, name: 'summitPillar' });
@@ -229,10 +297,6 @@ export const level3 = {
     b.decor(lantern({ color: 0xd8c2ff, post: 0.5 }),
       { x: 3, y: 0, z: 3, w: 0.4, h: 0.95, d: 0.4, name: 'lampSouth' });
 
-    b.decor(dome({ radius: 0.48, height: 1.25, bodyPal: plum, gold: 0xffe0a0 }),
-      { x: -1, y: 2, z: -5, w: 0.96, h: 1.75, d: 0.96, name: 'skyDome', noFrame: true });
-    b.decor(minaret({ height: 1.5, radius: 0.24, pal: plum, gold: 0xffd98a }),
-      { x: -4, y: 2, z: -1, w: 0.65, h: 2.1, d: 0.65, name: 'skySpire', noFrame: true });
     b.decor(banner({ height: 1.35, color: 0xffd54f, pal: plum }),
       { x: -2, y: 3, z: -4, w: 0.4, h: 1.35, d: 0.4, name: 'westBellBanner' });
 
@@ -245,11 +309,6 @@ export const level3 = {
       b.decor(lotusBeacon({ color: col, petalColor: 0xf3ecff, scale: 0.92 }),
         { x: lx, y: -2.38, z: lz, w: 0.7, h: 0.35, d: 0.7, name: `l3Lotus_${i}`, soft: true, noFrame: true });
     });
-
-    b.decor(floatingObelisk({ height: 1.55, pal: plum, gemColor: 0xffd54f }),
-      { x: -4.2, y: 3.9, z: -3.2, w: 0.8, h: 1.8, d: 0.8, name: 'obeliskW', soft: true, noFrame: true });
-    b.decor(floatingObelisk({ height: 1.55, pal: plum, gemColor: 0xc9a6ff }),
-      { x: 8.2, y: 3.9, z: -3.2, w: 0.8, h: 1.8, d: 0.8, name: 'obeliskE', soft: true, noFrame: true });
 
     const activateSeal1 = () => {
       if (eastTriggered) return;
@@ -275,9 +334,11 @@ export const level3 = {
     };
 
     const togglePortalRouter = () => {
+      if (!bellActivated) return;
       portalMode = portalMode === 0 ? 1 : 0;
       prismProp.userData.setState(portalMode === 1);
       relayProp.userData.setMode(portalMode);
+      portalPrism.userData.setMode(portalMode);
       const col = portalMode === 0 ? 0xffd54f : 0xc9a6ff;
       pDoorA.userData.setColor(col);
       pDoorB1.userData.setActive(portalMode === 0);
@@ -285,7 +346,7 @@ export const level3 = {
       sound.playPrismShift();
       g.refresh();
       if (ctx && ctx.spawnPulse) {
-        ctx.spawnPulse(new THREE.Vector3(0, 0.08, 2), col);
+        ctx.spawnPulse(new THREE.Vector3(-1, 0.08, 2), col);
         ctx.spawnPulse(portalMode === 0 ? new THREE.Vector3(-2, 3.08, -2) : new THREE.Vector3(6, 2.08, -2), col);
       }
     };
@@ -293,8 +354,8 @@ export const level3 = {
     const checkSummitBeacons = () => {
       if (summitReady || !bellActivated || !liftUnlocked) return;
       summitReady = true;
-      northLift.locked = false;
       sumBridge.setOpen(true, 760, () => {
+        northLift.locked = false;
         if (ctx && ctx.spawnPulse) ctx.spawnPulse(new THREE.Vector3(2, 0.08, -3), 0xffd54f);
       });
       if (ctx) {
@@ -307,6 +368,17 @@ export const level3 = {
     const activateBellSeal = () => {
       if (bellActivated) return;
       bellActivated = true;
+      ctx?.reframe({ floorY: -.6, landed: [prismCourt] }, 900);
+      new TWEEN.Tween(prismCourt.position)
+        .to({ y: 0 }, 840)
+        .easing(TWEEN.Easing.Cubic.InOut)
+        .onComplete(() => {
+          prismBank.syncNodes();
+          prismReady = true;
+          shuttle.locked = false;
+          g.refresh();
+          sound.playRotateSnap();
+        }).start();
       sound.playSwitch();
       westLens.userData.light();
       new TWEEN.Tween(bellSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
@@ -332,6 +404,7 @@ export const level3 = {
       startNodeId: 'start',
       goalNodeId: 'goal',
       frame: { floorY: -0.6 },
+      puzzleState: () => [eastRisen,portalMode,bellActivated,liftUnlocked,summitReady,prismReady],
       onEnterNode(id) {
         if (id === 'seal_1') activateSeal1();
         else if (id === 'prism_btn') togglePortalRouter();

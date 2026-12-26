@@ -6,7 +6,7 @@
 
 import { nearestStop, railPosition, turnDrag, rebound } from './systems/Detents.js';
 import { sound } from './audio.js';
-import { girder, dial, sliderHandle } from './core/props.js';
+import { girder, dial, sliderHandle, dotRailGrip } from './core/props.js';
 
 const ISO_DIR = new THREE.Vector3(1, 1, 1).normalize();
 
@@ -69,6 +69,19 @@ class MechanismBase {
     if (next === this._riderBlocked) return;
     this._riderBlocked = next;
     this._applyHandleVisibility({ animate, cueUnlock: false });
+  }
+
+  // A rear view hides the fitting only. The exposed moving stone can
+  // still be dragged and a second crank can have its own mounting face.
+  updateHandleView(view) {
+    if (!this.handle || !this.handleViews) return;
+    const hidden = !this.handleViews.includes(view);
+    this.handle.userData.pickDisabled = hidden;
+    if (hidden || this._viewHidden) {
+      this.handle.visible = !hidden && !this._handleHidden;
+      if (this._lockCap) this._lockCap.visible = !hidden && this._capShown;
+    }
+    this._viewHidden = hidden;
   }
 
   _applyHandleVisibility({ animate = false, cueUnlock = false } = {}) {
@@ -172,6 +185,7 @@ class MechanismBase {
 
   setHandleState(state = 'idle') {
     this._handleTargetScale = state === 'drag' ? 1.12 : (state === 'hover' ? 1.07 : 1.0);
+    this.handle?.userData?.setState?.(state);
   }
 
   _placeGrip(dir) {
@@ -273,26 +287,27 @@ class MechanismBase {
     if (this.inTransit || this._shaking || !this.axis) return;
     this._shaking = true;
     const axis = this.axis;
+    const rotTarget = this.leaf || this.group;
     if (this.dragMode === 'rotate') {
-      const base = this.group.rotation[axis];
+      const base = rotTarget.rotation[axis];
       const delta = 0.055;
       const obj = { a: base };
       new TWEEN.Tween(obj)
         .to({ a: base + delta }, 55)
         .easing(TWEEN.Easing.Quadratic.Out)
-        .onUpdate(() => { this.group.rotation[axis] = obj.a; })
+        .onUpdate(() => { rotTarget.rotation[axis] = obj.a; })
         .onComplete(() => {
           new TWEEN.Tween(obj)
             .to({ a: base - delta * 0.7 }, 75)
             .easing(TWEEN.Easing.Quadratic.InOut)
-            .onUpdate(() => { this.group.rotation[axis] = obj.a; })
+            .onUpdate(() => { rotTarget.rotation[axis] = obj.a; })
             .onComplete(() => {
               new TWEEN.Tween(obj)
                 .to({ a: base }, 65)
                 .easing(TWEEN.Easing.Quadratic.Out)
-                .onUpdate(() => { this.group.rotation[axis] = obj.a; })
+                .onUpdate(() => { rotTarget.rotation[axis] = obj.a; })
                 .onComplete(() => {
-                  this.group.rotation[axis] = base;
+                  rotTarget.rotation[axis] = base;
                   this._shaking = false;
                 })
                 .start();
@@ -356,12 +371,19 @@ class MechanismBase {
   /** Add a walkable girder (or invisible hitbox for Totem tops) as a child of the moving group. */
   addTile(x, y, z, nodeId, pal, opts = {}) {
     const rideable = opts.rideable !== undefined ? opts.rideable : !this.noRiderMove;
+    const localNormal = opts.normal ? opts.normal.clone().normalize() : new THREE.Vector3(0, 1, 0);
     let object;
     if (opts.hitboxOnly) {
-      const geom = new THREE.BoxGeometry(opts.w || 0.86, 0.12, opts.d || 0.86);
-      geom.translate(0, -0.06, 0);
-      object = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ visible: false }));
+      // A reversible deck can be grabbed on its narrow edge as well as its paving.
+      const height = opts.flipDeck ? 2 * y : .12;
+      const geom = new THREE.BoxGeometry(opts.w || 0.86, height, opts.d || 0.86);
+      geom.translate(0, -height / 2 - (opts.hitDrop || 0), 0);
+      // A ray exactly on the shared diagonal of the front triangles can
+      // miss both. As on static paving, test the exit face of the same
+      // invisible volume before passing through to a lower floor.
+      object = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({ visible: false, side:THREE.DoubleSide }));
       object.userData.rideable = rideable;
+      if (opts.flipDeck) object.userData.flipDeck = true;
       object.userData.walkable = true;
     } else {
       object = girder({
@@ -374,18 +396,25 @@ class MechanismBase {
       });
     }
     object.position.set(x, y, z);
+    if (localNormal.y < 0.99) {
+      object.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), localNormal);
+    }
     object.userData.isTile = true;
     object.userData.tileId = nodeId;
-    this.group.add(object);
+    const tileParent = opts.parent || this.leaf || this.group;
+    tileParent.add(object);
     this.tiles.push({
       id: nodeId,
       object,
       local: new THREE.Vector3(x, y, z),
+      localNormal,
+      halfDeck: opts.flipDeck ? y : 0,
       gimbal: !!opts.gimbal
     });
-    this.b.graph.addNode(nodeId, new THREE.Vector3(x, y, z).add(this.group.position), { act: this.act }).owner = this;
+    const worldPos = new THREE.Vector3(x, y, z).add(this.group.position);
+    this.b.graph.addNode(nodeId, worldPos, { act: this.act, normal: localNormal }).owner = this;
     // 'both' = tap to walk onto it, drag to work the mechanism
-    if (opts.gimbal) {
+    if (opts.gimbal || this.automatic) {
       this.b.pickers.push({ object, kind: 'tile', ref: object, act: this.act });
     } else {
       this.b.pickers.push({ object, kind: 'both', ref: object, mechanism: this, act: this.act });
@@ -395,14 +424,34 @@ class MechanismBase {
 
   updateNodes() {
     for (const t of this.tiles) {
+      if (t.halfDeck) {
+        // Publish the upper face and its outward normal together, before graph refresh.
+        const sign = Math.cos(this.group.rotation[this.axis]) >= 0 ? 1 : -1;
+        t.local.y = t.object.position.y = sign * t.halfDeck;
+        t.localNormal.set(0, sign, 0);
+        t.object.rotation[this.axis] = sign < 0 ? Math.PI : 0;
+      }
       if (t.gimbal && this.axis) {
         t.object.rotation[this.axis] = -this.group.rotation[this.axis];
       }
     }
-    this.group.updateWorldMatrix(true, false);
+    // Graph positions depend only on the pivot and (for a wing) its leaf.
+    // Updating every decorative descendant here duplicates the render pass.
+    const pose = this._nodePose ??= {
+      q: new THREE.Quaternion(), point: new THREE.Vector3(), normal: new THREE.Vector3()
+    };
+    let previous = null;
     for (const t of this.tiles) {
-      const world = t.local.clone().applyMatrix4(this.group.matrixWorld);
-      this.b.graph.moveNode(t.id, world, false);
+      const parent = t.object.parent || this.group;
+      if (previous !== parent) {
+        parent.updateWorldMatrix(true, false);
+        pose.q.setFromRotationMatrix(parent.matrixWorld);
+        previous = parent;
+      }
+      pose.point.copy(t.local).applyMatrix4(parent.matrixWorld);
+      if (t.gimbal) pose.normal.set(0,1,0);
+      else pose.normal.copy(t.localNormal).applyQuaternion(pose.q);
+      this.b.graph.moveNode(t.id, pose.point, false, pose.normal);
     }
   }
 
@@ -466,6 +515,8 @@ export class Rotator extends MechanismBase {
     super(opts);
     this.dragMode = 'rotate';
     this.axis = opts.axis || 'y';
+    this.automatic = !!opts.automatic;
+    this.carryGravity = !!opts.carryGravity;
     this.steps = opts.steps || 4;
     this.stepIndex = opts.initialStep || 0;
     this.angle = (this.stepIndex / this.steps) * Math.PI * 2;
@@ -476,7 +527,7 @@ export class Rotator extends MechanismBase {
     this.dragDelta = 0;
     this._lastNotch = this.stepIndex;
 
-    if (opts.dial !== false) {
+    if (!this.automatic && opts.dial !== false) {
       const radius = opts.dialRadius || 0.38;
       const spin = new THREE.Group();
       this.spin = spin;
@@ -501,7 +552,7 @@ export class Rotator extends MechanismBase {
       this.dialFace = face;
 
       const d = dial({
-        radius,
+        radius, grip: opts.builder.theme.grip,
         dialColor: opts.dialColor !== undefined ? opts.dialColor : 0x8d5b42,
         trimColor: opts.trimColor !== undefined ? opts.trimColor : 0xffd54f,
         spokes: opts.spokes || 4,
@@ -514,13 +565,13 @@ export class Rotator extends MechanismBase {
       const lockCap = new THREE.Group();
       const capDrum = new THREE.Mesh(
         new THREE.CylinderGeometry(radius * 0.42, radius * 0.46, 0.09, 8),
-        new THREE.MeshBasicMaterial({ color: 0x3b4454 })
+        new THREE.MeshBasicMaterial({ color: opts.lockColor ?? 0x3b4454 })
       );
       capDrum.rotation.x = Math.PI / 2;
       lockCap.add(capDrum);
       const capRing = new THREE.Mesh(
         new THREE.RingGeometry(radius * 0.24, radius * 0.34, 8),
-        new THREE.MeshBasicMaterial({ color: 0x6f7f94, side: THREE.DoubleSide })
+        new THREE.MeshBasicMaterial({ color: opts.lockTrim ?? 0x6f7f94, side: THREE.DoubleSide })
       );
       capRing.position.z = 0.052;
       lockCap.add(capRing);
@@ -530,13 +581,38 @@ export class Rotator extends MechanismBase {
       this._lockCap = lockCap;
 
       this.b.pickers.push({ object: d, kind: 'handle', ref: d, mechanism: this, act: this.act });
+      if (opts.faceRadius) this.addFacePicker(this.group,opts.faceRadius,d);
     }
+  }
+
+  // A front-facing surface follows its own axle. Two discs can drive
+  // the same detents while measuring a rim drag around different centres.
+  addFacePicker(parent, radius, grip) {
+    // A ray on a radial triangle edge can miss both neighbours. Test the
+    // plane directly so the exact spokes also use angular drag, not a swipe
+    // on the nearby hub. Only the front side of the wheel may take a drag.
+    const disc = new THREE.Object3D();
+    const inverse = new THREE.Matrix4(), ray = new THREE.Ray();
+    disc.raycast = (caster, hits) => {
+      ray.copy(caster.ray).applyMatrix4(inverse.copy(disc.matrixWorld).invert());
+      if (ray.direction.z >= 0 || ray.origin.z < 0) return;
+      const point = ray.at(-ray.origin.z/ray.direction.z, new THREE.Vector3());
+      if (point.lengthSq() > radius*radius) return;
+      point.applyMatrix4(disc.matrixWorld);
+      const distance = caster.ray.origin.distanceTo(point);
+      if (distance >= caster.near && distance <= caster.far) hits.push({distance, point, object:disc});
+    };
+    if (this.axis === 'x') disc.rotation.y = Math.PI / 2;
+    disc.position[this.axis] = .012;
+    disc.userData.noFrame = true;
+    parent.add(disc);
+    this.b.pickers.push({object:disc, kind:'handle', ref:grip, mechanism:this, act:this.act, faceOnly:true});
   }
 
   get snapAngle() { return (Math.PI * 2) / this.steps; }
 
   beginDrag() {
-    if (this.inTransit || this.locked || this.dragging) return;
+    if (this.automatic || this.inTransit || this.locked || this.dragging) return;
     this.dragging = true;
     this.dragAnchor = this.angle;
     this.turn = turnDrag(0, this.snapAngle, this.steps);
@@ -695,12 +771,21 @@ export class Elevator extends MechanismBase {
     this.dragDelta = 0;
 
     if (opts.handle !== false) {
-      const h = sliderHandle({
-        pal: this.b.get(opts.handlePalette || 'gold') || this.b.get('brass'),
-        color: opts.handleColor || 0xffd54f,
-        insetRing: opts.insetRing,
-        rideable: !this.noRiderMove
-      });
+      const pal = this.b.get(opts.handlePalette || 'gold') || this.b.get('brass');
+      const h = opts.gripStyle === 'dots'
+        ? dotRailGrip({
+            count: opts.gripDots || 4,
+            axis: opts.gripAxis || this.axis,
+            pal,
+            color: opts.handleColor || 0xffd54f,
+            rideable: !this.noRiderMove
+          })
+        : sliderHandle({
+            pal,
+            color: opts.handleColor || 0xffd54f,
+            insetRing: opts.insetRing,
+            rideable: !this.noRiderMove
+          });
       const off = opts.handleOffset || {};
       const ox = off.x !== undefined ? off.x : 0;
       const oy = off.y !== undefined ? off.y : 0;
@@ -709,24 +794,25 @@ export class Elevator extends MechanismBase {
       if (off.rotY) h.rotation.y = off.rotY;
       this._handleBaseOffset = { x: ox, y: oy, z: oz, rotY: off.rotY || 0 };
       const radXZ = Math.hypot(ox, oz);
-      this._compactHandle = !off.fixed && this.axis === 'y' && radXZ > 0.1 && radXZ < 0.8;
+      this._compactHandle = (opts.orientGrip || opts.gripStyle !== 'dots') && !off.fixed && this.axis === 'y' && radXZ > 0.1 && radXZ < 0.8;
       this.group.add(h);
       this.handle = h;
-      this._mountGrip();
+      if (opts.gripStyle !== 'dots') this._mountGrip();
 
       // Dormant lock seal bezel shown when lift is locked
+      const sealY = opts.gripStyle === 'dots' ? 0 : -0.18;
       const lockCap = new THREE.Group();
       const sealPlate = new THREE.Mesh(
         new THREE.BoxGeometry(0.32, 0.20, 0.10),
-        new THREE.MeshBasicMaterial({ color: 0x3b4454 })
+        new THREE.MeshBasicMaterial({ color: opts.lockColor ?? 0x3b4454 })
       );
-      sealPlate.position.y = -0.18;
+      sealPlate.position.y = sealY;
       lockCap.add(sealPlate);
       const sealSlot = new THREE.Mesh(
         new THREE.BoxGeometry(0.18, 0.05, 0.12),
-        new THREE.MeshBasicMaterial({ color: 0x6f7f94 })
+        new THREE.MeshBasicMaterial({ color: opts.lockTrim ?? 0x6f7f94 })
       );
-      sealSlot.position.y = -0.18;
+      sealSlot.position.y = sealY;
       lockCap.add(sealSlot);
       lockCap.position.copy(h.position);
       if (off.rotY) lockCap.rotation.y = off.rotY;
@@ -838,34 +924,65 @@ export class Ferry extends MechanismBase {
     this.index = opts.initialIndex || 0;
     this.moving = false;
     this.group.position.copy(this.stations[this.index]);
+    this.edges = opts.edges || null;
 
-    // Precompute polyline arc lengths for piecewise (L-shaped) tracks
-    this._segLens = [];
-    this._cumLens = [0];
-    this._totalLen = 0;
-    this.piecewise = false;
-    for (let i = 0; i < this.stations.length - 1; i++) {
-      const l = this.stations[i].distanceTo(this.stations[i + 1]);
-      this._segLens.push(l);
-      this._totalLen += l;
-      this._cumLens.push(this._totalLen);
-    }
-    this._arcPos = this._cumLens[this.index] || 0;
+    if (this.edges) {
+      this.piecewise = true;
+      this.adj = Array.from({ length: this.stations.length }, () => []);
+      for (const [a, b] of this.edges) {
+        this.adj[a].push(b);
+        this.adj[b].push(a);
+      }
+      this._atStation = this.index;
+      this._curEdge = null;
+      this._overDist = 0;
+    } else {
+      // Precompute polyline arc lengths for piecewise (L-shaped) tracks
+      this._segLens = [];
+      this._cumLens = [0];
+      this._totalLen = 0;
+      this.piecewise = false;
+      for (let i = 0; i < this.stations.length - 1; i++) {
+        const l = this.stations[i].distanceTo(this.stations[i + 1]);
+        this._segLens.push(l);
+        this._totalLen += l;
+        this._cumLens.push(this._totalLen);
+      }
+      this._arcPos = this._cumLens[this.index] || 0;
 
-    if (this.stations.length >= 3) {
-      const a = this.stations[0], b = this.stations[this.stations.length - 1];
-      const ab = b.clone().sub(a);
-      const abLen = Math.max(ab.length(), 1e-4);
-      const dir = ab.divideScalar(abLen);
-      for (let i = 1; i < this.stations.length - 1; i++) {
-        const ap = this.stations[i].clone().sub(a);
-        const perp = ap.clone().addScaledVector(dir, -ap.dot(dir)).length();
-        if (perp > 0.05) {
-          this.piecewise = true;
-          break;
+      if (this.stations.length >= 3) {
+        const a = this.stations[0], b = this.stations[this.stations.length - 1];
+        const ab = b.clone().sub(a);
+        const abLen = Math.max(ab.length(), 1e-4);
+        const dir = ab.divideScalar(abLen);
+        for (let i = 1; i < this.stations.length - 1; i++) {
+          const ap = this.stations[i].clone().sub(a);
+          const perp = ap.clone().addScaledVector(dir, -ap.dot(dir)).length();
+          if (perp > 0.05) {
+            this.piecewise = true;
+            break;
+          }
         }
       }
     }
+  }
+
+  _bfsPath(fromIdx, toIdx) {
+    if (fromIdx === toIdx) return [fromIdx];
+    const q = [[fromIdx]];
+    const seen = new Set([fromIdx]);
+    while (q.length) {
+      const path = q.shift();
+      const tail = path[path.length - 1];
+      for (const nb of this.adj[tail] || []) {
+        if (nb === toIdx) return [...path, nb];
+        if (!seen.has(nb)) {
+          seen.add(nb);
+          q.push([...path, nb]);
+        }
+      }
+    }
+    return [fromIdx, toIdx];
   }
 
   // The display coordinate may extend slightly beyond the first or last
@@ -893,12 +1010,113 @@ export class Ferry extends MechanismBase {
     this.dragging = true;
     this.isBusy = true;
     this.dragAnchor = this.group.position.clone();
-    this._arcPos = this._cumLens[this.index] || 0;
+    this._atStation = this.index;
+    this._curEdge = null;
+    this._overDist = 0;
+    this._arcPos = this.edges ? 0 : (this._cumLens[this.index] || 0);
     this._displayArc = this._arcPos;
     this._extraArc = 0;
     this.dragStop = this.index;
     this.b.graph.refresh();
     sound.playTotemMove();
+  }
+
+  _dragByScreenGraph(stepDx, stepDy, worldToScreen) {
+    let remDx = stepDx;
+    let remDy = stepDy;
+    let totalMoved = 0;
+
+    for (let iter = 0; iter < 2; iter++) {
+      const strokeLen = Math.hypot(remDx, remDy);
+      if (strokeLen < 0.05) break;
+
+      if (!this._curEdge || this._curEdge.dist < 0.28 || (this._curEdge.len - this._curEdge.dist) < 0.28) {
+        const nearEnd = !this._curEdge ? this._atStation : (this._curEdge.dist < 0.28 ? this._curEdge.a : this._curEdge.b);
+        const p0 = worldToScreen(this.stations[nearEnd]);
+        let bestNb = -1, bestCos = 0.25, bestLen = 1;
+
+        for (const nb of this.adj[nearEnd] || []) {
+          const dir = this.stations[nb].clone().sub(this.stations[nearEnd]);
+          const len = dir.length();
+          if (len < 1e-4) continue;
+          dir.divideScalar(len);
+          const p1 = worldToScreen(this.stations[nearEnd].clone().add(dir));
+          const sx = p1.x - p0.x, sy = p1.y - p0.y;
+          const slSq = sx * sx + sy * sy;
+          if (slSq < 1) continue;
+          const delta = (remDx * sx + remDy * sy) / slSq;
+          const cos = (remDx * sx + remDy * sy) / (strokeLen * Math.sqrt(slSq));
+          if (delta > 0 && cos > bestCos) {
+            bestCos = cos;
+            bestNb = nb;
+            bestLen = len;
+          }
+        }
+
+        if (bestNb >= 0) {
+          // Let a turn pick up a new branch close to the junction. On a
+          // straight run consume the remaining distance before changing edges.
+          const edge = this._curEdge;
+          const turning = edge && bestNb !== edge.a && bestNb !== edge.b &&
+            this.stations[bestNb].distanceTo(this.stations[nearEnd === edge.a ? edge.b : edge.a]) <
+              edge.len + bestLen - 1e-5;
+          if (!edge || turning) {
+            this._curEdge = { a: nearEnd, b: bestNb, len: bestLen, dist: 0 };
+            this._atStation = nearEnd;
+            this._overDist = 0;
+          }
+        }
+      }
+
+      if (!this._curEdge) {
+        this._overDist = THREE.MathUtils.clamp(this._overDist + strokeLen * 0.004, 0, 0.08);
+        break;
+      }
+
+      const { a, b, len } = this._curEdge;
+      const curPos = this.stations[a].clone().lerp(this.stations[b], this._curEdge.dist / len);
+      const dir = this.stations[b].clone().sub(this.stations[a]).divideScalar(len);
+      const p0 = worldToScreen(curPos);
+      const p1 = worldToScreen(curPos.clone().add(dir));
+      const sx = p1.x - p0.x, sy = p1.y - p0.y;
+      const slSq = sx * sx + sy * sy;
+      if (slSq < 1) break;
+
+      const worldDelta = (remDx * sx + remDy * sy) / slSq;
+      const nextDist = THREE.MathUtils.clamp(this._curEdge.dist + worldDelta, 0, len);
+      const consumed = nextDist - this._curEdge.dist;
+      this._curEdge.dist = nextDist;
+      totalMoved += Math.abs(consumed);
+
+      const u = nextDist / len;
+      // Keep the first pickup at halfway. On a through stroke use the
+      // same hysteresis as straight rails when leaving an intermediate stop.
+      const threshold = this.dragStop === b ? .32 : a === this.index ? .5 : .68;
+      const nearStopIdx = u > threshold ? b : a;
+      if (nearStopIdx !== this.dragStop) {
+        this.dragStop = nearStopIdx;
+        sound.playRotate();
+      }
+      const disp = railPosition([0, len], nextDist, nearStopIdx === b ? 1 : 0, a === this.index ? 0 : 1);
+      this.group.position.lerpVectors(this.stations[a], this.stations[b], disp / len);
+
+      if (nextDist >= len - 1e-5) {
+        this._atStation = b;
+        this._curEdge = null;
+        remDx -= consumed * sx;
+        remDy -= consumed * sy;
+      } else if (nextDist <= 1e-5) {
+        this._atStation = a;
+        this._curEdge = null;
+        remDx -= consumed * sx;
+        remDy -= consumed * sy;
+      } else {
+        break;
+      }
+    }
+
+    if (totalMoved > 1e-5) this.notify();
+    return totalMoved;
   }
 
   _showStationDrag(pixelsPerUnit, extra = 0) {
@@ -914,6 +1132,7 @@ export class Ferry extends MechanismBase {
 
   dragBy(delta, pixelsPerUnit = 0) {
     if (this.locked || !this.dragging || this.stations.length < 2) return;
+    if (this.edges) return;
     const a = this.stations[0], b = this.stations[this.stations.length - 1];
     const spanVec = b.clone().sub(a);
     const totalLen = Math.max(spanVec.length(), 1e-4);
@@ -928,6 +1147,7 @@ export class Ferry extends MechanismBase {
 
   dragByScreen(stepDx, stepDy, worldToScreen) {
     if (this.locked || !this.dragging || this.stations.length < 2) return 0;
+    if (this.edges) return this._dragByScreenGraph(stepDx, stepDy, worldToScreen);
     let remDx = stepDx;
     let remDy = stepDy;
     let totalMoved = 0, pixelsPerUnit = 0, extra = 0;
@@ -1001,10 +1221,17 @@ export class Ferry extends MechanismBase {
     return totalMoved;
   }
 
-  endDrag({ stop } = {}) {
+  endDrag({ stop, targetIndex } = {}) {
     if (!this.dragging) return;
     this.dragging = false;
     this.isBusy = false;
+    if (this.edges) {
+      const best = targetIndex !== undefined ? targetIndex : (stop !== undefined ? THREE.MathUtils.clamp(this.index + stop, 0, this.stations.length - 1) : this.dragStop);
+      const dist = this.stations[best].distanceTo(this.group.position);
+      const dur = THREE.MathUtils.clamp(dist * 150, 120, 260);
+      this.goTo(best, dur, null, true, TWEEN.Easing.Cubic.Out);
+      return;
+    }
     this._arcPos = this._displayArc;
     const best = stop == null ? this.dragStop : this.index + stop;
     const dist = this.stations[best].distanceTo(this.group.position);
@@ -1018,13 +1245,17 @@ export class Ferry extends MechanismBase {
     this.dragging = false;
     this.isBusy = false;
     this.group.position.copy(this.dragAnchor);
-    this._arcPos = this._cumLens[this.index] || 0;
+    this._curEdge = null;
+    this._atStation = this.index;
+    if (!this.edges) this._arcPos = this._cumLens[this.index] || 0;
     this.notify();
   }
 
   step(direction = 1) {
     if (this.locked || this.moving || this.dragging) return;
-    const next = ((this.index + direction) % this.stations.length + this.stations.length) % this.stations.length;
+    const next = typeof direction === 'number' && this.edges
+      ? ((this.index + direction) % this.stations.length + this.stations.length) % this.stations.length
+      : ((this.index + direction) % this.stations.length + this.stations.length) % this.stations.length;
     this.goTo(next, 560);
   }
 
@@ -1037,6 +1268,72 @@ export class Ferry extends MechanismBase {
     this.isBusy = true;
     const target = this.stations[i];
     sound.playTotemMove();
+
+    if (this.edges) {
+      const startPt = this.group.position.clone();
+      let waypoints;
+      if (this._curEdge && (i === this._curEdge.a || i === this._curEdge.b)) {
+        waypoints = [startPt, target.clone()];
+      } else {
+        // A continuous drag can finish two edges from its initial stop.
+        // Route the snap from the physical berth, without retracing the hub.
+        const anchor = this._curEdge
+          ? (this._curEdge.dist < this._curEdge.len * 0.5 ? this._curEdge.a : this._curEdge.b)
+          : this._atStation;
+        const pathIdx = this._bfsPath(anchor, i);
+        waypoints = [startPt, ...pathIdx.slice(this._curEdge ? 0 : 1).map(idx => this.stations[idx].clone())];
+      }
+      const segs = [];
+      const cum = [0];
+      let total = 0;
+      for (let k = 0; k < waypoints.length - 1; k++) {
+        const l = waypoints[k].distanceTo(waypoints[k + 1]);
+        if (l > 1e-4) {
+          segs.push([waypoints[k], waypoints[k + 1], l]);
+          total += l;
+          cum.push(total);
+        }
+      }
+      if (total < 1e-4) {
+        this.index = i;
+        this._atStation = i;
+        this._curEdge = null;
+        this.group.position.copy(target);
+        this.moving = false;
+        this.isBusy = false;
+        sound.playRotateSnap();
+        this.notify();
+        if (done) done();
+        return;
+      }
+      const obj = { u: 0 };
+      new TWEEN.Tween(obj)
+        .to({ u: total }, duration)
+        .easing(easing)
+        .onUpdate(() => {
+          for (let k = 0; k < segs.length; k++) {
+            if (obj.u <= cum[k + 1] + 1e-5 || k === segs.length - 1) {
+              const t = (obj.u - cum[k]) / segs[k][2];
+              this.group.position.lerpVectors(segs[k][0], segs[k][1], THREE.MathUtils.clamp(t, 0, 1));
+              break;
+            }
+          }
+          this.notify();
+        })
+        .onComplete(() => {
+          this.index = i;
+          this._atStation = i;
+          this._curEdge = null;
+          this.group.position.copy(target);
+          this.moving = false;
+          this.isBusy = false;
+          sound.playRotateSnap();
+          this.notify();
+          if (done) done();
+        })
+        .start();
+      return;
+    }
 
     if (this.piecewise) {
       const obj = { u: this._arcPos };
@@ -1109,6 +1406,14 @@ export class HingedBridge extends MechanismBase {
     this.isOpen = !!opts.initialOpen;
     this.locked = !opts.handle;
     this.landing = this.group.position.clone();
+    if (opts.bearing) {
+      // Mount on the centre of the rotating slab, clear of the walking face.
+      const axle = new THREE.Mesh(new THREE.CylinderGeometry(.105, .105, .96, 8), opts.bearing.material);
+      axle.position.y = -.2;
+      if (this.axis === 'x') axle.rotation.z = Math.PI / 2;
+      else axle.rotation.x = Math.PI / 2;
+      this.group.add(axle);
+    }
     this.setAngle(this.isOpen ? this.openAngle : this.closedAngle);
   }
 
@@ -1121,7 +1426,10 @@ export class HingedBridge extends MechanismBase {
   }
 
   addTile(x, y, z, nodeId, pal, opts = {}) {
-    const obj = super.addTile(x, y, z, nodeId, pal, { rideable: false, thickness: 0.4, ...opts });
+    const thickness = opts.thickness ?? .4;
+    const obj = super.addTile(x, y, z, nodeId, pal, { rideable: false, ...opts, thickness });
+    // The closed leaf also has a solid back face which can receive a tap.
+    this.b.graph.nodes.get(nodeId).leafThickness = obj.userData.undersideDepth ?? thickness;
     if (!this.isOpen) this.b.graph.block(nodeId);
     return obj;
   }
@@ -1171,6 +1479,234 @@ export class HingedBridge extends MechanismBase {
   }
 
   update() {}
+}
+
+/* ---------------------------------------------------------- folding wing */
+
+/**
+ * Origami Unfolding Wall/Box Wing:
+ *   Hinged monumental stone panel rotated smoothly 90° by dragging its
+ *   stationary brass fold-wheel (`handle`) between upright wall (`stepIndex 0`)
+ *   and flat bridge (`stepIndex 1`).
+ */
+export class FoldingWing extends MechanismBase {
+  constructor(opts) {
+    super({ ...opts, noRiderMove: opts.noRiderMove !== false });
+    this.dragMode = 'rotate';
+    this.axis = opts.axis || 'x';
+    this.steps = 2;
+    this.closedAngle = opts.closedAngle !== undefined ? opts.closedAngle : 0;
+    this.openAngle = opts.openAngle !== undefined ? opts.openAngle : -Math.PI / 2;
+    this.angles = [this.closedAngle, this.openAngle];
+    this.snapAngle = Math.abs(this.openAngle - this.closedAngle);
+    this.stepIndex = opts.initialOpen ? 1 : 0;
+    this.isOpen = !!opts.initialOpen;
+    this.walkOnClosed = !!opts.walkOnClosed;
+    this.handleFace = opts.handleFace || 'auto';
+
+    this.leaf = new THREE.Group();
+    this.leaf.name = `${this.id}_leaf`;
+    this.leaf.rotation[this.axis] = this.angles[this.stepIndex];
+    this.group.add(this.leaf);
+
+    // Brass hinge barrel along the fold axis (unless suppressed cleanly by facade plinth)
+    const trimHex = opts.trimColor !== undefined ? opts.trimColor : 0xffd54f;
+    if (!opts.hideBarrel) {
+      const hingePal = this.b.get(opts.hingePalette || 'gold') || this.b.get('jade');
+      const barrel = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.94, 12),
+        hingePal ? hingePal.material : new THREE.MeshBasicMaterial({ color: trimHex })
+      );
+      if (this.axis === 'x') barrel.rotation.z = Math.PI / 2;
+      else if (this.axis === 'z') barrel.rotation.x = Math.PI / 2;
+      this.group.add(barrel);
+    }
+
+    // Stationary camera-facing dial on hinge pier (stays clear & un-occluded across views)
+    const radius = opts.dialRadius || 0.36;
+    const dialPos = opts.handlePos
+      ? opts.handlePos.clone()
+      : new THREE.Vector3(this.axis === 'x' ? 0.54 : 0, 0, this.axis === 'z' ? 0.54 : 0);
+    this._baseDialPos = dialPos.clone();
+
+    const root = new THREE.Group();
+    faceCamera(root, dialPos);
+    this.group.add(root);
+    this._dialRoot = root;
+
+    const face = new THREE.Group();
+    root.add(face);
+    this.dialFace = face;
+
+    const d = dial({
+      radius,
+      dialColor: opts.dialColor !== undefined ? opts.dialColor : 0x254f49,
+      trimColor: trimHex,
+      spokes: 4,
+      rideable: !this.noRiderMove
+    });
+    face.add(d);
+    this.handle = d;
+
+    const lockCap = new THREE.Group();
+    const capDrum = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.42, radius * 0.46, 0.09, 8),
+      new THREE.MeshBasicMaterial({ color: 0x3b4454 })
+    );
+    capDrum.rotation.x = Math.PI / 2;
+    lockCap.add(capDrum);
+    const capRing = new THREE.Mesh(
+      new THREE.RingGeometry(radius * 0.24, radius * 0.34, 8),
+      new THREE.MeshBasicMaterial({
+        color: opts.lockRingColor !== undefined ? opts.lockRingColor : 0x6f7f94,
+        side: THREE.DoubleSide
+      })
+    );
+    capRing.position.z = 0.052;
+    lockCap.add(capRing);
+    lockCap.visible = false;
+    lockCap.scale.setScalar(0.001);
+    face.add(lockCap);
+    this._lockCap = lockCap;
+
+    this.b.pickers.push({ object: d, kind: 'handle', ref: d, mechanism: this, act: this.act });
+  }
+
+  addTile(x, y, z, nodeId, pal, opts = {}) {
+    const obj = super.addTile(x, y, z, nodeId, pal, { parent: this.leaf, ...opts });
+    const entry = this.tiles[this.tiles.length - 1];
+    if (entry) entry.activeWhen = opts.activeWhen || 'open';
+    this._syncTileBlocking();
+    return obj;
+  }
+
+  _syncTileBlocking() {
+    const busy = this.dragging || this.isBusy;
+    for (const t of this.tiles) {
+      if (this.walkOnClosed) {
+        this.b.graph.unblock(t.id);
+        continue;
+      }
+      if (busy) {
+        this.b.graph.block(t.id);
+        continue;
+      }
+      const wantOpen = (t.activeWhen || 'open') === 'open';
+      if (wantOpen === this.isOpen) this.b.graph.unblock(t.id);
+      else this.b.graph.block(t.id);
+    }
+  }
+
+  _applyAngle(a) {
+    this.leaf.rotation[this.axis] = a;
+    this.notify();
+  }
+
+  beginDrag() {
+    if (this.inTransit || this.locked || this.dragging) return;
+    this.dragging = true;
+    this.isBusy = true;
+    this.dragAnchor = this.angles[this.stepIndex];
+    this.dragStop = this.stepIndex;
+    this._lastNotch = this.stepIndex;
+    this._syncTileBlocking();
+    this.b.graph.refresh();
+    sound.playRotate();
+  }
+
+  dragBy(radians, pixelsPerRadian = 0) {
+    if (this.locked || !this.dragging) return;
+    const rawNext = this.dragAnchor + radians;
+    const nearIdx = nearestStop(this.angles, rawNext, this.dragStop, this.stepIndex, pixelsPerRadian);
+    const dispAngle = railPosition(this.angles, rawNext, nearIdx, this.stepIndex);
+    this._applyAngle(dispAngle);
+    if (nearIdx !== this._lastNotch) {
+      this._lastNotch = nearIdx;
+      this.dragStop = nearIdx;
+      sound.playRotate();
+    }
+  }
+
+  endDrag({ stop } = {}) {
+    if (!this.dragging) return;
+    this.dragging = false;
+    const cur = this.leaf.rotation[this.axis];
+    const targetIdx = stop != null
+      ? THREE.MathUtils.clamp(this.stepIndex + stop, 0, 1)
+      : (this.dragStop !== undefined ? this.dragStop : (Math.abs(cur - this.angles[1]) < Math.abs(cur - this.angles[0]) ? 1 : 0));
+    const targetAngle = this.angles[targetIdx];
+    const lo = Math.min(...this.angles), hi = Math.max(...this.angles);
+    const over = Math.abs(targetAngle - cur) < 0.08 && (cur < lo || cur > hi);
+    const dur = THREE.MathUtils.clamp((Math.abs(targetAngle - cur) / this.snapAngle) * 240, 120, 260);
+    this.stepIndex = targetIdx;
+    this.isOpen = targetIdx === 1;
+    this._tweenWingTo(targetAngle, targetIdx, over ? 240 : dur, over ? rebound : TWEEN.Easing.Cubic.Out);
+  }
+
+  cancelDrag() {
+    if (!this.dragging) return;
+    this.dragging = false;
+    this.isBusy = false;
+    this.leaf.rotation[this.axis] = this.dragAnchor;
+    this._syncTileBlocking();
+    this.notify();
+  }
+
+  step() {
+    if (this.locked || this.isBusy || this.dragging) return;
+    const nextIdx = 1 - this.stepIndex;
+    this.isBusy = true;
+    this.stepIndex = nextIdx;
+    this.isOpen = nextIdx === 1;
+    this._syncTileBlocking();
+    this._tweenWingTo(this.angles[nextIdx], nextIdx, 420, TWEEN.Easing.Cubic.InOut);
+  }
+
+  _tweenWingTo(targetAngle, targetIdx, duration, easing) {
+    const from = this.leaf.rotation[this.axis];
+    const obj = { a: from };
+    sound.playRotate();
+    new TWEEN.Tween(obj)
+      .to({ a: targetAngle }, duration)
+      .easing(easing)
+      .onUpdate(() => { this._applyAngle(obj.a); })
+      .onComplete(() => {
+        this.leaf.rotation[this.axis] = targetAngle;
+        this.stepIndex = targetIdx;
+        this.isOpen = targetIdx === 1;
+        this.isBusy = false;
+        this._syncTileBlocking();
+        sound.playRotateSnap();
+        this.notify();
+      })
+      .start();
+  }
+
+  update(viewInfo = null) {
+    this._updateHandleScale();
+    const camDir = (viewInfo && viewInfo.camDir) ? viewInfo.camDir : ISO_DIR;
+    if (this._dialRoot && this._baseDialPos) {
+      if (this.handleFace === 'fixed') {
+        this._dialRoot.position.copy(this._baseDialPos);
+        const angle = this.leaf.rotation[this.axis];
+        if (this.dialFace) this.dialFace.rotation.z = angle;
+      } else if (this.axis === 'x') {
+        const signX = camDir.x >= 0 ? 1 : -1;
+        const magX = Math.abs(this._baseDialPos.x);
+        this._dialRoot.position.set(signX > 0 ? magX : -magX, this._baseDialPos.y, this._baseDialPos.z);
+        if (this.dialFace) this.dialFace.rotation.z = signX * this.leaf.rotation.x;
+      } else if (this.axis === 'z') {
+        const signZ = camDir.z >= 0 ? 1 : -1;
+        const magZ = Math.abs(this._baseDialPos.z);
+        this._dialRoot.position.set(this._baseDialPos.x, this._baseDialPos.y, signZ > 0 ? magZ : -magZ);
+        if (this.dialFace) this.dialFace.rotation.z = signZ * this.leaf.rotation.z;
+      }
+      this._dialRoot.rotation.set(-Math.asin(camDir.y), Math.atan2(camDir.x, camDir.z), 0, 'YXZ');
+    }
+    if (this._lockCap) {
+      this._lockCap.position.set(0, 0, 0);
+    }
+  }
 }
 
 /* ------------------------------------------------------- coupling helpers */

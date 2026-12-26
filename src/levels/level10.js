@@ -1,851 +1,664 @@
-// Level 10 · 几何圣殿 — The Grand Observatory
-// Grand Three-Act Monument Valley Finale uniting every mechanism:
-//   • Act I (外庭错视 · Midnight Indigo): Coupled Outer Pivot + Temple Court
-//     Rotator, Void Barge, Portal Doorways, and North Seal clutch release.
-//   • Act II (秘殿天秤 · Astral Amethyst): Inverse Counterweight Elevators,
-//     Temple Crow herding onto a Hold-Plate to unfold the Hinged Sanctum Bridge
-//     and disengage the counterweight clutch.
-//   • Act III (穹顶星轨 · Golden Dawn): Z-Axis Gimbal Monolith, L-Track
-//     Totem and balcony winch driving a two-axis carriage, a rideable elbow
-//     bridge and the final lift.
+// The wind organ. Each court turns the previous court's instrument into a road.
+import { Elevator, Rotator, FoldingWing, coupleElevators, coupleRotators } from '../mechanisms.js';
+import { portalDoor, pressurePlate, goalAltar, water, towerFoot,
+  monolithCounterweightLift } from '../core/props.js';
+import { orbitControl } from '../core/orbitControls.js';
+import { sound, WIN_BEAT_MS, WIN_NOTES } from '../audio.js';
+import { retractingPier, buildWingStructure, buildPalaceWallWing, drivenStep, followDrive, pull, risingWalk } from './crossings.js';
 
-import {
-  dome, minaret, pillar, lantern, banner, sliderHandle,
-  pressurePlate, holdPlate, prismRelay, portalDoor, goalAltar, water, contactShadow, gearRing, couplingCollar,
-  lotusBeacon, counterweightChain, waterChannelTrack, armillaryRing, floatingObelisk,
-  opticalMarker
-} from '../core/props.js';
-import {
-  Rotator, Elevator, Ferry, HingedBridge, coupleRotators, coupleElevators
-} from '../mechanisms.js';
-import { Crow, Totem } from '../entities.js';
-import { bell, pull, risingWalk } from './crossings.js';
-import { sound } from '../audio.js';
+
+const V = THREE.Vector3;
+const skies = [
+  ['#397873','#f6dba3','#91b8a1',164.81],
+  ['#395067','#fa956b','#986c6d',196],
+  ['#962f38','#ffdb8d','#c9785c',246.94]
+];
+function air(act) {
+  const [skyTop, skyBottom, haze, ambientFreq] = skies[act-1];
+  return {skyTop,skyBottom,haze,hazeAmount:.14,ambientFreq,ambientMode:'celestial'};
+}
 
 export const level10 = {
-  id: 10,
-  title: '第十章 · 终殿',
-  subtitle: 'The Summit',
-  description: '一路走来的风景，在三座庭院里重逢。',
-  theme: {
-    masonry: 'star', shadow: 0x211344, breeze: 0.61,
-    skyTop: '#2b2055', skyBottom: '#7a5fb8', accent: '#f0c14b',
-    haze: '#493a7d', hazeAmount: 0.22
-  },
-  ambientFreq: 130.81,
-  ambientMode: 'celestial',
-
+  id: 10, title:'第十章 · 风鸣庭', subtitle:'The Wind Organ',
+  description:'一阵风渡过水巷，穿过风箱，唤醒山巅的笙。',
+  theme:{grip:'barrel', ...air(1), masonry:'sandstone', shadow:0x183934, breeze:.92, accent:'#ffbc60' },
+  ambientFreq:164.81, ambientMode:'celestial',
   build(b, ctx) {
-    b.pal('indigo', 0x4b3f86, { top: 0x8c7fc4, lit: 0x4b3f86, shade: 0x352c63, core: 0x241d47 });
-    b.pal('violet', 0x6f56b0, { top: 0xa893e2, lit: 0x6f56b0, shade: 0x513d87, core: 0x382a5f });
-    b.pal('marble', 0xbcb1e2, { top: 0xece6ff, lit: 0xbcb1e2, shade: 0x8f83b8, core: 0x665c8d });
-    b.pal('gold', 0xf0c14b, { top: 0xffe08a, lit: 0xf0c14b, shade: 0xc4952c, core: 0x8f6a18 });
-    b.pal('brass', 0xc9924a, { top: 0xefc489, lit: 0xc9924a, shade: 0x9a6c33, core: 0x6d4b22 });
-    b.pal('obsidian', 0x2e2650, { top: 0x574c86, lit: 0x2e2650, shade: 0x201a3a, core: 0x141026 });
-
-    const violet = b.get('violet'), marble = b.get('marble');
-    const gold = b.get('gold'), obsidian = b.get('obsidian');
+    const palette = (name,top,lit,shade,core) => {
+      b.pal(name,lit,{top,lit,shade,core});
+      return b.get(name);
+    };
+    const paper = palette('paper',0xfff6d9,0xe7d4ae,0xb79a83,0x845b49);
+    const jade = palette('jade',0x8bd2bd,0x3f9485,0x23645e,0x143b39);
+    const wood = palette('cedar',0xff9572,0xc54c38,0x89352c,0x522827);
+    const ink = palette('ink',0x4a7370,0x235257,0x17393d,0x10272f);
+    const gold = palette('gold',0xffe895,0xe9aa43,0xab692f,0x693a25);
     const g = b.graph;
-
-    /* ============================================================== ACT I */
-    const act1 = b.createAct(1, { visible: true, hiddenY: -12 });
-    const rock = b.terrain({ name: 'rock', palette: 'indigo', baseY: -9, act: 1 });
-
-    // --- 1. Floating Gatehouse (y = 3) -> View 1 (90°) optical descent to Outer Plaza q4 (4, 1, 3)
-    const gatehouse = b.terrain({ name: 'gatehouse', support: 'x', palette: 'marble', grounded: false, act: 1 });
-    const start = gatehouse.cell(1, 3, 6, { id: 'start' });
-    const startOpt = gatehouse.cell(2, 3, 6, { id: 'start_opt', palette: 'gold' });
-    gatehouse.cell(1, 3, 7, { walkable: false, palette: 'violet' });
-
-    const q4 = rock.cell(4, 1, 3, { id: 'q4', palette: 'gold' });
-    const q1 = rock.cell(2, 1, 3, { id: 'q1' });
-    const q2 = rock.cell(3, 1, 3, { id: 'q2' });
-    const q3 = rock.cell(4, 1, 2, { id: 'q3' });
-    const q0 = rock.cell(4, 1, 1, { id: 'q0' });
-    rock.cell(5, 1, 1, { walkable: false });
-    rock.cell(5, 1, 0, { walkable: false });
-    rock.cell(2, 1, 4, { walkable: false });
-    rock.cell(2, 0, 1, { walkable: false }); // pivot pier
-
-    // --- 2. North Astral Seal Pier (y = 0) — well clear of pivot's north tip
-    const northSeal = rock.cell(1, 0, -4, { id: 'north_seal', palette: 'marble' });
-    const portalB = rock.cell(1, 0, -5, { id: 'portal_b', palette: 'marble' });
-
-    // --- 3. Temple Court Portal Balcony & Coupled Court Rotator (y = 2)
-    const portalA = rock.cell(-4, 2, -2, { id: 'portal_a' });
-    rock.cell(-5, 2, -2, { walkable: false });
-
-    // --- 4. Middle Landing (y = 1)
-    const t1 = rock.cell(0, 1, 0, { id: 't1' });
-    const t2 = rock.cell(0, 1, -1, { id: 't2' });
-    const plate = rock.cell(0, 1, 1, { id: 'plate' });
-    rock.cell(0, 1, -2, { walkable: false });
-    rock.cell(-1, 1, 1, { walkable: false });
-
-    // --- 5. Temple Court (y = 2) -> court_arm (-3, 2, -5) -> rising act1_portal (-3, 2, -7)
-    const portalC = rock.cell(-1, 2, -3, { id: 'portal_c', palette: 'marble' });
-    const cA = rock.cell(-2, 2, -3, { id: 'cA' });
-    const cC = rock.cell(-3, 2, -3, { id: 'cC', palette: 'marble' });
-    const cD = rock.cell(-3, 2, -2, { id: 'cD' });
-    rock.cell(-3, 1, -5, { walkable: false }); // court_arm pier
-
-    const act1ExitGroup = new THREE.Group();
-    act1ExitGroup.position.y = -8;
-    act1.group.add(act1ExitGroup);
-    const act1ExitTerrain = b.terrain({ name: 'act1Exit', palette: 'indigo', baseY: -14, parent: act1ExitGroup, act: 1 });
-    const act1Portal = act1ExitTerrain.cell(-3, 2, -7, { id: 'act1_portal', palette: 'marble' });
-    act1ExitTerrain.cell(-4, 2, -7, { walkable: false });
-    act1ExitTerrain.cell(-3, 2, -8, { walkable: false });
-
-    const isle = b.terrain({ name: 'isle', palette: 'obsidian', baseY: -9, act: 1 });
-    isle.cell(4, 1, -4, { walkable: false });
-    isle.cell(-4, 1, 4, { walkable: false });
-    isle.cell(3, 0, -3, { walkable: false });
-    isle.cell(-3, 0, 3, { walkable: false });
-    isle.cell(-4, -1, 2, { walkable: false });
-    isle.cell(3, 0, -2, { walkable: false });
-    isle.cell(-2, 0, 3, { walkable: false });
-    isle.cell(-4, 0, 1, { walkable: false });
-
-    const voidSea1 = water({ size: 40, deep: 0x140f30, shallow: 0x453a86, opacity: 0.96 });
-    voidSea1.position.set(0, -1.5, 0);
-    voidSea1.userData.noFrame = true;
-    act1.group.add(voidSea1);
-
-    const arm = new Rotator({
-      builder: b, id: 'pivot', position: new THREE.Vector3(2, 1, 1),
-      axis: 'y', steps: 4, initialStep: 1,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
-      dialColor: 0x513d87, trimColor: 0xf0c14b,
-      noRiderMove: true,
-      act: 1
-    }).attach(act1.group);
-    arm.addTile(-1, 0, 0, 'arm_w', marble, { thickness: 0.7 });
-    arm.addTile(0, 0, 0, 'arm_c', marble, { thickness: 0.7 });
-    arm.addTile(1, 0, 0, 'arm_e', marble, { thickness: 0.7 });
-    const ringPivot = gearRing({ radius: 0.62, teeth: 8, color: 0xf0c14b });
-    ringPivot.position.y = -0.46;
-    arm.group.add(ringPivot);
-    arm.updateNodes();
-
-    const courtArm = new Rotator({
-      builder: b, id: 'court_arm', position: new THREE.Vector3(-3, 2, -5),
-      axis: 'y', steps: 4, initialStep: 1,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
-      dialColor: 0x513d87, trimColor: 0xf0c14b,
-      noRiderMove: true,
-      act: 1
-    }).attach(act1.group);
-    courtArm.addTile(-1, 0, 0, 'ca_w', gold, { thickness: 0.7 });
-    courtArm.addTile(0, 0, 0, 'ca_c', gold, { thickness: 0.7 });
-    courtArm.addTile(1, 0, 0, 'ca_e', gold, { thickness: 0.7 });
-    const ringCourt = gearRing({ radius: 0.62, teeth: 8, color: 0xf0c14b });
-    ringCourt.position.y = -0.46;
-    courtArm.group.add(ringCourt);
-    courtArm.updateNodes();
-
-    let a1Coupled = true;
-    let a1SealPressed = false;
-    let a1ExitUp = false;
-    coupleRotators(arm, courtArm, { ratio: -1, isEnabled: () => a1Coupled });
-
-    const ferry = new Ferry({
-      builder: b, id: 'barge',
-      position: new THREE.Vector3(-2, 2, -2),
-      stations: [
-        new THREE.Vector3(-1, 1, -1),
-        new THREE.Vector3(-2, 2, -2)
-      ],
-      initialIndex: 1,
-      act: 1
-    }).attach(act1.group);
-    const bargeTile = ferry.addTile(0, 0, 0, 'barge', gold, { thickness: 0.75 });
-    [-0.38, 0.38].forEach(ox => {
-      const post = pillar({ height: 0.24, radius: 0.055, pal: marble, plinth: false });
-      post.position.set(ox, 0.02, -0.38);
-      bargeTile.add(post);
-    });
-    const grip = sliderHandle({ pal: gold });
-    grip.position.set(0, 0, .54);
-    ferry.group.add(grip);
-    ferry.handle = grip;
-    ferry._compactHandle = true;
-    ferry._handleBaseOffset = grip.position.clone();
-    b.pickers.push({ object: grip, kind: 'handle', ref: grip, mechanism: ferry, act: 1 });
-    ferry.locked = true;
-    ferry.updateNodes();
-
-    g.chain([start, startOpt]);
-    g.chain([q1, q2, q4, q3, q0]);
-    // View 1 (sx = -1, sz = +1): q4 (4,1,3) + (0,0,+1) + 2*(-1,+1,+1) = (2,3,6) = start_opt
-    g.rule([startOpt, q4], () => ctx.getViewIndex() === 1);
-    g.chain(['arm_w', 'arm_c', 'arm_e']);
-    g.chain(['ca_w', 'ca_c', 'ca_e']);
-    g.chain([northSeal, portalB]);
-    let redirected = false;
-    g.portal(portalA, portalB, () => !redirected);
-    g.portal(portalB, portalC, () => redirected);
-    g.link(portalC, cA);
-    g.chain([plate, t1, t2]);
-    g.chain([cD, portalA]);
-    g.chain([cA, cC]);
-
-    g.rule([q0, 'arm_e'], () => arm.stepIndex === 0);
-    g.rule(['arm_w', plate], () => arm.stepIndex === 0);
-    g.rule([q0, 'arm_w'], () => arm.stepIndex === 2);
-    g.rule(['arm_e', plate], () => arm.stepIndex === 2);
-    g.rule([q1, 'arm_w'], () => arm.stepIndex === 1);
-    g.rule([q1, 'arm_e'], () => arm.stepIndex === 3);
-
-    g.rule([t2, 'barge'], () => ferry.index === 0);
-    g.rule(['barge', cA], () => ferry.index === 1);
-    g.rule(['barge', cD], () => ferry.index === 1);
-
-    g.rule([cC, 'ca_w'], () => courtArm.stepIndex === 1);
-    g.rule(['ca_e', act1Portal], () => courtArm.stepIndex === 1 && a1SealPressed && a1ExitUp);
-    g.rule([cC, 'ca_e'], () => courtArm.stepIndex === 3);
-    g.rule(['ca_w', act1Portal], () => courtArm.stepIndex === 3 && a1SealPressed && a1ExitUp);
-
-    // The north seal releases a transverse prism. Its return path ends on
-    // the far side of the ferry and raises the exit tower.
-    const doorA = portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' });
-    const doorB = portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' });
-    const doorC = portalDoor({ color: 0x7df0ea, pal: violet, back: 'x+', initialOpen: false });
-    for (const [door, node] of [[doorA,portalA],[doorB,portalB],[doorC,portalC]]) {
-      const {x,y,z} = g.pos(node);
-      b.decor(door, { x,y,z,w:.8,h:.95,d:.8,name:'door_'+node,soft:true,act:1 });
-    }
-    const relay = new Elevator({
-      builder:b, id:'prism_slide', act:1, axis:'x', positions:[2,3],
-      position:new THREE.Vector3(2,0,-5), handleOffset:{x:0,y:0,z:.37}, noRiderMove:true
-    }).attach();
-    const prism = prismRelay({colors:[0xffd76b,0x7df0ea],pal:violet});
-    relay.group.add(prism);
-    relay.locked = true;
-    relay.handle.userData.pullGrip = true;
-    const track = new THREE.Mesh(new THREE.BoxGeometry(2,.23,.7), obsidian.material);
-    track.position.set(2.5,-.13,-5);
-    act1.group.add(track);
-    relay.onChange = () => {
-      if (relay.inTransit || relay.index !== 1 || redirected) return;
-      redirected = true;
-      relay.locked = true;
-      prism.userData.setMode(1);
-      doorA.userData.setActive(false);
-      doorB.userData.setColor(0x7df0ea);
-      doorC.userData.setActive(true);
-      sound.playPrismShift();
-      raiseCourtExit();
-      g.refresh();
+    const frame = {floorY:-1.9,padding:1.1};
+    const actEntries = {
+      1:{entryNodeId:'start', ...air(1)},
+      2:{entryNodeId:'east_bank', ...air(2)},
+      3:{entryNodeId:'garden', ...air(3)}
     };
-    const act1DoorProp = portalDoor({ color: 0xffe08a, pal: marble, back: 'z-', initialOpen: false });
-    b.decor(act1DoorProp,
-      { x: -3, y: 2, z: -7, w: 0.8, h: 0.95, d: 0.8, name: 'act1Door', parent: act1ExitGroup, soft: true, act: 1 });
-
-    const northSealProp = pressurePlate({ color: 0xf0c14b, pal: marble });
-    b.decor(northSealProp, { x: 1, y: 0, z: -4, w: 0.88, h: 0.2, d: 0.88, name: 'northSealProp', soft: true, act: 1 });
-
-    [['farTowerA', 4, -4], ['farTowerB', -4, 4]].forEach(([name, x, z]) => {
-      b.decor(minaret({ height: 2.5, radius: 0.24, pal: violet, gold: 0xffe08a }),
-        { x, y: 1, z, w: 0.65, h: 3.1, d: 0.65, name, act: 1 });
-    });
-    b.decor(dome({ radius: 0.34, height: 0.7, bodyPal: marble, gold: 0xffe08a }),
-      { x: 3, y: 0, z: -3, w: 0.72, h: 0.95, d: 0.72, name: 'farDomeA', act: 1 });
-    b.decor(dome({ radius: 0.34, height: 0.7, bodyPal: marble, gold: 0xffe08a }),
-      { x: -3, y: 0, z: 3, w: 0.72, h: 0.95, d: 0.72, name: 'farDomeB', act: 1 });
-    b.decor(dome({ radius: 0.42, height: 0.9, bodyPal: marble, gold: 0xffe08a }),
-      { x: 3, y: 0, z: -2, w: 0.88, h: 1.2, d: 0.88, name: 'farDomeE', act: 1 });
-    b.decor(dome({ radius: 0.42, height: 0.9, bodyPal: marble, gold: 0xffe08a }),
-      { x: -2, y: 0, z: 3, w: 0.88, h: 1.2, d: 0.88, name: 'farDomeF', act: 1 });
-    b.decor(dome({ radius: 0.46, height: 1.15, bodyPal: violet, gold: 0xffe08a }),
-      { x: 5, y: 1, z: 0, w: 0.92, h: 1.65, d: 0.92, name: 'plazaDome', act: 1 });
-    b.decor(lantern({ color: 0xffe08a, post: 0.5 }),
-      { x: 5, y: 1, z: 1, w: 0.4, h: 1.0, d: 0.4, name: 'spireLamp', act: 1 });
-    b.decor(banner({ height: 1.5, color: 0xf0c14b, pal: violet }),
-      { x: 2, y: 1, z: 4, w: 0.4, h: 1.5, d: 0.4, name: 'plazaBanner', act: 1 });
-    b.decor(lantern({ color: 0xffe08a, post: 0.45 }),
-      { x: 0, y: 1, z: -2, w: 0.4, h: 0.9, d: 0.4, name: 'landLamp', act: 1 });
-    b.decor(banner({ height: 1.4, color: 0xd06a9a, pal: violet }),
-      { x: -1, y: 1, z: 1, w: 0.4, h: 1.4, d: 0.4, name: 'landBanner', act: 1 });
-    const plateProp = pressurePlate({ color: 0xffd76b, pal: marble });
-    b.decor(plateProp, { x: 0, y: 1, z: 1, w: 0.88, h: 0.2, d: 0.88, name: 'plateProp', soft: true, act: 1 });
-    b.decor(dome({ radius: 0.46, height: 1.25, bodyPal: violet, gold: 0xffe0a0 }),
-      { x: -3, y: 2, z: -8, w: 0.92, h: 1.75, d: 0.92, name: 'a1EndDome', parent: act1ExitGroup, act: 1 });
-
-    [[-6, 4, 0xf0c14b], [6, 3, 0xc9a6ff]].forEach(([lx, lz, col], i) => {
-      b.decor(lotusBeacon({ color: col, petalColor: 0x7b63b8, scale: 0.92 }),
-        { x: lx, y: -1.48, z: lz, w: 0.7, h: 0.35, d: 0.7, name: `l10Lotus_${i}`, soft: true, noFrame: true, act: 1 });
-    });
-
-    b.decor(floatingObelisk({ height: 1.6, pal: violet, gemColor: 0xf0c14b }),
-      { x: -5.8, y: 3.4, z: -5.0, w: 0.8, h: 1.8, d: 0.8, name: 'a1ObeliskW', soft: true, noFrame: true, act: 1 });
-    b.decor(floatingObelisk({ height: 1.6, pal: violet, gemColor: 0xc9a6ff }),
-      { x: 5.6, y: 2.8, z: -5.5, w: 0.8, h: 1.8, d: 0.8, name: 'a1ObeliskE', soft: true, noFrame: true, act: 1 });
-    [[2, 3, 6], [4, 1, 3]].forEach(([mx, my, mz], i) => {
-      b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l10Opt1_${i}`, soft: true, act: 1 });
-    });
-
-    /* ============================================================== ACT II */
-    const act2 = b.createAct(2, { visible: false, hiddenY: -12 });
-    const bal = b.terrain({ name: 'bal', palette: 'indigo', baseY: -9, act: 2 });
-
-    // Lower plaza (y = 0)
-    const a2Start = bal.cell(0, 0, 2, { id: 'a2_start' });
-    const a2S1 = bal.cell(1, 0, 2, { id: 'a2_s1' });
-    const a2W1 = bal.cell(0, 0, 1, { id: 'a2_w1' });
-    const a2W2 = bal.cell(0, 0, 0, { id: 'a2_w2' });
-    const a2W3 = bal.cell(-1, 0, 0, { id: 'a2_w3' });
-    const a2W4 = bal.cell(-2, 0, 0, { id: 'a2_w4' });
-    bal.cell(-1, 0, 2, { walkable: false });
-    bal.cell(-2, -1, -2, { walkable: false }); // bal_b shaft base
-
-    // Upper East Gallery (y = 2)
-    const a2E1 = bal.cell(2, 2, 1, { id: 'a2_e1', palette: 'marble' });
-    const a2Unlock = bal.cell(3, 2, 1, { id: 'a2_unlock', palette: 'gold' });
-    const a2Hold = bal.cell(2, 2, 0, { id: 'a2_hold', palette: 'marble' });
-    bal.cell(2, 1, -2, { walkable: false }); // crow_arm pier
-    bal.cell(2, 2, -4, { walkable: false }); // crow perch
-
-    const gallery = b.terrain({name:'crow_gallery', palette:'marble', grounded:false, support:'z', act:2});
-    const galleryPath = [[3,0],[4,0],[4,-1],[4,-2]].map(([x,z],i) =>
-      gallery.cell(x,2,z,{id:'gallery_'+i}));
-    const galleryEnd = galleryPath.at(-1);
-    const highWalk = risingWalk(b, 2, 'high_walk','marble', [[0,2,-2],[-1,2,-2]]);
-
-    // Upper West Exit (y = 2) -> View 3 (270°) Floating Portal (0, 4, -7)
-    const a2Top = bal.cell(-2, 2, -3, { id: 'a2_top', palette: 'marble' });
-    const a2ExitFloat = b.terrain({ name: 'a2ExitFloat', support: 'z', palette: 'marble', grounded: false, act: 2 });
-    const a2ExitOpt = a2ExitFloat.cell(0, 4, -6, { id: 'a2_exit_opt', palette: 'gold' });
-    const act2Portal = a2ExitFloat.cell(0, 4, -7, { id: 'act2_portal', palette: 'marble' });
-    a2ExitFloat.cell(0, 4, -8, { walkable: false, palette: 'violet' });
-
-    // Counterweight Elevators (bal_a & bal_b)
-    const balA = new Elevator({
-      builder: b, id: 'bal_a', position: new THREE.Vector3(2, 0, 2),
-      axis: 'y', positions: [0, 2], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0, y: 0, z: 0.54 }, handleColor: 0xf0c14b,
-      act: 2
-    }).attach(act2.group);
-    balA.addTile(0, 0, 0, 'bal_a_top', gold, { thickness: 0.65 });
-    const collarBalA = couplingCollar({ radius: 0.54, color: 0xf0c14b });
-    collarBalA.position.y = -0.34;
-    balA.group.add(collarBalA);
-
-    const balB = new Elevator({
-      builder: b, id: 'bal_b', position: new THREE.Vector3(-2, 2, -2),
-      axis: 'y', positions: [0, 2], initialIndex: 1,
-      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xf0c14b,
-      act: 2
-    }).attach(act2.group);
-    balB.addTile(0, 0, 0, 'bal_b_top', gold, { thickness: 0.65 });
-    const collarBalB = couplingCollar({ radius: 0.54, color: 0xf0c14b });
-    collarBalB.position.y = -0.34;
-    balB.group.add(collarBalB);
-
-    const balChainAProp = counterweightChain({ height: 3.4, color: 0xf0c14b });
-    b.decor(balChainAProp,
-      { x: 2.38, y: 0, z: 2.62, w: 0.16, h: 3.4, d: 0.16, name: 'balChainA', soft: true, noFrame: true, act: 2 });
-    const balChainBProp = counterweightChain({ height: 3.4, color: 0xf0c14b });
-    b.decor(balChainBProp,
-      { x: -2.62, y: 0, z: -2.38, w: 0.16, h: 3.4, d: 0.16, name: 'balChainB', soft: true, noFrame: true, act: 2 });
-
-    const syncBalPlumbs = () => {
-      balChainAProp.userData.plumb.position.y = THREE.MathUtils.clamp(3.05 - balA.group.position.y * 1.15, 0.38, 3.05);
-      balChainBProp.userData.plumb.position.y = THREE.MathUtils.clamp(3.05 - balB.group.position.y * 1.15, 0.38, 3.05);
+    const mesh = (parent,geometry,pal,x,y,z) => {
+      const m = new THREE.Mesh(geometry,pal.material);
+      m.position.set(x,y,z);
+      parent.add(m);
+      return m;
     };
-    balA.onChange = syncBalPlumbs;
-    balB.onChange = syncBalPlumbs;
-    syncBalPlumbs();
-
-    let balCoupled = true;
-    coupleElevators(balA, balB, { inverse: true, isEnabled: () => balCoupled });
-
-    // Crow Turntable at (2, 2, -2)
-    const crowArm = new Rotator({
-      builder: b, id: 'crow_arm', position: new THREE.Vector3(2, 2, -2),
-      axis: 'y', steps: 4, initialStep: 0,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
-      dialColor: 0x513d87, trimColor: 0xf0c14b,
-      noRiderMove: true,
-      act: 2
-    }).attach(act2.group);
-    crowArm.addTile(-1, 0, 0, 'cwa_w', marble);
-    crowArm.addTile(0, 0, 0, 'cwa_c', marble);
-    crowArm.addTile(1, 0, 0, 'cwa_e', marble);
-    crowArm.updateNodes();
-
-    // Hinged Sanctum Drawbridge at (-2, 0, -1)
-    // Rotate the short ruin about its foot, leaving the lift shaft clear.
-    // Only a transverse arm can lift the counterweight fully into its socket.
-    const syncWalk = (angle, settled) => {
-      const across = Math.abs(Math.cos(crowArm.group.rotation.y));
-      const counterweight = Math.min(balA.group.position.y, balB.group.position.y) / 2;
-      highWalk.move((1 - angle * 2 / Math.PI) * across * counterweight,
-        settled && !crowArm.inTransit && !balA.inTransit && !balB.inTransit);
-    };
-    class SanctumTower extends HingedBridge {
-      setAngle(angle) {
-        this.group.rotation.x = angle;
-        syncWalk(angle, false);
-      }
-    }
-    const a2Bridge = new SanctumTower({
-      builder: b, id: 'a2_bridge', position: new THREE.Vector3(-2, 0, -.54),
-      axis: 'x', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false,
-      act: 2
-    }).attach(act2.group);
-    const shaft = a2Bridge.addTile(0, 0, -.46, 'a2_db', marble, { thickness: .26, d: .86 });
-    for (const z of [-.29,.29]) {
-      const band = new THREE.Mesh(new THREE.BoxGeometry(.87,.24,.055),gold.material);
-      band.position.set(0,-.115,z);
-      shaft.add(band);
-    }
-    a2Bridge.updateNodes();
-    let a2CrowOnPlate = false;
-    const tryLower = () => {
-      if (!a2CrowOnPlate || latch.inTransit || latch.index !== 1 || a2Bridge.isOpen) return;
-      latch.locked = true;
-      a2Bridge.setOpen(true, 760, () => syncWalk(0, true));
-    };
-    const latch = pull(b, 2, 'tower_latch', [-2.86,1.03,-.62], {
-      repeat: true,
-      pose: t => {
-        a2Bridge.setAngle(Math.PI/2 - t*.32);
-        a2Bridge.updateNodes();
-      },
-      arrive: tryLower
-    });
-    latch.locked = false;
-
-    g.chain([a2Start, a2S1]);
-    g.chain([a2Start, a2W1, a2W2, a2W3, a2W4]);
-    g.chain([a2E1, a2Unlock]);
-    // The bird needs the whole north-south runway. Only the transverse
-    // position admits the traveller, via the outer gallery and counterweight.
-    g.block(a2Hold);
-    g.chain([a2Unlock, ...galleryPath]);
-    for (const [step,east,west] of [[0,'cwa_e','cwa_w'],[2,'cwa_w','cwa_e']]) {
-      g.rule([galleryEnd,east], () => crowArm.stepIndex === step && a2CrowOnPlate);
-      g.rule([west,highWalk.ids[0]], () => crowArm.stepIndex === step && a2CrowOnPlate);
-    }
-    g.chain(highWalk.ids);
-    g.rule([highWalk.ids[1],'bal_b_top'], () => balB.index === 1);
-    g.chain(['cwa_w', 'cwa_c', 'cwa_e']);
-    g.chain([a2ExitOpt, act2Portal]);
-
-    g.rule([a2S1, 'bal_a_top'], () => balA.index === 0);
-    g.rule(['bal_a_top', a2E1], () => balA.index === 1);
-    // Optical seam (View 0): bal_a_top (2,2,2) visually fuses (-2·(1,1,1)) with a2_w3 (-1,0,0) to the upper-left
-    g.rule(['bal_a_top', a2W3], () => balA.index === 1 && ctx.getViewIndex() === 0);
-    g.rule([a2W4, 'a2_db', 'bal_b_top'], () => a2CrowOnPlate && a2Bridge.isOpen && balB.index === 0);
-    g.rule(['bal_b_top', a2Top], () => balB.index === 1 && a2CrowOnPlate);
-    // View 3 (sx = +1, sz = -1): a2_top (-2,2,-3) + (0,0,-1) + 2*(+1,+1,-1) = (0,4,-6) = a2_exit_opt
-    g.rule([a2Top, a2ExitOpt], () => a2CrowOnPlate && ctx.getViewIndex() === 3);
-
-    // Act II decor & Temple Crow
-    const a2UnlockProp = pressurePlate({ color: 0xf0c14b, pal: marble });
-    b.decor(a2UnlockProp, { x: 3, y: 2, z: 1, w: 0.88, h: 0.2, d: 0.88, name: 'a2UnlockProp', soft: true, act: 2 });
-
-    const a2HoldProp = holdPlate({ color: 0xf0c14b, pal: gold });
-    b.decor(a2HoldProp, { x: 2, y: 2, z: 0, w: 0.88, h: 0.2, d: 0.88, name: 'a2HoldProp', soft: true, act: 2 });
-
-    b.decor(portalDoor({ color: 0xffe08a, pal: marble, back: 'x-' }),
-      { x: 0, y: 0, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a2EntryDoor', soft: true, act: 2 });
-    b.decor(portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' }),
-      { x: 0, y: 4, z: -7, w: 0.8, h: 0.95, d: 0.8, name: 'act2Door', soft: true, act: 2 });
-    b.decor(dome({ radius: 0.46, height: 1.2, bodyPal: violet, gold: 0xffe0a0 }),
-      { x: 0, y: 4, z: -8, w: 0.92, h: 1.7, d: 0.92, name: 'a2EndDome', act: 2 });
-    b.decor(dome({ radius: 0.44, height: 1.05, bodyPal: marble, gold: 0xffe0a0 }),
-      { x: -1, y: 0, z: 2, w: 0.9, h: 1.55, d: 0.9, name: 'a2StartDome', act: 2 });
-
-    const templeCrow = new Crow([new THREE.Vector3(2, 2.02, -4)]);
-    act2.group.add(templeCrow.group);
-
-    const voidSea2 = water({ size: 40, deep: 0x1e1340, shallow: 0x5c3c8f, opacity: 0.95 });
-    voidSea2.position.set(0, -1.6, 0);
-    voidSea2.userData.noFrame = true;
-    act2.group.add(voidSea2);
-    [[-1, 0, 0], [-2, 2, -3], [0, 4, -6]].forEach(([mx, my, mz], i) => {
-      b.decor(opticalMarker(), { x: mx, y: my, z: mz, w: 0.8, h: 0.02, d: 0.8, name: `l10Opt2_${i}`, soft: true, act: 2 });
-    });
-
-    /* ============================================================= ACT III */
-    const act3 = b.createAct(3, { visible: false, hiddenY: -12 });
-    const crown = b.terrain({ name: 'crown', palette: 'marble', baseY: -9, act: 3 });
-
-    // Entry (y = 0) -> Z-Gimbal (3, 0.5, 2) -> Dock (y = 1)
-    const a3Start = crown.cell(5, 0, 2, { id: 'a3_start' });
-    crown.cell(6, 0, 2, { walkable: false, palette: 'violet' });
-    const a3Mid = crown.cell(1, 1, 2, { id: 'a3_mid' });
-    const a3Dock = crown.cell(0, 1, 2, { id: 'a3_dock' });
-
-    // Grounded L-Track Stone Bed at y = -2.0 (Totem height 3.0 below y = 1.0)
-    for (const [tx, tz] of [[-1, 2], [-2, 2], [-3, 2], [-3, 1], [-3, 0], [-3, -1], [-3, -2], [-3, -3]]) {
-      crown.cell(tx, -2.0, tz, { walkable: false, palette: (tx === -3 && tz === -3) ? 'gold' : 'violet' });
-    }
-
-    // West Optical Launchpad (y = 1) -> (-4, 1, -2)
-    const a3West = crown.cell(-4, 1, -1, { id: 'a3_west' });
-    const a3Launch = crown.cell(-4, 1, -2, { id: 'a3_launch' });
-    crown.cell(-5, 1, -1, { walkable: false, palette: 'violet' });
-
-    // A suspended carriage starts in full view, two bays west and one storey high.
-    const a3Risers = new THREE.Group();
-    a3Risers.position.set(-2, 1.35, 0);
-    act3.group.add(a3Risers);
-    const a3OptTerrain = b.terrain({ name: 'a3Opt', support: 'z', palette: 'gold', grounded: false, parent: a3Risers, act: 3 });
-    const a3Opt0 = a3OptTerrain.cell(-5, 0, -4, { id: 'a3_opt_0' });
-    const a3Opt = a3OptTerrain.cell(-5, 0, -5, { id: 'a3_opt' });
-    const a3TopTerrain = b.terrain({ name: 'a3Top', palette: 'marble', grounded:false, support:'z', parent: a3Risers, act: 3 });
-    const a3C0 = a3TopTerrain.cell(-5, 0, -6, { id: 'a3_c0' });
-
-    crown.cell(-5, -1, -8, { walkable: false, palette: 'violet' }); // crown rotator pier
-    const a3C1 = crown.cell(-5, 0, -10, { id: 'a3_c1' });
-    crown.cell(-5, -1, -11, { walkable: false, palette: 'violet' }); // final lift pier
-    // Floating Golden Dawn Crown Sanctuary (y = 3): View 2 (180°) non-Euclidean bridge from a3_lift_top (-5, 1, -11)!
-    const crownFloat = b.terrain({ name: 'crownFloat', support: 'z', palette: 'marble', grounded: false, act: 3 });
-    const crownOpt = crownFloat.cell(-7, 3, -14, { id: 'crown_opt' });
-    const goalCell = crownFloat.cell(-7, 3, -15, { id: 'goal', palette: 'gold' });
-    crownFloat.cell(-8, 3, -15, { walkable: false, palette: 'violet' });
-    crownFloat.cell(-7, 3, -16, { walkable: false, palette: 'violet' });
-
-    // Mechanism 1: Z-Axis Crown Gimbal (3, 0.5, 2)
-    const a3Gimbal = new Rotator({
-      builder: b, id: 'a3_gimbal', position: new THREE.Vector3(3, 0.5, 2),
-      axis: 'z', steps: 2, initialStep: 0,
-      dial: false,
-      act: 3
-    }).attach(act3.group);
-    const gBeam = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.42, 0.36), violet.material);
-    gBeam.position.set(0, 0, -0.68);
-    gBeam.rotation.z = Math.atan2(-0.5, 1.0);
-    a3Gimbal.group.add(gBeam);
-    const a3GE = a3Gimbal.addTile(1, -0.5, 0, 'a3_ge', gold, { thickness: 0.45, w: 0.74, d: 0.84, gimbal: true });
-    const a3GW = a3Gimbal.addTile(-1, 0.5, 0, 'a3_gw', gold, { thickness: 0.45, w: 0.74, d: 0.84, gimbal: true });
-    [a3GE, a3GW].forEach(tile => {
-      const rune = new THREE.Mesh(
-        new THREE.RingGeometry(0.22, 0.32, 20).rotateX(-Math.PI / 2),
-        new THREE.MeshBasicMaterial({ color: 0xffd54f, side: THREE.DoubleSide, transparent: true, opacity: 0.96, depthWrite: false })
-      );
-      rune.position.set(0, 0.019, 0);
-      rune.renderOrder = 4;
-      tile.add(rune);
-    });
-    a3Gimbal.updateNodes();
-
-    // Mechanism 2: 4-Station L-Track Totem Companion (S2 disembarks to West, S3 drives the carriage)
-    const a3Totem = new Totem('a3_totem', { rideable: true });
-    const a3Barge = new Ferry({
-      builder: b, id: 'a3_barge',
-      position: new THREE.Vector3(-1, 1, 2),
-      stations: [
-        new THREE.Vector3(-1, 1, 2),
-        new THREE.Vector3(-3, 1, 2),
-        new THREE.Vector3(-3, 1, -1),
-        new THREE.Vector3(-3, 1, -3)
-      ],
-      initialIndex: 0,
-      act: 3
-    }).attach(act3.group);
-    a3Barge.addTile(0, 0, 0, 'a3_barge_tile', gold, { thickness: 0.06, w: 0.84, d: 0.84, hitboxOnly: true });
-    a3Totem.mount(a3Barge);
-    b.pickers.push({ object: a3Totem.group, kind: 'both', ref: a3Barge.tiles[0].object, mechanism: a3Barge, act: 3 });
-    a3Barge.updateNodes();
-
-    // Mechanism 3: Crown Rotator (-5, 0, -8)
-    const a3Arm = new Rotator({
-      builder: b, id: 'a3_arm', position: new THREE.Vector3(-5, 0, -8),
-      axis: 'y', steps: 4, initialStep: 0,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
-      dialColor: 0x513d87, trimColor: 0xf0c14b,
-      noRiderMove: false,
-      act: 3
-    }).attach(act3.group);
-    a3Arm.addTile(0, 0, 1, 'a3_aw', gold);
-    a3Arm.addTile(0, 0, 0, 'a3_ac', gold);
-    a3Arm.addTile(1, 0, 0, 'a3_ae', gold);
-    a3Arm.updateNodes();
-
-    // Mechanism 4: Final Royal Lift (-5, y, -11)
-    const a3Lift = new Elevator({
-      builder: b, id: 'a3_lift', position: new THREE.Vector3(-5, 0, -11),
-      axis: 'y', positions: [0, 1], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xf0c14b,
-      act: 3
-    }).attach(act3.group);
-    a3Lift.addTile(0, 0, 0, 'a3_lift_top', gold, { thickness: 0.72 });
-
-    let a3OptUp = false;
-
-    g.chain([a3Mid, a3Dock]);
-    g.chain([a3West, a3Launch]);
-    g.chain([a3Opt0, a3Opt, a3C0]);
-    g.chain(['a3_aw', 'a3_ac', 'a3_ae']);
-
-    g.rule([a3Start, 'a3_ge'], () => a3Gimbal.stepIndex === 0);
-    g.rule(['a3_gw', a3Mid], () => a3Gimbal.stepIndex === 0);
-    g.rule([a3Start, 'a3_gw'], () => a3Gimbal.stepIndex === 1);
-    g.rule(['a3_ge', a3Mid], () => a3Gimbal.stepIndex === 1);
-
-    g.rule([a3Dock, 'a3_barge_tile'], () => a3Barge.index === 0);
-    g.rule(['a3_barge_tile', a3West], () => a3Barge.index === 2);
-
-    // Optical seam (View 0): a3_launch (-4, 1, -2) + (0,0,-1) - 1*(1,1,1) = (-5, 0, -4) = a3_opt_0!
-    g.rule([a3Launch, a3Opt0], () => a3OptUp && ctx.getViewIndex() === 0);
-    // The two arms meet at right angles. Board from the south and ride
-    // the elbow to the northern landing. No orientation spans both banks.
-    g.rule([a3C0, 'a3_aw'], () => a3Arm.stepIndex === 0 && a3OptUp);
-    g.rule([a3C0, 'a3_ae'], () => a3Arm.stepIndex === 3 && a3OptUp);
-    g.rule(['a3_ae', a3C1], () => a3Arm.stepIndex === 1);
-    g.rule(['a3_aw', a3C1], () => a3Arm.stepIndex === 2);
-    g.rule([a3C1, 'a3_lift_top'], () => a3OptUp && a3Lift.index === 0);
-    // View 2 (sx = -1, sz = -1): a3_lift_top (-5,1,-11) + (0,0,-1) + 2*(-1,+1,-1) = (-7,3,-14) = crown_opt
-    g.chain([crownOpt, goalCell]);
-    g.rule(['a3_lift_top', crownOpt], () => a3OptUp && a3Lift.index === 1 && ctx.getViewIndex() === 2);
-
-    // Act III decor
-    b.decor(portalDoor({ color: 0xffd76b, pal: violet, back: 'z-' }),
-      { x: 5, y: 0, z: 2, w: 0.8, h: 0.95, d: 0.8, name: 'a3EntryDoor', soft: true, act: 3 });
-
-    const trackY = -2;
-    const a3HoldProp = holdPlate({ color: 0xf0c14b, pal: gold });
-    b.decor(a3HoldProp, { x: -3, y: trackY + .04, z: -3, w: 0.88, h: 0.2, d: 0.88, name: 'a3HoldProp', soft: true, noFrame: true, act: 3 });
-
-    b.decor(dome({ radius: 0.48, height: 1.35, bodyPal: violet, gold: 0xffe08a }),
-      { x: -7, y: 3, z: -16, w: 0.96, h: 1.85, d: 0.96, name: 'greatDome', act: 3 });
-    // Keep the dial visible from the final 180-degree approach.
-    b.decor(lotusBeacon({ color: 0xffdf89, petalColor: 0xa69ae7, scale: .58 }),
-      { x: -8, y: 3, z: -15, w: .56, h: .32, d: .56, name: 'crownBeacon', act: 3 });
-    b.decor(goalAltar({ gem: 0xffd76b, pal: marble, halo: 0xfff4d0 }),
-      { x: -7, y: 3, z: -15, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true, act: 3 });
-    b.decor(contactShadow(0.9, 0.14),
-      { x: -7, y: 3.006, z: -15, w: 1.8, h: 0.02, d: 1.8, name: 'daisShadow', soft: true, act: 3 });
-    b.decor(dome({ radius: 0.44, height: 1.1, bodyPal: violet, gold: 0xffe08a }),
-      { x: 6, y: 0, z: 2, w: 0.9, h: 1.6, d: 0.9, name: 'a3StartDome', act: 3 });
-    b.decor(lantern({ color: 0xffe08a, post: 0.5 }),
-      { x: -5, y: 1, z: -1, w: 0.4, h: 0.95, d: 0.4, name: 'a3Lamp1', act: 3 });
-
-    const voidSea3 = water({ size: 44, deep: 0x2a1f52, shallow: 0xb8846c, opacity: 0.94 });
-    voidSea3.position.set(0, trackY - .24, 0);
-    voidSea3.userData.noFrame = true;
-    act3.group.add(voidSea3);
-
-    b.decor(waterChannelTrack({
-      points: [
-        new THREE.Vector3(-1, 0, 2),
-        new THREE.Vector3(-3, 0, 2),
-        new THREE.Vector3(-3, 0, -1),
-        new THREE.Vector3(-3, 0, -3)
-      ],
-      color: 0xf0c14b,
-      railColor: 0x513d87
-    }), { x: 0, y: trackY + .015, z: 0, w: 0.1, h: 0.1, d: 0.1, name: 'a3BargeTrack', soft: true, noFrame: true, act: 3 });
-
-    b.decor(armillaryRing({ radius: 2.1, color: 0xffd76b, accent: 0xc9a6ff }),
-      { x: -7, y: 4.4, z: -19, w: 4.4, h: 4.4, d: 4.4, name: 'crownArmillary', soft: true, noFrame: true, act: 3 });
-    b.decor(floatingObelisk({ height: 1.65, pal: violet, gemColor: 0xffd76b }),
-      { x: -8.2, y: 1.6, z: -12.5, w: 0.8, h: 1.8, d: 0.8, name: 'crownObeliskL', soft: true, noFrame: true, act: 3 });
-    b.decor(floatingObelisk({ height: 1.65, pal: violet, gemColor: 0xffd76b }),
-      { x: -1.8, y: 1.6, z: -12.5, w: 0.8, h: 1.8, d: 0.8, name: 'crownObeliskR', soft: true, noFrame: true, act: 3 });
-    b.decor(opticalMarker(), { x: -4, y: 1, z: -2, w: .8, h: .02, d: .8, name: 'l10Opt3_0', soft: true, act: 3 });
-    b.decor(opticalMarker(), { x: -5, y: 0, z: -4, w: 0.8, h: 0.02, d: 0.8, name: 'l10Opt3R_0', parent: a3Risers, soft: true, act: 3 });
-
-    /* ============================================================ RUNTIME */
-    let summoned = false;
-    let a1Transitioned = false;
-    let a2Unlocked = false;
-    let crowMarching = false;
-    let a2Transitioned = false;
-
-    const unlockAct1Court = () => {
-      if (a1SealPressed) return;
-      a1SealPressed = true;
-      a1Coupled = false;
-      relay.locked = false;
-      ringPivot.userData.setCoupled(false);
-      ringCourt.userData.setCoupled(false);
-      sound.playToggle(true);
-      new TWEEN.Tween(northSealProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-      ctx?.spawnPulse?.(new THREE.Vector3(1, 0.06, -4), 0xf0c14b);
-      g.refresh();
-    };
-
-    const raiseCourtExit = () => {
-      ctx?.reframe({ floorY: -0.7, landed: [act1ExitGroup] }, 900);
-      act1ExitTerrain.syncNodes(new THREE.Vector3(0, 0, 0));
-      new TWEEN.Tween(act1ExitGroup.position)
-        .to({ y: 0 }, 860)
-        .easing(TWEEN.Easing.Cubic.Out)
-        .onComplete(() => {
-          a1ExitUp = true;
-          sound.playRotateSnap();
-          act1ExitTerrain.syncNodes();
-          act1DoorProp.userData.setActive(true, true);
-          g.refresh();
-        })
-        .start();
-      g.refresh();
-    };
-
-    const enterAct2 = () => {
-      if (a1Transitioned) return;
-      a1Transitioned = true;
-      if (ctx) {
-        ctx.transitionAct({
-          fromAct: 1,
-          toAct: 2,
-          entryNodeId: 'a2_start',
-          title: '中庭',
-          subtitle: 'Middle Court',
-          skyTop: '#3b2266',
-          skyBottom: '#9c6bb8',
-          haze: '#6b4794',
-          hazeAmount: 0.2,
-          ambientFreq: 146.83,
-          ambientMode: 'mystic',
-          frameOpts: { floorY: -0.7 }
-        });
-      }
-    };
-
-    const checkA2CrowMarch = () => {
-      if (a2CrowOnPlate || crowMarching || crowArm.isBusy || crowArm.dragging) return;
-      if (crowArm.stepIndex % 2 === 0) return templeCrow.squawk();
-      call.locked = true;
-      crowMarching = true;
-      crowArm.setLocked(true, { animate: false, silent: true });
-      balCoupled = false;
-      collarBalA.userData.setCoupled(false);
-      collarBalB.userData.setCoupled(false);
-      templeCrow.squawk();
-      templeCrow.marchTo(new THREE.Vector3(2, 2.072, 0), () => {
-        a2CrowOnPlate = true;
-        a2HoldProp.userData.setPressed(true);
-        crowMarching = false;
-        crowArm.setLocked(false, { animate: false, silent: true });
-        templeCrow.squawk();
-        tryLower();
-        if (ctx && ctx.spawnPulse) {
-          ctx.spawnPulse(new THREE.Vector3(2, 2.06, 0), 0xf0c14b);
-          ctx.spawnPulse(new THREE.Vector3(-2, 0.06, -1), 0xf0c14b);
+    const box = (o,p,w,h,d,...xyz) => mesh(o,new THREE.BoxGeometry(w,h,d),p,...xyz);
+    const tube = (o,p,r,h,...xyz) => mesh(o,new THREE.CylinderGeometry(r,r,h,12),p,...xyz);
+    function court(act,x,z,r) {
+      const {group} = b.createAct(act,{visible:act===1,hiddenY:-16,frame});
+      const bed = b.terrain({name:'court'+act,palette:'paper',baseY:-7,act});
+      const tile = (id,x,y,z,palette='paper') => bed.cell(x,y,z,{id,palette,walkable:!!id});
+      const lake = water({size:52,deep:[0x286b65,0x353b50,0x842e31][act-1],
+        shallow:[0x79b7a1,0xb77768,0xffac70][act-1],opacity:.94});
+      lake.position.y = -2.85;
+      lake.userData.noFrame = true;
+      group.add(lake);
+      const ring = orbitControl({style:'floating_armillary',radius:r,color:0xffcd72,accent:0xce553c,stoneColor:0x1b5249});
+      ring.position.set(x,act===3?-1.94:-1.48,z);
+      const piers = [[[-4,3],[3,-5],[-2,-5]], [[4,2],[-5,-3],[-5,1]], [[-2,4],[7,-8],[1,-6]]];
+      for (const [px,pz] of piers[act-1]) towerFoot(group,px,lake.position.y,pz,ink,wood);
+      if(act!==2) group.add(ring);
+      const ornament = (object,x,y,z,name,h=1) => b.decor(object,{x,y,z,w:.88,d:.88,h,name,act,soft:true});
+      // Lacquered posts, stepped eaves and reed pipes replace the star towers.
+      function pavilion(x,y,z,tiers=2) {
+        tile(null,x,y,z,'cedar');
+        const tower = new THREE.Group();
+        for(let k=0;k<tiers;k++) {
+          const w = 1.17-.13*k, base = k*.73;
+          box(tower,paper,.56,.52,.56,0,base+.26,0);
+          for(const a of [-1,1]) for(const c of [-1,1])
+            box(tower,wood,.095,.59,.095,a*.28,base+.28,c*.28);
+          box(tower,gold,w,.055,w,0,base+.52,0);
+          const roof=mesh(tower,new THREE.CylinderGeometry(.33,w*.72,.24,4),ink,0,base+.66,0);
+          roof.rotation.y=Math.PI/4;
+          for(const a of [-1,1]) for(const c of [-1,1])
+            box(tower,jade,.15,.11,.15,a*w*.47,base+.59,c*w*.47);
         }
-        g.refresh();
+        tube(tower,gold,.044,.53,0,tiers*.73+.18,0);
+        mesh(tower,new THREE.OctahedronGeometry(.115),gold,0,tiers*.73+.46,0);
+        ornament(tower,x,y,z,'eaves'+act,tiers*.73+.55);
+        return tower;
+      }
+      function pipes(x,y,z) {
+        tile(null,x,y,z,'ink');
+        const rack = new THREE.Group();
+        rack.userData.rigidParts=true;
+        if (act===3) {
+          ornament(rack,x,y,z,'organ',2.3);
+          return buildOrgan(rack);
+        }
+        for(let i=0;i<5;i++){
+          const h=[1,1.55,2.2,1.8,1.25][i], px=(i-2)*.17;
+          tube(rack,i%2?gold:jade,.083,h,px,h/2,0);
+          tube(rack,gold,.092,.09,px,h,0);
+          tube(rack,ink,.064,.012,px,h+.05,0);
+        }
+        box(rack,wood,.96,.09,.26,0,.68,0);
+        ornament(rack,x,y,z,'pipes'+act,2.3);
+      }
+      return {act,group,tile,pavilion,pipes,ornament};
+    }
+
+    function buildOrgan(rack) {
+      // Two ranks of telescoping tubes fan out from a shared sound box.
+      box(rack,wood,.96,.37,.72,0,.18,0);
+      box(rack,gold,.98,.07,.74,0,.36,0);
+      const voices=WIN_NOTES.map((_,i)=>{
+        const reed=new THREE.Group(), tip=new THREE.Group();
+        tip.name='pipeHead';
+        const row=i%2, column=Math.floor(i/2);
+        const length=1.08+.23*Math.min(column,4-column)+row*.39;
+        rack.add(reed);
+        reed.position.set((column-2)*.181,.34,row?-.19:.19);
+        reed.add(tip);
+        tip.userData.rigidParts=reed.userData.rigidParts=true;
+        tube(reed,row?jade:wood,.084,length,0,length/2,0);
+        tube(reed,gold,.089,.07,0,length-.03,0);
+        tube(tip,gold,.07,.94,0,-.46,0);
+        tube(tip,paper,.085,.12,0,.04,0);
+        tube(tip,ink,.061,.01,0,.105,0);
+        tip.position.y=length;
+        const fleck=mesh(tip,new THREE.OctahedronGeometry(.09),gold,0,.18,0);
+        fleck.visible=false;
+        return t=>{
+          const rise=THREE.MathUtils.clamp(t/335,0,1);
+          const plume=THREE.MathUtils.clamp(t/510,0,1);
+          reed.rotation.z=(.64-i*.068)*TWEEN.Easing.Cubic.Out(rise);
+          tip.position.y=length+(.72+.14*row)*TWEEN.Easing.Back.Out(rise);
+          fleck.visible=plume>0 && plume<1;
+          fleck.scale.setScalar(Math.sin(plume*Math.PI));
+          fleck.position.y=.14+plume*.75;
+        };
+      });
+      return ()=>{
+        const time={ms:0};
+        const duration=(voices.length-1)*WIN_BEAT_MS+510;
+        new TWEEN.Tween(time).to({ms:duration},duration)
+          .onUpdate(()=>voices.forEach((play,i)=>play(time.ms-i*WIN_BEAT_MS))).start();
+      };
+    }
+
+    function raiseKey(key,button){
+      depress(button);
+      const stroke={t:0};
+      new TWEEN.Tween(stroke).to({t:1},620).easing(TWEEN.Easing.Cubic.InOut)
+        .onUpdate(()=>key.move(stroke.t,false))
+        .onComplete(()=>{key.move(1,true);g.refresh();sound.playBell();}).start();
+    }
+    function lift(c,id,node,x,z,low,index=0) {
+      const m=new Elevator({builder:b,id,act:c.act,position:new V(x,low+index*2,z),
+        axis:'y',positions:[low,low+2],initialIndex:index,gripStyle:'dots',gripDots:4,
+        handlePalette:'gold',handleOffset:{x:0,y:-.4,z:.54,fixed:true},handleColor:0xffd54f}).attach(c.group);
+      m.addTile(0,0,0,node,gold,{thickness:.34});
+      m.group.add(monolithCounterweightLift({shaftDepth:low+6,pal:wood,trimPal:gold}));
+      m.updateNodes();
+      return m;
+    }
+    function spindle(c,id,x,y,z,initialStep,single=false) {
+      const m=new Rotator({builder:b,id,act:c.act,position:new V(x,y,z),axis:'y',
+        steps:4,initialStep,dial:true,dialPos:new V(.46,-.39,.46),
+        dialColor:0x164741,trimColor:0xffd373,noRiderMove:!single && id!=='crown_bar'}).attach(c.group);
+      // Fluted wind chest with a stationary bearing below the swept deck.
+      const top = y - .8;
+      const base = -2.92;
+      const h = top - base;
+      // In the choir, leave the moving ends bright and read the three
+      // bearings as one family of recessed octagonal stone shafts.
+      if (c.act===3) {
+        const column=mesh(c.group,new THREE.CylinderGeometry(.34,.40,h,8),ink,x,base+h/2,z);
+        column.rotation.y=Math.PI/8;
+        for(const side of [-1,1])
+          box(c.group,jade,.038,h-.9,.034,x+side*.095,base+h/2,z+.344);
+      } else {
+        tube(c.group,ink,.335,h,x,base+h/2,z);
+        for(let i=0;i<8;i++){
+          const angle=i*Math.PI/4;
+          tube(c.group,i%2 ? wood : jade,.093,h-.23,
+            x+.355*Math.cos(angle),base+h/2,z+.355*Math.sin(angle));
+        }
+      }
+      for (const [lo,hi,start,height,pal] of [
+        [.62,.46,base,.55,ink],[.48,.48,base+.55,.09,gold],
+        [.44,.59,top-.43,.29,wood],[.6,.6,top-.14,.14,ink],
+        [.24,.24,top,.26,gold]
+      ]) {
+        const course=mesh(c.group,new THREE.CylinderGeometry(hi,lo,height,8),pal,x,start+height/2,z);
+        course.rotation.y=Math.PI/8;
+      }
+      tube(m.group,gold,.38,.09,0,-.755,0);
+      if(single){
+        box(m.group,wood,1.3,.19,.38,-.45,-.37,0);
+        tube(m.group,ink,.32,.56,0,-.16,0);
+        tube(m.group,gold,.18,.1,0,.13,0);
+        m.addTile(-1,0,0,'wind_seat',gold);
+      }else{
+        const ids=[-1,0,1].map((dx,i)=>{
+          m.addTile(dx,0,0,id+i,i===1?wood:c.act===3?paper:gold);
+          return id+i;
+        });
+        g.chain(ids);
+      }
+      m.updateNodes();
+      return m;
+    }
+    function span(m,left,right,step,ready=()=>true) {
+      for(const i of [0,2]){
+        g.rule([left,m.id+i],()=>ready()&&m.stepIndex===(step+i)%4);
+        g.rule([m.id+(2-i),right],()=>ready()&&m.stepIndex===(step+i)%4);
+      }
+    }
+    // A quarter turn of the bridge compresses a wind chest below the deck.
+    // Its paired reed pipes are visible both on the barrel and on the piston.
+    function windChest(c,shaft,id,x,y,z,raisedAlongZ) {
+      const drop=1.36;
+      const piston=drivenStep(b,shaft,id,[x,y,z],'jade',drop,()=>{
+        const a=shaft.group.rotation.y;
+        return (raisedAlongZ ? Math.sin(a) : Math.cos(a)) ** 2;
+      });
+      const foot=new THREE.Group();
+      c.group.add(foot);
+      foot.userData.rigidParts=piston.userData.rigidParts=true;
+      const rim=y-1-drop, base=-2.95;
+      box(foot,ink,.83,rim-base,.83,x,(rim+base)/2,z);
+      box(foot,wood,.94,.22,.94,x,rim-.15,z);
+      box(foot,gold,.95,.065,.95,x,rim-.035,z);
+      tube(piston,wood,.335,drop+.1,x,y-1.05-drop/2,z);
+      for (const s of [-1,1]) {
+        tube(piston,gold,.064,drop+.04,x+s*.18,y-1.02-drop/2,z+.31);
+        tube(piston,gold,.064,drop+.04,x+.31,y-1.02-drop/2,z+s*.18);
+      }
+      box(piston,gold,1.01,.065,1.01,x,y-.2,z);
+      // An organ trunk with two mitred runs feeds the socket under the keys.
+      const {x:cx,y:cy,z:cz}=shaft.group.position;
+      const h=Math.min(cy-1.38,rim-.49);
+      const elbowX=raisedAlongZ?cx:x, elbowZ=raisedAlongZ?z:cz;
+      box(foot,wood,.39,.37,Math.abs(cz-z),elbowX,h,(cz+z)/2);
+      box(foot,wood,Math.abs(cx-x),.37,.39,(cx+x)/2,h,elbowZ);
+      tube(foot,gold,.29,.42,elbowX,h,elbowZ);
+      tube(foot,gold,.48,.14,cx,h,cz);
+      for (const [obj,u,v,w] of [[piston,x,y,z],[shaft.group,0,0,0]]) {
+        for (const s of [-1,0,1]) {
+          box(obj,gold,.084,.016,s===0?.61:.38,u+s*.15,v+.017,w);
+        }
+      }
+    }
+    const plate = (c,x,y,z) => {
+      const p=pressurePlate({color:0xffbf49,pal:wood});
+      c.ornament(p,x,y,z,'latch'+c.act,.12);
+      return p;
+    };
+    function door(c,x,y,z) {
+      c.tile('act'+c.act+'_portal',x,y,z);
+      c.ornament(portalDoor({back:'z-',pal:wood,color:0xffcd72}),x,y,z,'gate'+c.act,1.5);
+    }
+    // I. Raise the first key and ride a one-sided crank to the folding screen.
+    const a=court(1,-.5,-1,7.1);
+    a.tile('start',-4,1,3);
+    a.pavilion(-4,1,2);
+    a.pipes(-3,0,2);
+    const key=risingWalk(b,1,'key','jade',[[-3,1,3]]);
+    const bellows=pull(b,1,'bellows',[-3,1.25,3.73],{
+      pose:t=>key.move(t,false),arrive:()=>{key.move(1,true);g.refresh();}
+    });
+    bellows.locked=false;
+    a.tile('ferry',-2,1,3,'jade');
+    // The folded rank of pipes swings down to become a continuous pavement.
+    const windGate=new FoldingWing({builder:b,id:'wind_gate',act:1,position:new V(-2,1,2.5),
+      axis:'x',closedAngle:0,openAngle:-Math.PI/2,handlePos:new V(.56,.1,.06),
+      handleFace:'fixed',dialColor:0x194945,trimColor:0xffcd72}).attach(a.group);
+    const rank=buildWingStructure(windGate,{prefix:'rank',tilePal:paper,trimPal:gold});
+    for (const j of [-1,0,1]){
+      const h=2.68-.38*Math.abs(j);
+      tube(windGate.leaf,j?jade:wood,.105,h,j*.24,h/2,-.33);
+      tube(windGate.leaf,gold,.115,.09,j*.24,h-.05,-.33);
+    }
+    windGate.updateNodes();
+    a.tile('quay',-1,1,0);
+    const crank=spindle(a,'wind_arm',1,1,0,0,true);
+    a.tile('wind_seal',1,1,2);
+    const windPedal=plate(a,1,1,2);
+    const pier=risingWalk(b,1,'wind_pier','jade',[[1,1,-2]]);
+    let primed=false;
+    a.tile('high_seal',3,3,-5);
+    const latch=plate(a,3,3,-5);
+    const fan=new FoldingWing({builder:b,id:'paper_fan',act:1,position:new V(2.5,3,-5),
+      axis:'z',closedAngle:0,openAngle:Math.PI/2,handlePos:new V(.15,.22,-.62),
+      handleFace:'fixed',hideBarrel:true,dialColor:0x194945,trimColor:0xffcd72}).attach(a.group);
+    buildPalaceWallWing(fan,{height:3,width:1,wallPal:jade,trimPal:gold,
+      floorPal:paper,roofPal:paper,floorPrefix:'fan'});
+    // Bronze journals anchor both ends of the folding screen to the pier.
+    for (const side of [-1,1]) {
+      mesh(a.group,new THREE.CylinderGeometry(.115,.115,.13,12).rotateX(Math.PI/2),
+        gold,2.5,2.985,-5+side*.45);
+      box(a.group,ink,.25,.28,.095,2.54,2.83,-5+side*.43);
+    }
+    fan.locked=true;
+    fan.updateNodes();
+    door(a,-1,3,-5);
+    a.pavilion(-2,2,-5,3);
+    a.pipes(-2,1,-4);
+    g.link('start',key.ids[0]);
+    g.link(key.ids[0],'ferry');
+    g.rule(['ferry',...rank,'quay'],()=>windGate.isOpen&&!windGate.inTransit);
+    g.rule(['quay','wind_seat'],()=>crank.stepIndex===0);
+    g.rule(['wind_seat','wind_seal'],()=>crank.stepIndex===1);
+    g.rule(['wind_seat',pier.ids[0]],()=>crank.stepIndex===3);
+    g.rule([pier.ids[0],'high_seal'],()=>ctx.getViewIndex()===3);
+    g.chain(['fan_1','fan_2','fan_3']);
+    g.rule(['high_seal','fan_1'],()=>fan.isOpen&&!fan.inTransit);
+    g.rule(['fan_3','act1_portal'],()=>fan.isOpen&&!fan.inTransit);
+
+    // II. Counterweights meet halfway. The suspended pans trade places underfoot.
+    const d=court(2,-.5,-1,7.35);
+    d.tile('east_bank',4,0,2);
+    d.pavilion(4,0,1,3);
+    d.pipes(3,0,1);
+    const near=lift(d,'near_lift','near_top',3,2,0);
+    const far=lift(d,'far_lift','far_top',-1,2,2,1);
+    coupleElevators(near,far,{inverse:true});
+    const bar=spindle(d,'reed_bar',1,2,2,1);
+    g.rule(['east_bank','near_top'],()=>near.index===0);
+    span(bar,'near_top','far_top',2,()=>near.index===1&&far.index===0);
+    windChest(d,bar,'landing',-1,4,1,true);
+    g.rule(['far_top','landing'],()=>far.index===1);
+    const pan=new Rotator({builder:b,id:'balance',position:new V(-3,4.5,1),
+      axis:'z',steps:2,initialStep:0,dial:false,act:2}).attach(d.group);
+    pan.autoStepOnBoard=true;
+    box(pan.group,wood,2.42,.26,.22,0,0,-.68).rotation.z=Math.atan2(-.5,1);
+    d.tile(null,-3,4.8,0,'jade');
+    box(d.group,gold,.32,.32,.6,-3,4.5,.45);
+    for(const side of [-1,1]){
+      const id=side===1?'bowl_a':'bowl_b';
+      pan.addTile(side,-side*.5,0,id,gold,{thickness:.42,w:.74,d:.84,gimbal:true});
+      box(pan.group,ink,.16,.16,.7,side,-side*.5,-.46);
+      g.rule(['landing',id],()=>pan.stepIndex===(side===1?0:1));
+      g.rule([id,'west_bank'],()=>pan.stepIndex===(side===1?1:0));
+    }
+    pan.updateNodes();
+    d.tile('west_bank',-5,5,1);
+    // Two cantilevered balconies share a central bearing. Turning the
+    // cross-arm bridges both banks at once.
+    const shuttle=spindle(d,'cloud_turn',-5,5,-1,0);
+    door(d,-5,5,-3);
+    span(shuttle,'west_bank','act2_portal',1);
+    d.pipes(-4,3,-3);
+    d.pavilion(-4,4,-4);
+
+    // III. The wind wheel feeds two interlocked reeds above the wall.
+    const c=court(3,2.5,-2,8.86);
+    c.tile('garden',-3,2,4);
+    c.tile('step',-2,2,4);
+    c.tile(null,-2,1.2,2,'ink');
+    const wheel=new Rotator({builder:b,id:'sun_wheel',position:new V(-2,3,2.30),
+      axis:'z',steps:4,initialStep:0,dial:true,faceRadius:1.42, dialPos:new V(0,0,.27),
+      dialColor:0x174b49,trimColor:0xffda79,noRiderMove:false,act:3}).attach(c.group);
+    // The paired cradles stay level throughout the stroke.
+    function solarDial(rotor) {
+      const {x,y,z}=rotor.position;
+      mesh(c.group,new THREE.CylinderGeometry(1.41,1.41,.008,36).rotateX(Math.PI/2),wood,x,y,z+.006);
+      mesh(c.group,new THREE.CylinderGeometry(1.4,1.4,.22,48).rotateX(Math.PI/2),ink,x,y,z-.11);
+      mesh(c.group,new THREE.TorusGeometry(1.375,.034,6,48),gold,x,y,z-.01);
+      mesh(c.group,new THREE.RingGeometry(1.19,1.31,48).rotateY(Math.PI),wood,x,y,z-.223);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        box(rotor,gold,.05,.19,.009,1.22*Math.sin(a),1.22*Math.cos(a),.015).rotation.z=-a;
+      }
+      box(rotor,jade,.18,.87,.013,0,-.44,.022);
+    }
+    solarDial(wheel.group);
+    mesh(wheel.group,new THREE.CylinderGeometry(.085,.085,.32,12).rotateX(Math.PI/2),gold,0,-1,.17);
+    wheel.addTile(0,-1,.70,'clock_seat',paper,{thickness:.26,w:.84,d:.84,gimbal:true});
+    wheel.updateNodes();
+    // The two landing stones descend together to release the east pier.
+    const shoe=drivenStep(b,wheel,'sky_roof',[0,3,2],'paper',1.2,
+      ()=>Math.max(0,Math.sin(wheel.group.rotation.z)));
+    c.tile(null,0,.78,2,'ink');
+    box(c.group,gold,.98,.11,.98,0,.78,2);
+    tube(shoe,wood,.37,1.3,0,1.35,2);
+    for(const a of [-1,1]) {
+      tube(shoe,gold,.064,1.3,a*.23,1.35,2.33);
+      tube(shoe,gold,.064,1.3,.33,1.35,2+a*.23);
+    }
+    const lip=b.terrain({name:'lipBridge',parent:shoe,act:3,grounded:false,palette:'paper',support:'z'});
+    lip.cell(0,3,3,{id:'lip'});
+    g.chain(['garden','step']);
+    g.rule(['step','clock_seat'],()=>wheel.stepIndex===0);
+    g.rule(['clock_seat','lip'],()=>wheel.stepIndex===1);
+    g.link('lip','sky_roof');
+    const west=spindle(c,'west_reed',0,3,0,0);
+    const east=spindle(c,'east_reed',3,3,-2,3);
+    let coupled=true, summitArmed=false;
+    const raised=()=>summitArmed && tower.index===1;
+    coupleRotators(west,east,{ratio:-2,isEnabled:()=>coupled});
+    east.locked=true;
+    c.tile('choir_seal',0,3,-2);
+    const clutch=plate(c,0,3,-2);
+    windChest(c,west,'gallery',1,3,-2,false);
+    g.link('choir_seal','gallery');
+    const returnPier = retractingPier(b,3,'gallery_end',5,3,-2,'jade');
+    span(west,'sky_roof','choir_seal',1);
+    span(east,'gallery','gallery_end',0,()=>!raised());
+    // Ride up on the east counterweight. One end of the crown reaches
+    // a projected seam, the other returns across a physical bridge.
+    const hoist=lift(c,'east_hoist','east_pier',6,-2,3,1);
+    const tower=lift(c,'summit','summit_top',3,-5,5);
+    coupleElevators(hoist,tower,{inverse:true});
+    g.rule(['gallery_end','east_pier'],()=>hoist.index===0);
+    const crown=spindle(c,'crown_bar',6,5,-4,0);
+    // The centre is a bearing. The two moving tips are footbridges,
+    // not seats that can carry a rider straight past the pivot.
+    crown.supportsTile=id=>id==='crown_bar0'||id==='crown_bar2';
+    const hub=plate(c,6,5,-4);
+    crown.group.add(hub);
+    hub.position.set(0,0,0);
+    hub.userData.restHeight=hub.userData.pad.position.y;
+    c.tile(null,7,1.45,-8,'ink');
+    box(c.group,gold,.94,.09,.94,7,1.48,-8);
+    box(c.group,wood,.61,1.57,.54,7,2.3,-8.11);
+    box(c.group,gold,.25,.25,.45,7,3,-7.89);
+    const dial=new THREE.Group(), carrier=new THREE.Group();
+    dial.position.set(7,3,-7.58);
+    c.group.add(dial,carrier);
+    solarDial(dial);
+    const farGrip=wheel.handle.clone();
+    farGrip.position.z=.15;
+    dial.add(farGrip);
+    b.pickers.push({object:farGrip,kind:'handle',ref:farGrip,mechanism:wheel,act:3});
+    wheel.addFacePicker(dial,1.42,farGrip);
+    b.animators.push(()=>{
+      farGrip.scale.copy(wheel.handle.scale);
+      farGrip.visible=wheel.handle.visible && ctx.getViewIndex()<2;
+      farGrip.userData.pickDisabled=ctx.getViewIndex()>=2;
+    });
+    mesh(dial,new THREE.CylinderGeometry(.12,.12,.31,12).rotateX(Math.PI/2),gold,0,-1,.18);
+    const panDeck=b.terrain({act:3,name:'pendulum',palette:'paper',grounded:false,parent:carrier,support:'x'});
+    panDeck.cell(7,3,-7,{id:'north_seal'});
+    const northPedal=pressurePlate({color:0xffbf49,pal:wood});
+    carrier.add(northPedal);
+    northPedal.position.set(7,3,-7);
+    box(carrier,wood,.92,.12,.92,7,2.57,-7);
+    box(carrier,gold,.94,.06,.94,7,2.5,-7);
+    // When the pan is at twelve o'clock the missing square lies one
+    // storey below the tip, on the sightline from the west.
+    followDrive(wheel,['lip','north_seal'],()=>{
+      const angle=dial.rotation.z=wheel.group.rotation.z;
+      carrier.position.set(Math.sin(angle),-Math.cos(angle),0);
+      if (wheel.inTransit) {
+        if (!g.blocked.has('lip')) g.block('lip');
+        if (!g.blocked.has('north_seal')) g.block('north_seal');
+      } else {
+        lip.syncNodes();
+        panDeck.syncNodes();
+        if (wheel.stepIndex===1) g.unblock('lip');
+        else if (!g.blocked.has('lip')) g.block('lip');
+        g.unblock('north_seal');
+      }
+    });
+    const bridge=risingWalk(b,3,'reed_key','jade',[[4,5,-4]]);
+    // Matching mortises on the two fixed edges and the corner of the pan.
+    function joint(group,x,y,z,dx,dz) {
+      for (const offset of [-.245,.245]) {
+        box(group,ink,dx ? .145 : .108,.035,dz ? .145 : .108,
+          x+dx*.427+dz*offset,y+.017,z+dz*.427+dx*offset);
+      }
+    }
+    joint(bridge.group,4,5,-4,0,-1);
+    joint(northPedal,0,0,0,0,1);
+    joint(northPedal,0,0,0,-1,0);
+    joint(tower.group,0,0,0,1,0);
+    // The two walkable ends share one counterweight.
+    // A walking beam is visible through the gap under the two bridges.
+    // Its left pushrod follows the entry and its right one the gallery.
+    // The east reed can keep the gallery disengaged even at full stroke.
+    const rocker=new THREE.Group();
+    c.group.add(rocker);
+    const beamRun=Math.hypot(5,4);
+    rocker.position.set(2.5,-.58,0);
+    rocker.rotation.y=Math.atan2(4,5);
+    const beam=new THREE.Group();
+    rocker.add(beam);
+    box(beam,wood,beamRun,.32,.33,0,0,0);
+    for (const s of [-1,1]) {
+      box(beam,gold,beamRun,.055,.035,0,.07,s*.17);
+      box(beam,ink,.16,.38,.38,s*(beamRun/2-.54),0,0);
+    }
+    tube(rocker,ink,.32,2.48,0,-1.32,0);
+    mesh(rocker,new THREE.CylinderGeometry(.27,.27,.56,12).rotateX(Math.PI/2),gold,0,0,0);
+    // Identical sunbursts on the moving stones match the dial's eight rays.
+    for (const [parent,x,z] of [[shoe,0,2],[returnPier.parent,5,-2]]) {
+      tube(parent,ink,.30,.018,x,3.012,z);
+      tube(parent,gold,.134,.024,x,3.016,z);
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+        box(parent,gold,.038,.022,.082,x+.221*Math.sin(a),3.017,z+.221*Math.cos(a)).rotation.y=a;
+      }
+    }
+    let voiced=false, charge=0;
+    function exchange() {
+      const travel=Math.sin(east.group.rotation.y)**2;
+      const released=Math.max(0,-Math.cos(wheel.group.rotation.z));
+      const output=(1-travel)*released;
+      returnPier.move(1-output,!east.inTransit && !wheel.inTransit);
+      const input=Math.max(0,Math.sin(wheel.group.rotation.z));
+      beam.rotation.z=Math.atan2(1.34*(output-input),beamRun);
+      beam.scale.x=1/Math.cos(beam.rotation.z);
+      bridge.move(charge*travel,!east.inTransit && charge===1);
+    }
+    followDrive(east,['gallery_end',bridge.ids[0]],exchange);
+    followDrive(wheel,['gallery_end'],exchange);
+    const feed={move:t=>{charge=t;exchange();}};
+    // Matching twin reeds on both landings and the driving shaft.
+    for (const [parent,x,y,z] of [[east.group,0,0,0],[returnPier.parent,5,3,-2],[bridge.group,4,5,-4]]) {
+      for (const side of [-1,1]) box(parent,gold,.055,.024,.45,x+side*.105,y+.015,z);
+    }
+    for(const i of [0,2]){
+      g.rule(['east_pier','crown_bar'+i],()=>!raised() && hoist.index===1&&crown.stepIndex===1+i);
+      g.rule(['north_seal','crown_bar'+(2-i)],()=>!raised() && crown.stepIndex===1+i &&
+        wheel.stepIndex===2 && ctx.getViewIndex()===1);
+      g.rule([bridge.ids[0],'crown_bar'+i],()=>!raised() && crown.stepIndex===i);
+    }
+    // The same pan that sounded the key at noon becomes the missing
+    // corner at nine. From the west, (6,3,-7) projects to (4,5,-5).
+    const elbow = () => wheel.stepIndex===3 && ctx.getViewIndex()===1;
+    g.rule([bridge.ids[0],'north_seal'],elbow);
+    g.rule(['north_seal','summit_top'],()=>elbow() && tower.index===0);
+    // Lifting the occupied summit withdraws both lower spans. Their
+    // original angles persist, so neither one arrives aligned.
+    const origins=[crown.group.position.clone(),east.group.position.clone()];
+    const sockets=[new V(3,7,-7),new V(1,7,-8)];
+    const spans=[crown,east];
+    // Each reed carries its own tapered organ pipe, telescoping down to the lake.
+    const feet=spans.map((_,i)=>{
+      const pillar=new THREE.Group();
+      c.group.add(pillar);
+      tube(pillar,i?jade:wood,.32,1,0,-.5,0);
+      for(const sign of [-1,1])box(pillar,gold,.034,1,.034,.16*sign,-.5,.278);
+      const rim=tube(c.group,gold,.385,.14,0,0,0);
+      return p=>{
+        rim.position.copy(p).y-=.81;
+        pillar.position.copy(rim.position);
+        pillar.scale.y=Math.max(.1,rim.position.y+3);
+      };
+    });
+    let extension=0, transfer=null;
+    const extend=p=>{
+      extension=p;
+
+      spans.forEach((m,i)=>{
+        const stroke=THREE.MathUtils.smoothstep(p,i ? .52:.36,1);
+        m.group.position.lerpVectors(origins[i],sockets[i],stroke);
+        m.group.position.y=THREE.MathUtils.lerp(origins[i].y,7,THREE.MathUtils.smoothstep(p,0,i ? .52:.36));
+        // Clear the summit shaft on opposite sides before docking.
+        if(i) m.group.position.x-=1.24*Math.sin(Math.PI*stroke);
+        else m.group.position.z-=1.08*Math.sin(Math.PI*stroke);
+        feet[i](m.group.position);
+        m.updateNodes();
       });
     };
-
-    const call = bell(b, 2, [3.14,3.37,-.52], checkA2CrowMarch);
-    crowArm.onChange = () => syncWalk(a2Bridge.group.rotation.x, !a2Bridge.inTransit);
-    for (const lift of [balA,balB]) {
-      const syncLift = lift.onChange;
-      lift.onChange = self => { syncLift(self); crowArm.onChange(); };
-      lift.supportsTile = id => highWalk.ids.includes(id);
-    }
-    crowArm.supportsTile = id => call.inTransit || highWalk.ids.includes(id);
-    call.supportsTile = () => crowArm.inTransit;
-
-    const unlockA2Crow = () => {
-      if (a2Unlocked) return;
-      a2Unlocked = true;
-      call.locked = false;
-      sound.playSwitch();
-      new TWEEN.Tween(a2UnlockProp.userData.pad.position).to({ y: 0.02 }, 180).start();
+    const carry=()=>{
+      if(!summitArmed || tower.moving || tower.dragging || hoist.moving || hoist.dragging || transfer || extension===tower.index) return;
+      const target=tower.index;
+      const drives=[tower,hoist,crown,east];
+      drives.forEach(m=>m.isBusy=true);
+      decks.forEach(id=>g.block(id));
+      transfer=new TWEEN.Tween({p:extension}).to({p:target},1480)
+        .onUpdate(({p})=>extend(p))
+        .onComplete(()=>{
+          transfer=null;
+          drives.forEach(m=>m.isBusy=false);
+          decks.forEach(id=>g.unblock(id));
+          g.refresh();
+          sound.playRotateSnap();
+        }).start();
     };
-
-    const enterAct3 = () => {
-      if (a2Transitioned) return;
-      a2Transitioned = true;
-      if (ctx) {
-        ctx.transitionAct({
-          fromAct: 2,
-          toAct: 3,
-          entryNodeId: 'a3_start',
-          title: '高顶',
-          subtitle: 'The Crown',
-          skyTop: '#3c2b6e',
-          skyBottom: '#f2b777',
-          haze: '#c9939e',
-          hazeAmount: 0.18,
-          ambientFreq: 164.81,
-          ambientMode: 'celestial',
-          frameOpts: { floorY: -0.7 }
-        });
+    extend(0);
+    const decks=spans.flatMap(m=>[0,1,2].map(i=>m.id+i));
+    followDrive(tower,decks,carry);
+    followDrive(hoist,decks,carry);
+    for (const i of [0,2]) {
+      g.rule(['summit_top','crown_bar'+i],()=>raised() && crown.stepIndex===1+i);
+      for (const j of [0,2]) {
+        g.rule(['crown_bar'+(2-i),'east_reed'+(2-j)],()=>raised() &&
+          crown.stepIndex===1+i && east.stepIndex===j);
       }
-    };
-
-    let onWestBank = false;
-    // The last length of the totem rail drives the transverse carriage.
-    // Its second axis is a hand winch mounted by the west balcony.
-    for (const z of [-4,-6]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(3.1,.07,.09),gold.material);
-      rail.position.set(-6,-.32,z);
-      act3.group.add(rail);
+      g.rule(['east_reed'+i,'goal'],()=>raised() && east.stepIndex===i);
     }
-    const bracket = new THREE.Mesh(new THREE.BoxGeometry(.12,.10,.34), gold.material);
-    bracket.position.set(-5,.95,-.39);
-    act3.group.add(bracket);
-    const hoist = pull(b, 3, 'crown_hoist', [-5,1.6,-.18], {
-      travel: 1.35,
-      pose: t => {
-        a3Risers.position.y = 1.35*(1-t);
-        syncCarriage();
-      },
-      arrive: () => checkDock()
-    });
-    const syncCarriage = () => {
-      a3OptTerrain.syncNodes();
-      a3TopTerrain.syncNodes();
-    };
-    const checkDock = () => {
-      if (a3OptUp || !onWestBank || a3Barge.inTransit || hoist.inTransit ||
-          a3Barge.index !== 3 || hoist.index !== 1) return;
-      a3OptUp = true;
-      a3Barge.locked = true;
-      sound.playRotateSnap();
-      ctx?.spawnPulse?.(g.pos(a3Opt0), 0xf0c14b);
-      ctx?.shiftAtmosphere({ skyTop: '#563c82', skyBottom: '#f7c886', haze: '#deb0a2', hazeAmount: 0.16 });
-      g.refresh();
-    };
-    hoist.locked = false;
-    hoist.supportsTile = id => id === 'a3_barge_tile' || a3Barge.inTransit;
-    a3Barge.supportsTile = () => hoist.inTransit;
-    a3Barge.onChange = () => {
-      a3Risers.position.x = -THREE.MathUtils.clamp(a3Barge.group.position.z + 3, 0, 2);
-      syncCarriage();
-      a3HoldProp.userData.setPressed(!a3Barge.inTransit && a3Barge.index === 3);
-      checkDock();
-    };
+    c.tile('goal',-1,7,-8);
 
+    const soundOrgan=c.pipes(2,5,-6);
+    const relic=goalAltar({gem:0xffda74,pal:wood,halo:0xffedcf});
+    c.ornament(relic,-1,7,-8,'finial',1.6);
+    joint(c.group,-1,7,-8,1,0);
+    function depress(p) {
+      new TWEEN.Tween(p.userData.pad.position).to({y:.02},180).start();
+    }
+    const handleViews = { bellows:[0,1], wind_arm:[0,3], paper_fan:[0,3], near_lift:[0,1], far_lift:[0,1],
+      reed_bar:[0,1], cloud_turn:[0], sun_wheel:[0,1], west_reed:[0,3], east_reed:[0,1],
+      east_hoist:[0,3], summit:[0,1], crown_bar:[0,1] };
+    for (const m of b.mechanisms) m.handleViews = handleViews[m.id];
     return {
-      rotatable: true,
-      initialAct: 1,
-      startNodeId: 'start',
-      goalNodeId: 'goal',
-      frame: { floorY: -0.7, padding: 1.15 },
-      onEnterNode(id) {
-        if (id === 'north_seal') {
-          unlockAct1Court();
-        } else if (id === 'plate' && !summoned) {
-          summoned = true;
-          sound.playSwitch();
-          new TWEEN.Tween(plateProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-          ferry.locked = false;
-          ferry.goTo(0, 720);
-        } else if (id === 'act1_portal') {
-          enterAct2();
-        } else if (id === 'a2_unlock') {
-          unlockA2Crow();
-        } else if (id === 'act2_portal') {
-          enterAct3();
-        } else if (id === a3West || id === a3Launch) {
-          onWestBank = true;
-          checkDock();
-        } else if (id === 'a3_barge_tile') {
-          onWestBank = false;
-        }
+      initialAct:1,rotatable:true,fixedViews:[2],startNodeId:actEntries[1].entryNodeId,goalNodeId:'goal',frame,actEntries,
+      victoryFrame:{target:new V(-.65,7.55,-8),width:5.6,height:6},
+      lastStep(id){
+        return raised() && /^east_reed[02]$/.test(id) && g.nodes.get(id).neighbors.has('goal');
       },
-      destroy() {
-        templeCrow.destroy();
-        a3Totem.destroy();
+      withdraw(id,done){
+        const islands=new THREE.Group();
+        c.group.add(islands);
+        islands.attach(relic);
+        const hit=b.pickers.find(p=>p.ref?.userData.tileId==='goal');
+        if(hit)islands.attach(hit.object);
+        for(const key of [id,'goal']){
+          const {x,y,z}=g.pos(key);
+          box(islands,paper,.997,.32,.997,x,y-.16,z);
+          box(islands,gold,.94,.055,.94,x,y-.345,z);
+          box(islands,wood,.81,.12,.81,x,y-.427,z);
+          tube(islands,gold,.26,.026,x,y+.01,z);
+          tube(islands,key===id?ink:wood,.214,.032,x,y+.012,z);
+        }
+        const layers=Array.from({length:3},()=>new THREE.Group());
+        for(const part of [...c.group.children]){
+          if(part===islands || part.userData.isSea)continue;
+          const row=part.name.startsWith('ScenicVista')?2:spans.some(m=>part===m.group)?0:1;
+          layers[row].add(part);
+        }
+        for(const layer of layers){
+          c.group.add(layer);
+          layer.userData.pickDisabled=true;
+          layer.userData.noFrame=true;
+        }
+        for(const m of b.mechanisms)m.locked=true;
+        new TWEEN.Tween({u:0}).to({u:1},2150).onUpdate(({u})=>{
+          layers.forEach((layer,i)=>{
+            const p=THREE.MathUtils.smoothstep(u,i*.14,.72+i*.14);
+            layer.position.y=-16*p;
+            layer.scale.y=1-.94*p;
+            if(p===1)layer.visible=false;
+          });
+        }).onComplete(done).start();
+      },
+      puzzleState: () => [primed,voiced,coupled,summitArmed],
+      onLeaveNode(id) {
+        if(id==='summit_top' && tower.index===0) summitArmed=false;
+        if(id==='crown_bar1') hub.userData.pad.position.y=hub.userData.restHeight;
+      },
+      onEnterNode(id) {
+        if(id==='summit_top') summitArmed=true;
+        if(id==='goal') soundOrgan();
+        if(id==='crown_bar1') hub.userData.pad.position.y=.02;
+        if(id==='wind_seal'&&!primed){primed=true;raiseKey(pier,windPedal);}
+        if(id==='north_seal'&&!voiced){voiced=true;raiseKey(feed,northPedal);}
+        if(id==='high_seal'&&fan.locked){depress(latch);fan.locked=false;}
+        if(id==='choir_seal'&&coupled){depress(clutch);coupled=false;east.locked=false;}
+        if(id==='act1_portal'||id==='act2_portal'){
+          const fromAct=id==='act1_portal'?1:2;
+          ctx.transitionAct({fromAct,toAct:fromAct+1,...actEntries[fromAct+1],
+            passage:fromAct===1?'balance':'orrery',frameOpts:frame});
+        }
       }
     };
   }

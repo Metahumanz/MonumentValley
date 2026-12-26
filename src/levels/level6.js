@@ -1,23 +1,14 @@
-// Level 6 · 乌鸦迷阵 — The Crow's Gambit
-// Both sentries hear the same bell. Each crosses only when its path is ready.
-
-import {
-  dome, minaret, lantern, pressurePlate, holdPlate, goalAltar, banner, water,
-  lotusBeacon, armillaryRing, floatingObelisk
-} from '../core/props.js';
-import { Rotator, Elevator, HingedBridge } from '../mechanisms.js';
-import { brokenBelfry, brokenCrossing } from '../core/ruins.js';
+import { dome, lantern, holdPlate, portalDoor, goalAltar, water, lotusBeacon } from '../core/props.js';
+import { Elevator, Rotator, coupleElevators } from '../mechanisms.js';
 import { Crow } from '../entities.js';
-import { bell } from './crossings.js';
-import { sound } from '../audio.js';
 
 export const level6 = {
   id: 6,
   title: '第六章 · 鸦巢',
   subtitle: 'The Rookery',
-  description: '铃声越过深谷，乌鸦却只肯步行。',
+  description: '桥面齐平，乌鸦就会走过去。看准它脚下的石板，移动桥身。',
   theme: {
-    masonry: 'star', shadow: 0x211b4d, breeze: 0.52,
+    grip: 'gem', masonry: 'star', shadow: 0x211b4d, breeze: 0.52,
     skyTop: '#241d3c', skyBottom: '#6b4870', accent: '#ffb454',
     haze: '#3c2c55', hazeAmount: 0.24
   },
@@ -26,353 +17,489 @@ export const level6 = {
 
   build(b, ctx) {
     b.pal('night', 0x6a61a0, { top: 0x9d95cc, lit: 0x6a61a0, shade: 0x4a4278, core: 0x2e2a52 });
-    b.pal('shadow', 0x413a68, { top: 0x5a5388, lit: 0x413a68, shade: 0x2e2a52, core: 0x1d1a38 });
     b.pal('plum', 0x764f77, { top: 0xa87ba8, lit: 0x764f77, shade: 0x553a56, core: 0x392739 });
     b.pal('amber', 0xd99a44, { top: 0xffd489, lit: 0xd99a44, shade: 0xac7526, core: 0x7f5617 });
-    b.pal('gold', 0xe8b44a, { top: 0xffe39c, lit: 0xe8b44a, shade: 0xbd8c2c, core: 0x936a1c });
-
-    const plum = b.get('plum');
-    const amber = b.get('amber'), gold = b.get('gold');
-
-    /* ----------------------------------------------------------- terrain */
-    const rock = b.terrain({ name: 'rampart', palette: 'night', baseY: -6 });
-    const ledge = (x, y, z) => rock.cell(x, y, z, { walkable: false, palette: 'shadow' });
-
-    // Start plaza
-    rock.cell(5, 0, 1, { id: 'start' });
-    rock.cell(4, 0, 1, { id: 'plaza_a' });
-    rock.cell(4, 0, 0, { id: 'plaza_b' });
-    rock.cell(5, 0, 0, { id: 'plaza_c' });
-    ledge(5, 0, -1);
-    ledge(4, 0, -1);
-
-    // East wall-walk
-    const east = [];
-    for (let z = 0; z <= 6; z++) east.push(rock.cell(3, 0, z, { id: 'east' + z }));
-
-    // Lowered outer sentinel ledges (y = -1)
-    ledge(5, -1, 3);
-    ledge(5, -1, 4);
-    ledge(5, -1, 5);
-
-    // North Crow Perch at (1, 0, 8) (behind roost_arm at (1, 0, 6))
-    ledge(1, 0, 8);
-
-    // Momentary Weight Plate Island at (1, 0, 4) (south of roost_arm at (1, 0, 6))
-    const holdNode = rock.cell(1, 0, 4, { id: 'hold_plate' });
-
-    // North wall — west side of roost_arm
-    rock.cell(-1, 0, 6, { id: 'nw_west' });
-    rock.cell(-2, 0, 6, { id: 'nw_corner' });
-
-    // West arm, leading toward crow_lift at (-2, y, 4) and the sunken Amber Drawbridge at (-2, 0, 1)
-    rock.cell(-2, 0, 5, { id: 'west5' });
-    ledge(-2, -1, 4); // shaft base for crow_lift
-    rock.cell(-2, 0, 3, { id: 'west3' });
-    rock.cell(-2, 0, 2, { id: 'west2' });
-    ledge(-4, -1, 4);
-    ledge(-4, -1, 5);
-    ledge(-4, -1, 2);
-
-    // High Crow Perch (y = 2) above west3 (-2, 0, 3) with rear tower support at (-3, 2, 3)
-    const perch = b.terrain({ name: 'perch', support: 'x+', palette: 'plum', grounded: false });
-    const highHold = perch.cell(-2, 2, 3, { id: 'high_hold' });
-    // The vacated hoist also reaches the back stair above the west path.
-    const landing = rock.cell(-3,2,4,{id:'perch_landing', palette:'amber'});
-    const stairs = rock.stairs(-3,2,3,'z-',2,{id:'perch_stairs', palette:'plum'});
-    const foot = rock.cell(-3,0,1,{id:'perch_foot'});
-
-    // Sunken Amber Drawbridge at (-2, 0, 1) — only rises while hold_plate is depressed!
-    const gateGroup = new THREE.Group();
-    gateGroup.position.y = -3.2;
-    b.group.add(gateGroup);
-    const gateTerrain = b.terrain({ name: 'gate', palette: 'amber', baseY: -7, parent: gateGroup });
-    const gateStone = gateTerrain.cell(-2, 0, 1, { id: 'gate_stone' });
-
-    // The Roost Sanctuary (y = 1) + Hinged Starlight Bridge (-2, 1, -2) -> goal (-2, 1, -3)
-    rock.stairs(-2, 1, 0, 'z+', 1, { id: 'roost_step' });
-    rock.cell(-2, 1, -1, { id: 'roost_a' });
-    const goalCell = rock.cell(-2, 1, -3, { id: 'goal' });
-    ledge(-2, 1, -4);
-    ledge(-3, 1, -3);
-    ledge(-1, 1, -3);
-    ledge(-1, 1, -1);
-
-    const roostBridge = new HingedBridge({
-      builder: b, id: 'roost_bridge', position: new THREE.Vector3(-2, 1, -2),
-      axis: 'x', openAngle: 0, closedAngle: Math.PI / 2, initialOpen: false
-    }).attach();
-    roostBridge.addTile(0, 0, 0, 'roost_db', gold);
-
-    // Vertical Crow Hoist at (-2, y, 4) — initially occupied & blocked by Crow #2
-    const crowLift = new Elevator({
-      builder: b, id: 'crow_lift', position: new THREE.Vector3(-2, 0, 4),
-      axis: 'y', positions: [0, 2], initialIndex: 0,
-      handlePalette: 'gold', handleOffset: { x: 0.54, y: 0, z: 0, rotY: Math.PI / 2 }, handleColor: 0xffd54f,
-      noRiderMove: false
-    }).attach();
-    crowLift.addTile(0, 0, 0, 'crow_lift_top', amber, { thickness: 0.65 });
-    b.graph.block('crow_lift_top');
-
-    // Side gallery — climbs out of the courtyard to the Release Seal at (1, 2, 1)
-    rock.stairs(2, 1, 3, 'x+', 1, { id: 'gal_step' });
-    rock.cell(1, 1, 3, { id: 'gal_a' });
-    rock.stairs(1, 2, 2, 'z+', 1, { id: 'gal_step2' });
-    rock.cell(1, 2, 1, { id: 'plate' });
-    ledge(0, 1, 2);
-    ledge(0, 2, 1);
-    ledge(1, 2, 0);
-
-    /* --------------------------------------------------------- the arm */
-    // Starts at step 0 (E-W) and locked until Ida steps on 'plate' (1, 2, 1)
-    const arm = new Rotator({
-      builder: b, id: 'roost_arm', position: new THREE.Vector3(1, 0, 6),
-      axis: 'y', steps: 4, initialStep: 0,
-      dial: true, dialPos: new THREE.Vector3(0.55, -0.45, 0.55),
-      dialColor: 0x553a56, trimColor: 0xffd54f,
-      noRiderMove: true
-    }).attach();
-    arm.addTile(-1, 0, 0, 'arm_w', amber);
-    arm.addTile(0, 0, 0, 'arm_c', amber);
-    arm.addTile(1, 0, 0, 'arm_e', amber);
-    arm.locked = true;
-    ledge(1, -1, 6);
-
-    /* ------------------------------------------------------------ graph */
-    let gateUp = false;
-    let crowOnPlate = false;
-    let crow2OnPlate = false;
-    let idaOnPlate = false;
-
+    const night = b.get('night'), plum = b.get('plum'), amber = b.get('amber');
     const g = b.graph;
-    g.chain(['plaza_c', 'start', 'plaza_a', 'plaza_b', 'east0']);
-    g.link('plaza_c', 'plaza_b');
-    g.link('plaza_a', 'east1');
-    g.chain(east.map((_, i) => 'east' + i));
-    g.chain(['nw_west', 'nw_corner', 'west5']);
-    g.chain(['west3', 'west2']);
-    g.chain(['roost_step', 'roost_a']);
-    g.chain(['east3', 'gal_step', 'gal_a', 'gal_step2', 'plate']);
-    g.chain(['arm_w', 'arm_c', 'arm_e']);
+    const court=b.createAct(1);
+    const bells=b.createAct(2,{visible:false});
+    const rock = b.terrain({ act:1, name: 'rookery', palette: 'night', baseY: -5 });
+    const cell = (id,x,y,z) => rock.cell(x,y,z,{id});
+    cell('start',0,0,5);
+    cell('gallery',0,0,4);
+    cell('balcony',1,0,4);
+    cell('causeway',0,0,3);
+    cell('approach',0,0,2);
+    cell('seal',5,-1,0);
+    cell('sky_walk',0,2,-2);
+    cell('act_portal',1,2,-2);
 
-    // Crow Lift connections (only passable once Crow #2 has disembarked onto high_hold)
-    g.block(highHold);
-    g.chain([landing, ...stairs, foot]);
-    g.rule(['crow_lift_top', landing], () => crow2OnPlate && crowLift.index === 1);
-    g.rule([foot,gateStone], () => gateUp);
-    g.rule(['west5', 'crow_lift_top', 'west3'], () => crow2OnPlate && crowLift.index === 0);
+    function tower(parent,x,y,z,depth,pal) {
+      const pier=new THREE.Mesh(new THREE.BoxGeometry(.76,depth,.76),pal.material);
+      pier.position.set(x,y-depth/2,z);
+      parent.add(pier);
+      for(const offset of [.32,.52]){
+        const band=new THREE.Mesh(new THREE.BoxGeometry(.85,.064,.85),amber.material);
+        band.position.set(x,y-offset,z);
+        parent.add(band);
+      }
+    }
+    function swivel(id,x,y,z,act=court){
+      const turn=new Rotator({
+        builder:b,id,position:new THREE.Vector3(x,y,z),axis:'y',steps:4,
+        initialStep:id==='elbow'?2:0,dial:true,dialPos:new THREE.Vector3(.65,-.42,.65),
+        dialColor:0x553a56,trimColor:0xffd54f
+      }).attach(act.group);
+      tower(act.group,x,y-.25,z,5,plum);
+      return turn;
+    }
+    const elbow=swivel('elbow',0,0,0);
+    elbow.addTile(0,0,1,'elbow_s',night);
+    elbow.addTile(0,0,0,'elbow_c',amber);
+    elbow.addTile(-1,0,0,'elbow_w',night);
 
-    // E-W (step 0 or 2): bridges east6 (3, 0, 6) <-> nw_west (-1, 0, 6)
-    g.rule(['east6', 'arm_e'], () => arm.stepIndex === 0);
-    g.rule(['arm_w', 'nw_west'], () => arm.stepIndex === 0);
-    g.rule(['east6', 'arm_w'], () => arm.stepIndex === 2);
-    g.rule(['arm_e', 'nw_west'], () => arm.stepIndex === 2);
+    elbow.updateNodes();
 
-    // N-S (step 1 or 3): north tip at (1, 0, 5) meets hold_plate (1, 0, 4)
-    g.rule([holdNode, 'arm_e'], () => arm.stepIndex === 1 && !crowOnPlate && !crowMarching);
-    g.rule([holdNode, 'arm_w'], () => arm.stepIndex === 3 && !crowOnPlate && !crowMarching);
+    function liftAt(id,x,z,positions,initialIndex,handle=true,act=court) {
+      const lift=new Elevator({
+        builder:b,id,position:new THREE.Vector3(x,0,z),positions,initialIndex,
+        gripStyle:'dots',gripAxis:'y',gripDots:4,handle,handlePalette:'amber',
+        handleOffset:{x:.42,y:-.49,z:.52,fixed:true}
+      }).attach(act.group);
+      lift.addTile(0,0,0,id+'_deck',amber,{thickness:.32});
+      tower(lift.group,0,-.31,0,5,plum);
+      return lift;
+    }
+    // The shared graph supplies every crossing from flush masonry.
+    // No authored edges, drops or one-way routes.
+    const span=liftAt('side_span',2,0,[0,1.35],0);
+    span.addTile(1,0,0,'span_tip',amber,{thickness:.32});
+    tower(span.group,1,-.31,0,5,plum);
+    const outer=liftAt('outer',4,0,[-1,1.35],1);
+    const dock=liftAt('west',-2,0,[-1.35,0],0,false);
+    const lift=liftAt('belfry',-3,0,[0,2],0);
+    const link=liftAt('counterspan',-1,-2,[.48,2],1,false);
+    coupleElevators(lift,link);
+    const upper=swivel('sky_turn',-3,2,-2);
+    upper.addTile(-1,0,0,'sky_w',night);
+    upper.addTile(0,0,0,'sky_c',amber);
+    upper.addTile(1,0,0,'sky_e',night);
 
-    // Amber Drawbridge (-2, 0, 1) & Hinged Starlight Bridge (-2, 1, -2)
-    g.rule(['west2', gateStone, 'roost_step'], () => gateUp);
-    g.rule(['roost_a', 'roost_db', goalCell], () => crow2OnPlate && roostBridge.isOpen);
-    arm.updateNodes();
-    brokenCrossing(b, arm, b.get('night'), amber);
+    const pad=holdPlate({color:0xffd54f,pal:amber});
+    b.decor(pad,{x:5,y:-1,z:0,w:.88,h:.2,d:.88,name:'sealPad',act:1,soft:true});
+    const signal=new THREE.Mesh(new THREE.OctahedronGeometry(.14),new THREE.MeshBasicMaterial({color:0x564665}));
+    signal.position.set(5,-.62,-.56);
+    court.group.add(signal);
+    b.decor(portalDoor({color:0x73ffea,pal:plum,back:'z-'}),
+      {x:1,y:2,z:-2,w:.9,h:1.7,d:.9,name:'actDoor',act:1,soft:true});
+    for(const [x,y,z] of [[-1,0,5],[1,-.3,5],[-4,-.4,0],[0,2,-3],[2,2,-3]]){
+      rock.cell(x,y,z,{walkable:false,palette:'plum'});
+      b.decor(dome({roof:'rook',radius:.42,height:.94,bodyPal:plum,gold:0xffd489}),
+        {x,y,z,w:.85,h:1.4,d:.85,act:1,name:'rookTower'});
+    }
+    b.decor(lantern({color:0xffb454,post:.55}),{x:1.35,y:0,z:4.36,w:.28,h:1,d:.28,act:1,name:'lamp'});
+    const lake = water({size:36,deep:0x1d1836,shallow:0x4c3a6a,opacity:.95});
+    lake.position.y=-3.3;
+    lake.userData.noFrame=true;
+    court.group.add(lake);
+    for(const [x,z] of [[-4,4],[5,3],[-4,-4],[4,-5]]) {
+      b.decor(lotusBeacon({color:0xffb454,petalColor:0x764f77,scale:.9}),
+        {x,y:-3.28,z,w:.7,h:.35,d:.7,name:'rookLotus',act:1,soft:true,noFrame:true});
+    }
 
-    /* ----------------------------------------------------------- decor */
-    b.decor(brokenBelfry(plum),
-      { x: 4, y: 0, z: -1, w: 0.98, h: 1.32, d: 0.98, name: 'fallenBelfry' });
-    b.decor(dome({ radius: 0.48, height: 1.3, bodyPal: plum, gold: 0xffd489 }),
-      { x: 5, y: 0, z: -1, w: 0.96, h: 1.8, d: 0.96, name: 'startDome' });
-    b.decor(lantern({ color: 0xffb454, post: 0.55 }),
-      { x: 5, y: -1, z: 5, w: 0.4, h: 0.95, d: 0.4, name: 'lamp2' });
-    b.decor(lantern({ color: 0xffb454, post: 0.55 }),
-      { x: -4, y: -1, z: 2, w: 0.4, h: 0.95, d: 0.4, name: 'lamp4' });
-    b.decor(lantern({ color: 0xffd68a, post: 0.55 }),
-      { x: 0, y: 2, z: 1, w: 0.4, h: 0.95, d: 0.4, name: 'lamp5' });
-
-    b.decor(dome({ radius: 0.44, height: 1.15, bodyPal: plum, gold: 0xffd489 }),
-      { x: 0, y: 1, z: 2, w: 0.9, h: 1.65, d: 0.9, name: 'courtDome' });
-
-    b.decor(dome({ radius: 0.46, height: 1.25, bodyPal: plum, gold: 0xffe0a0 }),
-      { x: -2, y: 1, z: -4, w: 0.92, h: 1.75, d: 0.92, name: 'roostDome' });
-    b.decor(minaret({ height: 1.35, radius: 0.21, pal: plum, gold: 0xffd98a }),
-      { x: -1, y: 1, z: -3, w: 0.56, h: 1.9, d: 0.56, name: 'roostSpire' });
-    b.decor(banner({ height: 1.5, color: 0xffb454, pal: plum }),
-      { x: -3, y: 1, z: -3, w: 0.4, h: 1.5, d: 0.4, name: 'roostBanner' });
-    b.decor(goalAltar({ gem: 0xffc266, pal: amber, halo: 0xfff0d0 }),
-      { x: -2, y: 1, z: -3, w: 0.9, h: 1.7, d: 0.9, name: 'goalAltar', soft: true });
-
-    b.decor(banner({ height: 1.45, color: 0xffd06a, pal: plum }),
-      { x: 1, y: 2, z: 0, w: 0.4, h: 1.45, d: 0.4, name: 'plateBanner' });
-    const plateProp = pressurePlate({ color: 0xffb454, pal: gold });
-    b.decor(plateProp, { x: 1, y: 2, z: 1, w: 0.88, h: 0.2, d: 0.88, name: 'plateProp', soft: true });
-
-    const holdProp = holdPlate({ color: 0xffd54f, pal: amber });
-    b.decor(holdProp, { x: 1, y: 0, z: 4, w: 0.88, h: 0.2, d: 0.88, name: 'holdProp', soft: true });
-
-    const highHoldProp = holdPlate({ color: 0xffd54f, pal: gold });
-    b.decor(highHoldProp, { x: -2, y: 2, z: 3, w: 0.88, h: 0.2, d: 0.88, name: 'highHoldProp', soft: true });
-
-    /* -------------------------------------------------------- the crows */
-    const guideCrow = new Crow([new THREE.Vector3(1, 0, 8)]);
-    guideCrow.group.rotation.y = Math.PI;
-    b.group.add(guideCrow.group);
-
-    // Sentry Crow #2 standing on crow_lift at (-2, 0, 4) facing -z toward high_hold
-    const sentryCrow = new Crow([new THREE.Vector3(-2, 0.02, 4)]);
-    sentryCrow.group.rotation.y = Math.PI;
-    b.group.add(sentryCrow.group);
-
-    const ambientCrows = [
-      new Crow([new THREE.Vector3(5, -1, 3), new THREE.Vector3(5, -1, 4)]),
-      new Crow([new THREE.Vector3(-4, -1, 5), new THREE.Vector3(-4, -1, 4)])
-    ];
-    ambientCrows.forEach(c => b.group.add(c.group));
-
-    /* ----------------------------------------------------------- water */
-    const waterMesh = water({ size: 40, deep: 0x1d1836, shallow: 0x4c3a6a, opacity: 0.95 });
-    waterMesh.position.y = -2.7;
-    waterMesh.userData.noFrame = true;
-    b.group.add(waterMesh);
-
-    [[-5, 6, 0xffb454], [6, 7, 0xffb454], [-5, -1, 0xc9a6ff]].forEach(([lx, lz, col], i) => {
-      b.decor(lotusBeacon({ color: col, petalColor: 0x764f77, scale: 0.92 }),
-        { x: lx, y: -2.68, z: lz, w: 0.7, h: 0.35, d: 0.7, name: `l6Lotus_${i}`, soft: true, noFrame: true });
-    });
-
-    b.decor(armillaryRing({ radius: 1.45, color: 0xffd489, accent: 0x9d95cc }),
-      { x: -4, y: 4.4, z: -7, w: 3.0, h: 3.0, d: 3.0, name: 'twilightArmillary', soft: true, noFrame: true });
-    b.decor(floatingObelisk({ height: 1.5, pal: plum, gemColor: 0xffb454 }),
-      { x: 6.4, y: 1.8, z: -2.2, w: 0.8, h: 1.8, d: 0.8, name: 'eastObelisk', soft: true, noFrame: true });
-
-    /* ------------------------------------------------------- mechanism */
-    let tripped = false;
-    let crowMarching = false;
-
-    const updateGateState = () => {
-      const shouldBeUp = crowOnPlate || idaOnPlate;
-      if (shouldBeUp === gateUp) return;
-      gateUp = shouldBeUp;
-      holdProp.userData.setPressed(shouldBeUp);
-      sound.playSwitch();
-      gateTerrain.motion?.stop();
-      g.block(gateStone);
-      gateTerrain.motion = new TWEEN.Tween(gateGroup.position)
-        .to({ y: shouldBeUp ? 0 : -3.2 }, 680)
-        .easing(shouldBeUp ? TWEEN.Easing.Cubic.Out : TWEEN.Easing.Quadratic.In)
-        .onComplete(() => {
-          if (shouldBeUp) sound.playRotateSnap();
-          gateTerrain.syncNodes();
-          if (shouldBeUp) g.unblock(gateStone);
-          gateTerrain.motion = null;
-        })
-        .start();
+    // Each ratchet advances by one notch on a fresh press.
+    b.pal('lagoon',0x24858d,{top:0x77dad3,lit:0x328e9c,shade:0x265776,core:0x19334f});
+    const jade=b.get('lagoon');
+    const shore=b.terrain({act:2,name:'bells',palette:'lagoon',baseY:-5});
+    const pier=(id,x,y,z)=>shore.cell(x,y,z,{id});
+    pier('a2_entry',0,0,5);
+    pier('porch',0,0,4);
+    pier('sun_lip',2,0,2);
+    pier('moon_lip',2,2,-2);
+    pier('wing_key',5,2,0);
+    pier('act2_portal',0,3.5,-5);
+    pier('sun_pad',-5,0,0);
+    pier('moon_pad',-2,2,0);
+    const cage=liftAt('choir',-4,0,[0,2],1,true,bells);
+    cage.addTile(1,0,0,'choir_tip',jade,{thickness:.32});
+    tower(cage.group,1,-.31,0,5,plum);
+    const axle=(id,y,z,step,pal)=>{
+      const m=new Rotator({builder:b,id,axis:'y',steps:4,initialStep:step,
+        position:new THREE.Vector3(0,y,z),automatic:true}).attach(bells.group);
+      for(const x of [-1,0,1])m.addTile(x,0,0,id+['_a','_hub','_b'][x+1],pal);
+      tower(bells.group,0,y-.25,z,6,plum);
+      m.updateNodes();
+      return m;
     };
+    const sun=axle('sun',0,2,0,amber), moon=axle('moon',2,-2,3,jade);
+    const east=liftAt('east',3,2,[0,2],0,true,bells);
+    const far=liftAt('far',3,-2,[.5,2],0,false,bells);
+    const fork=swivel('fork',3,2,0,bells);
+    fork.addTile(1,0,0,'fork_e',jade);
+    fork.addTile(0,0,0,'fork_hub',amber);
+    fork.addTile(0,0,-1,'fork_n',jade);
+    const spire=liftAt('spire',0,-4,[2,3.5],0,true,bells);
+    spire.locked=true;
+    // The side tower engages the return hoist. Until then the far
+    // landing stays below the bridge, even if the east lift is lowered.
+    coupleElevators(east,far,{isEnabled:()=>!spire.locked&&!far.moving});
+    const marks=new Map();
+    for(const [id,color,pal] of [['sun_pad',0xffce66,amber],['moon_pad',0x6dfff1,jade],['wing_key',0xffce66,amber]]){
+      const plate=holdPlate({color,pal});
+      marks.set(id,plate);
+      const {x,y,z}=g.pos(id);
+      b.decor(plate,{act:2,x,y,z,w:.9,h:.2,d:.9,name:id+'Mark',soft:true});
+    }
+    b.decor(portalDoor({color:0x73ffea,pal:jade,back:'x-'}),
+      {act:2,x:0,y:0,z:5,w:.9,h:1,d:.9,name:'bellDoor',soft:true});
+    b.decor(portalDoor({color:0xffd78a,pal:jade,back:'z-'}),
+      {act:2,x:0,y:3.5,z:-5,w:.9,h:1.7,d:.9,name:'harborDoor',soft:true});
+    for(const [x,y,z] of [[-5,1,-1],[-3,1.3,-2],[-1,-.3,5],[1,-.6,5],[5,1,-1],[1,2.3,-5]]){
+      shore.cell(x,y,z,{walkable:false,palette:'plum'});
+      b.decor(dome({roof:'rook',radius:.43,height:1,bodyPal:jade,gold:0xffd489}),
+        {act:2,x,y,z,w:.88,h:1.5,d:.88,name:'bellRoof'});
+    }
+    const tide=water({size:36,deep:0x10263d,shallow:0x326479,opacity:.95});
+    tide.position.y=-3.3;
+    tide.userData.noFrame=true;
+    bells.group.add(tide);
+    for(const [x,z] of [[-3,4],[5,4],[-4,-4],[4,-5]]){
+      b.decor(lotusBeacon({color:0x7bffe1,petalColor:0x288588,scale:.9}),
+        {act:2,x,y:-3.28,z,w:.7,h:.35,d:.7,name:'bellLotus',soft:true,noFrame:true});
+    }
 
-    const checkCrowMarch = () => {
-      if (crowOnPlate || crowMarching || arm.isBusy || arm.dragging) return;
-      if (arm.stepIndex % 2 === 0) return guideCrow.squawk();
-      crowMarching = true;
-      // Lock the bridge briefly while the Crow marches across it onto hold_plate!
-      arm.setLocked(true, { animate: false, silent: true });
-      guideCrow.squawk();
-      guideCrow.marchTo(new THREE.Vector3(1, 0.072, 4), () => {
-        crowOnPlate = true;
-        call.locked = crow2OnPlate;
-        updateGateState();
-        crowMarching = false;
-        arm.setLocked(false, { animate: false, silent: true });
-        guideCrow.squawk();
-        b.graph.refresh();
+    // The last court uses one carriage as a shared ferry and as the
+    // counterweight for the missing centre of the upper causeway.
+    const port=b.createAct(3,{visible:false});
+    b.pal('coral',0xc27058,{top:0xfbb692,lit:0xc27058,shade:0x954761,core:0x542f53});
+    const coral=b.get('coral');
+    const quay=b.terrain({act:3,name:'harbor',palette:'coral',baseY:-6});
+    const block=(id,x,y,z)=>quay.cell(x,y,z,{id});
+    block('a3_entry',0,0,5);
+    block('quay',0,0,4);
+    block('quay_mid',0,0,3);
+    block('quay_end',0,0,2);
+    block('anchor',-3,0,-1);
+    block('cliff_key',5,2,-3);
+    block('crown_walk',0,2,-3);
+    block('crown_lip',-1,2,-3);
+    block('goal',-3,2,-5);
+    const ferry=new Elevator({
+      builder:b,id:'keel',axis:'x',positions:[-3,0,3],initialIndex:1,
+      position:new THREE.Vector3(),gripStyle:'dots',gripAxis:'x',gripDots:4,
+      handlePalette:'amber',handleOffset:{x:.60,y:-.42,z:.55,rotY:Math.PI/2,fixed:true}
+    }).attach(port.group);
+    ferry.addTile(0,0,0,'bow',jade,{thickness:.45});
+    ferry.addTile(0,0,1,'stern',jade,{thickness:.45});
+    for(const z of [0,1]){
+      tower(ferry.group,0,-.45,z,1.65,plum);
+      const rail=new THREE.Mesh(new THREE.BoxGeometry(7,.12,.16),amber.material);
+      rail.position.set(0,-2.16,z);
+      port.group.add(rail);
+    }
+    const crane=liftAt('crane',3,-1,[0,2],0,true,port);
+    crane.locked=true;
+    const ridge=liftAt('ridge',1,-3,[.25,2],0,false,port);
+    ferry.coupledPartners.push({partner:ridge,isEnabled:()=>true});
+    ridge.coupledPartners.push({partner:ferry,isEnabled:()=>true});
+    ferry.onChange=()=>{
+      if(vane.locked)return;
+      const ratio=1-Math.min(1,Math.abs(ferry.group.position.x)/3);
+      ridge.index=ratio>.5?1:0;
+      ridge.value=ridge.group.position.y=.25+1.75*ratio;
+      ridge.updateNodes();
+    };
+    const horn=swivel('horn',3,2,-3,port);
+    horn.addTile(1,0,0,'horn_e',coral);
+    horn.addTile(0,0,0,'horn_hub',amber);
+    horn.addTile(0,0,-1,'horn_n',coral);
+    const vane=swivel('vane',-3,2,-3,port);
+    vane.addTile(0,0,-1,'vane_n',jade);
+    vane.addTile(0,0,0,'vane_hub',amber);
+    vane.addTile(0,0,1,'vane_s',jade);
+    vane.locked=true;
+    for(const [id,x,y,z] of [['anchor',-3,0,-1],['cliff_key',5,2,-3]]){
+      const plate=holdPlate({color:0xffce66,pal:amber});
+      marks.set(id,plate);
+      b.decor(plate,{act:3,x,y,z,w:.9,h:.2,d:.9,name:id+'Mark',soft:true});
+    }
+    b.decor(portalDoor({color:0xffd78a,pal:plum,back:'x-'}),
+      {act:3,x:0,y:0,z:5,w:.9,h:1,d:.9,name:'quayDoor',soft:true});
+    b.decor(goalAltar({gem:0xffc266,pal:amber,halo:0xfff0d0}),
+      {act:3,x:-3,y:2,z:-5,w:.9,h:1.7,d:.9,name:'altar',soft:true});
+    for(const [x,y,z] of [[-4,.2,-1],[-4,1.8,-5],[1,-.3,5],[-1,.5,5],[5,1,-4],[0,2.2,-4]]){
+      quay.cell(x,y,z,{walkable:false,palette:'plum'});
+      b.decor(dome({roof:'rook',radius:.42,height:1.15,bodyPal:coral,gold:0xffd489}),
+        {act:3,x,y,z,w:.87,h:1.7,d:.87,name:'harborRoof'});
+    }
+    const bay=water({size:38,deep:0x28244a,shallow:0x825371,opacity:.95});
+    bay.position.y=-2.65;
+    bay.userData.noFrame=true;
+    port.group.add(bay);
+    for(const [x,z] of [[-5,2],[4,3],[-5,-4],[4,-6]]){
+      b.decor(lotusBeacon({color:0xffd77c,petalColor:0xdd7258,scale:1}),
+        {act:3,x,y:-2.63,z,w:.7,h:.35,d:.7,name:'portLotus',soft:true,noFrame:true});
+    }
+
+    // Moving a rigid deck breaks its outside connections only. Preserve
+    // the adjacency of its paving even during a long drag.
+    g.refresh();
+    for(const node of g.nodes.values()){
+      if(!node.owner)continue;
+      for(const id of node.neighbors){
+        if(id>node.id&&g.nodes.get(id).owner===node.owner)g.link(node.id,id);
+      }
+    }
+
+    // A bird reserves its own cell and the next step only. All structural
+    // edges are shared with Ida, including edges on other mechanisms.
+    const point = id => g.pos(id).clone().add(new THREE.Vector3(0,id==='seal'||marks.has(id) ? .08 : .02,0));
+    const birds = [];
+    function createBird(start) {
+      const crow = new Crow([point(start)]);
+      b.acts.get(g.nodes.get(start).act).group.add(crow.group);
+      const bird = {crow,cell:start,previous:null,next:null,progress:0,rest:0};
+      birds.push(bird);
+      g.occupants.set(start,bird);
+      return bird;
+    }
+    createBird('causeway');
+    createBird('choir_deck');
+    createBird('quay_mid');
+    const activeBird=()=>birds[(g.activeAct||1)-1];
+    function reserve(bird) {
+      for(const [id,owner] of g.occupants) if(owner===bird) g.occupants.delete(id);
+      g.occupants.set(bird.cell,bird);
+      if(bird.next) g.occupants.set(bird.next,bird);
+    }
+    function exits(id){
+      const node=g.nodes.get(id);
+      return [...node.neighbors].filter(next=>{
+        const to=g.nodes.get(next);
+        if(node.owner?.inTransit)return to.owner===node.owner&&!g.blocked.has(next);
+        return g.isNodeStructural(to);
       });
+    }
+    function stepBird(bird,dt) {
+      const {crow} = bird;
+      const start = point(bird.cell);
+      if(bird.stride){
+        const step=bird.stride;
+        const before=step.left;
+        step.left=Math.max(0,before-dt);
+        step.offset.multiplyScalar(step.left/before);
+        crow.group.position.copy(start).add(step.offset);
+        if(!step.left)bird.stride=null;
+        return;
+      }
+      if(!bird.next) {
+        crow.group.position.copy(start);
+        bird.rest=Math.max(0,bird.rest-dt);
+        if(bird.rest>0||dt<=0)return;
+        const options = exits(bird.cell).filter(id=>!g.occupants.has(id)&&!ctx?.occupies(id));
+        if(!options.length) return;
+        // Take the next exit clockwise around the incoming edge. On a
+        // tree this visits every open branch before repeating a circuit.
+        const bearing=id=>{
+          const delta=g.pos(id).clone().sub(start);
+          return Math.atan2(delta.z,delta.x);
+        };
+        options.sort((a,b)=>bearing(a)-bearing(b));
+        const entry=options.indexOf(bird.previous);
+        bird.next=options[(entry+1)%options.length];
+        bird.progress=0;
+        reserve(bird);
+      }
+      const destination=point(bird.next);
+      const u=bird.progress=Math.min(1,bird.progress+dt/.83);
+      crow.group.position.lerpVectors(start,destination,u);
+      const v=destination.clone().sub(start);
+      const yaw=Math.atan2(v.x,v.z), old=crow.group.rotation.y;
+      crow.group.rotation.y+=Math.atan2(Math.sin(yaw-old),Math.cos(yaw-old))*Math.min(1,dt*12);
+      const swing=Math.sin(u*Math.PI*4);
+      crow.torso.position.y=.023*Math.abs(swing);
+      crow.feet.forEach((foot,i)=>{
+        const side=i?1:-1;
+        foot.position.set(.063*side,.066*Math.max(0,side*swing),.085*side*Math.cos(4*Math.PI*u));
+      });
+      if(u===1) {
+        bird.previous=bird.cell;
+        bird.cell=bird.next;
+        bird.next=null;
+        bird.rest=.08;
+        reserve(bird);
+      }
+    }
+    const footing=()=>{
+      const bird=activeBird();
+      return bird.next&&bird.progress>=.5?bird.next:bird.cell;
     };
-
-    const call = bell(b, 0, [1.95,1.36,4.45], () => {
-      checkCrowMarch();
-      checkCrow2March();
-    });
-    arm.supportsTile = () => call.inTransit;
-    crowLift.supportsTile = () => call.inTransit;
-    call.supportsTile = () => arm.inTransit || crowLift.inTransit || crowMarching || crow2Marching;
-
-    let crow2Marching = false;
-    const checkCrow2March = () => {
-      if (crow2OnPlate || crow2Marching) return;
-      if (crowLift.inTransit) return;
-      if (crowLift.index === 0) return sentryCrow.squawk();
-      crow2Marching = true;
-      crowLift.setLocked(true, { animate: false, silent: true });
-      sentryCrow.squawk();
-      sentryCrow.marchTo(new THREE.Vector3(-2, 2.072, 3), () => {
-        crow2OnPlate = true;
-        call.locked = crowOnPlate;
-        crow2Marching = false;
-        crowLift.setLocked(false, { animate: false, silent: true });
-        highHoldProp.userData.setPressed(true);
-        b.graph.unblock('crow_lift_top');
-        sentryCrow.squawk();
-        roostBridge.setOpen(true, 760);
-        if (ctx) {
-          if (ctx.spawnPulse) {
-            ctx.spawnPulse(new THREE.Vector3(-2, 2.06, 3), 0xffc078);
-            ctx.spawnPulse(new THREE.Vector3(-1, 2.06, -1), 0xffc078);
+    const ratchets=[sun,moon].map(axis=>({
+      axis, pad:axis.id+'_pad', pressed:false, pending:0,
+      color:axis===sun?0xffcd66:0x70ffdf
+    }));
+    let released=false;
+    function sync(){
+      if(g.activeAct===3){
+        const loaded=footing()==='anchor';
+        marks.get('anchor').userData.setPressed(loaded||!!ctx?.occupies('anchor'));
+        marks.get('cliff_key').userData.setPressed(!vane.locked);
+        if(crane.locked&&loaded&&!ferry.inTransit&&!exits('anchor').length){
+          crane.locked=false;
+          ctx?.spawnPulse?.(g.pos('crane_deck'),0xffc266);
+        }
+        return;
+      }
+      if(g.activeAct===2){
+        const at=footing();
+        marks.get('wing_key').userData.setPressed(!spire.locked);
+        for(const drive of ratchets){
+          const {axis,pad,color}=drive;
+          const down=at===pad;
+          if(down!==drive.pressed){
+            drive.pressed=down;
+            marks.get(pad).userData.setPressed(down);
+            if(down)drive.pending++;
           }
-          ctx.shiftAtmosphere({ skyTop: '#1d1638', skyBottom: '#7d5382', haze: '#4b3363', hazeAmount: 0.22 });
-          ctx.reframe({ floorY: -0.6 }, 850);
+          // Do not lose a press while a foot is crossing the joint.
+          if(!drive.pending||axis.inTransit)continue;
+          if(ctx?.walking?.()&&axis.tiles.some(t=>ctx.occupies(t.id)))continue;
+          drive.pending--;
+          axis.step(1);
+          ctx?.spawnPulse?.(g.pos(axis.id+'_hub'),color);
         }
-      });
-    };
-
-    crowLift.onChange = () => {
-      if (!crow2OnPlate && !crow2Marching) {
-        sentryCrow.group.position.set(-2, crowLift.group.position.y + 0.02, 4);
+        return;
       }
-    };
-
-    const tripPlate = () => {
-      if (tripped) return;
-      tripped = true;
-      call.locked = false;
-      arm.locked = false;
-      sound.playSwitch();
-      new TWEEN.Tween(plateProp.userData.pad.position).to({ y: 0.02 }, 180).start();
-    };
-
-    let crowClock = 0;
-
+      const loaded=footing()==='seal';
+      pad.userData.setPressed(loaded||!!ctx?.occupies('seal'));
+      // Never infer isolation from a transient gap during a drag.
+      const isolated=loaded&&!outer.inTransit&&!exits('seal').length;
+      if(isolated&&!released){
+        released=true;
+        dock.step(1);
+        ctx?.spawnPulse?.(g.pos('seal'),0xffd54f);
+        ctx?.spawnPulse?.(g.pos('belfry_deck'),0xffd54f);
+      }
+      signal.material.color.setHex(isolated?0x52e0d4:loaded?0xffdb63:0x564665);
+      const ready=released&&!dock.inTransit;
+      if(lift.locked===ready)lift.locked=!ready;
+    }
+    for(const mechanism of [elbow,span,outer,dock,lift,upper,cage,fork,east,spire,ferry,crane,horn,vane]){
+      const bird=birds[mechanism.act-1];
+      const onDeck=id=>{
+        const owner=g.nodes.get(id)?.owner;
+        return owner===mechanism||mechanism.coupledPartners.some(cp=>cp.partner===owner&&cp.isEnabled());
+      };
+      // If a moving seam parts under a foot, finish the stride on the
+      // slab supporting the body. Never span the new gap or wait for a
+      // particular future landing. The remaining offset rides that slab.
+      const depart=()=>{
+        if(!bird.next||onDeck(bird.cell)===onDeck(bird.next))return;
+        const from=bird.cell,to=bird.next;
+        if(bird.progress>=.5){
+          bird.cell=to;
+          bird.previous=from;
+        }
+        const offset=bird.crow.group.position.clone().sub(point(bird.cell));
+        bird.stride={offset,left:Math.max(.01,.83*offset.length())};
+        bird.next=null;
+        reserve(bird);
+      };
+      for(const method of ['beginDrag','step']){
+        const run=mechanism[method].bind(mechanism);
+        mechanism[method]=(...args)=>{
+          if(!mechanism.inTransit&&!mechanism.locked)depart();
+          return run(...args);
+        };
+      }
+      mechanism.supportsTile=id=>
+        (mechanism===east&&far.moving) ||
+        (mechanism===ferry&&ridge.moving) ||
+        (mechanism===horn&&onDeck(id)&&id!=='horn_hub') ||
+        (mechanism===vane&&onDeck(id)&&id!=='vane_hub') ||
+        (mechanism===upper && onDeck(id) && id!=='sky_c') ||
+        (mechanism===elbow && onDeck(id)) || (mechanism===fork&&onDeck(id)&&id!=='fork_hub');
+      const previous=mechanism.onChange;
+      mechanism.onChange=self=>{
+        previous?.(self);
+        g.refresh();
+        for(const bird of birds) if(!bird.next){
+          bird.crow.group.position.copy(point(bird.cell));
+          if(bird.stride)bird.crow.group.position.add(bird.stride.offset);
+        }
+        sync();
+      };
+    }
+    g.refresh();
+    sync();
     return {
-      startNodeId: 'start',
-      goalNodeId: 'goal',
-      frame: { floorY: -0.6 },
-
-      onEnterNode(id) {
-        if (id === 'plate') tripPlate();
-        else if (id === 'hold_plate') {
-          idaOnPlate = true;
-          updateGateState();
+      initialAct:1,startNodeId:'start',goalNodeId:'goal',
+      frame:{floorY:-1.8},
+      onEnterNode(id){
+        if(id==='act_portal')ctx?.transitionAct({
+          fromAct:1,toAct:2,entryNodeId:'a2_entry',passage:'canal',
+          title:'双钟庭',subtitle:'The Twin Bells',skyTop:'#253e60',skyBottom:'#9c809b',
+          haze:'#455878',hazeAmount:.2,ambientFreq:174.61,ambientMode:'mystic',frameOpts:{floorY:-1.8}
+        });
+        if(id==='act2_portal')ctx?.transitionAct({
+          fromAct:2,toAct:3,entryNodeId:'a3_entry',passage:'canal',
+          onComplete:()=>ctx.reframe({floorY:-1.8},240),
+          title:'归潮港',subtitle:'The Returning Tide',skyTop:'#483459',skyBottom:'#f6a37d',
+          haze:'#884f6c',hazeAmount:.16,ambientFreq:146.83,ambientMode:'mystic',frameOpts:{floorY:-1.8}
+        });
+        if(id==='cliff_key'&&vane.locked){
+          vane.locked=false;
+          if(ferry.index===1&&!ferry.inTransit)ridge.step(1);
+          marks.get(id).userData.setPressed(true);
+          ctx?.spawnPulse?.(g.pos('vane_hub'),0xffce66);
+        }
+        if(id==='wing_key'&&spire.locked){
+          spire.locked=false;
+          if(east.index===0&&!east.inTransit)far.step(1);
+          ctx?.spawnPulse?.(g.pos('far_deck'),0x70ffdf);
+          marks.get(id).userData.setPressed(true);
+          ctx?.spawnPulse?.(g.pos('spire_deck'),0xffce66);
         }
       },
-
-      onLeaveNode(id) {
-        if (id === 'hold_plate') {
-          idaOnPlate = false;
-          updateGateState();
-        }
+      challenge(from,to,hero) {
+        const route=g.routeTo(from,id=>id===to,id=>g.isNodeStructural(g.nodes.get(id)));
+        const bird=route?.map(id=>g.occupants.get(id)).find(Boolean);
+        if(!bird||hero.isMoving)return false;
+        bird.crow.squawk();
+        const previous=hero.group.position.clone();
+        const back=previous.clone().sub(g.pos(route[1])).setY(0).normalize();
+        new TWEEN.Tween({u:0}).to({u:1},480).onUpdate(({u})=>{
+          if(hero.isMoving||hero.currentTileId!==from)return;
+          const lift=Math.sin(u*Math.PI);
+          hero.group.position.copy(previous).addScaledVector(back,.27*lift);
+          hero.group.position.y+=.13*lift;
+        }).start();
+        return true;
       },
-
-      update(time, dt) {
-        crowClock += dt;
-        if (crowClock > 1.05) {
-          crowClock = 0;
-          for (const c of ambientCrows) c.stepPatrol();
+      footing,
+      puzzleState:()=>[g.activeAct===3?!crane.locked:g.activeAct===2?!spire.locked:released,[activeBird().cell,activeBird().previous]],
+      restorePatrol(state) {
+        if(g.activeAct===3)crane.locked=!state[0];else if(g.activeAct===2)spire.locked=!state[0];else released=state[0];
+        [activeBird()].forEach((bird,i)=>{
+          [bird.cell,bird.previous]=state[i+1];
+          bird.next=null;
+          bird.stride=null;
+          bird.rest=0;
+          reserve(bird);
+          bird.crow.group.position.copy(point(bird.cell));
+        });
+        if(g.activeAct===2)for(const drive of ratchets){
+          drive.pressed=footing()===drive.pad;
+          drive.pending=0;
+          marks.get(drive.pad).userData.setPressed(drive.pressed);
         }
+        g.refresh();
       },
-
-      destroy() {
-        guideCrow.destroy();
-        sentryCrow.destroy();
-        for (const c of ambientCrows) c.destroy();
-      }
+      update(time,dt) {
+        stepBird(activeBird(),dt);
+        sync();
+      },
+      destroy() { for(const bird of birds)bird.crow.destroy(); }
     };
   }
 };

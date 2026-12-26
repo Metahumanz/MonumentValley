@@ -4,7 +4,8 @@ export const RUN_STATS_KEY = 'mv_run_stats_v1';
 export const JOURNEY_COMPLETED_KEY = 'mv_journey_completed_v1';
 
 export class RunStats {
-  constructor({ levels = [], storage, now = () => performance.now() } = {}) {
+  constructor({ levels = [], freeSelect = false, storage, now = () => performance.now() } = {}) {
+    this.freeSelect = freeSelect;
     this.levels = levels;
     try {
       this.storage = storage === undefined ? globalThis.localStorage : storage;
@@ -62,7 +63,7 @@ export class RunStats {
 
   getMaxUnlockedLevelId() {
     if (!this.levels.length) return 1;
-    if (this.journeyCompleted) return this.levels[this.levels.length - 1].id;
+    if (this.freeSelect || this.journeyCompleted) return this.levels[this.levels.length - 1].id;
     const next = this.levels.find(lvl => !this.stats[lvl.id]?.cleared);
     return next ? next.id : this.levels[this.levels.length - 1].id;
   }

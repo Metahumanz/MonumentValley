@@ -79,8 +79,7 @@ function launchChrome(chromePath, userDataDir) {
     '--window-size=1280,800',
     '--enable-webgl',
     '--use-gl=angle',
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
+    ...(process.env.MV_NATIVE_GL ? [] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
     'about:blank'
   ];
   const proc = spawn(chromePath, args, { stdio: ['ignore', 'pipe', 'pipe'] });
@@ -218,12 +217,41 @@ async function run() {
     await cdp.send('Page.enable');
     await cdp.send('Log.enable');
 
-    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/index.html` });
+    const home = `http://127.0.0.1:${port}/index.html`;
+    if (process.env.MV_ROOKERY) {
+      const { playRookery } = await import('./journey.mjs');
+      await playRookery(cdp,home+'?preview',process.env.MV_ROOKERY);
+      assert(!pageExceptions.length && !consoleErrors.length,
+        'Rookery errors: '+JSON.stringify({pageExceptions,consoleErrors}));
+      return;
+    }
+    // Exercise sequential unlocks before even visiting local free select.
+    if (process.env.MV_FINAL_PREVIEW || process.env.MV_JOURNEY) {
+      const { playJourney } = await import('./journey.mjs');
+      const preview = !!process.env.MV_FINAL_PREVIEW;
+      await playJourney(cdp, new URL(preview?'/?preview':'/?journey', home).href, process.env.MV_FINAL_PREVIEW||process.env.MV_JOURNEY,preview);
+      assert(!pageExceptions.length && !consoleErrors.length,
+        'Journey errors: ' + JSON.stringify({pageExceptions, consoleErrors}));
+      return;
+    }
+    await cdp.send('Page.navigate', { url: home + '?preview' });
+    for (let i=0; i<60; i++) {
+      if (await cdp.evalJs("!!document.querySelector('#level-modal.active .level-card')")) break;
+      await delay(100);
+    }
+    const last = await cdp.evalJs(`(() => {
+      const cards = document.querySelectorAll('#level-modal.active .level-card:enabled');
+      if (cards.length !== 10) return -1;
+      cards[9].click();
+      return window.gameInstance.currentLevel?.id;
+    })()`);
+    assert(last === 10, 'Local preview must open chapter ten from a fresh profile');
+    await cdp.send('Page.navigate', { url: home + '?journey' });
 
     // Wait for gameInstance + initial backdrop level
     let ready = false;
     for (let i = 0; i < 60; i++) {
-      ready = await cdp.evalJs('Boolean(window.gameInstance && window.gameInstance.builder && window.gameInstance.renderer)');
+      ready = await cdp.evalJs('Boolean(location.search === "?journey" && window.gameInstance && window.gameInstance.builder && window.gameInstance.renderer)');
       if (ready) break;
       await delay(100);
     }
@@ -264,9 +292,19 @@ async function run() {
     assert(curtainShown.curtainActive === true, 'Expected curtainActive === true');
     assert(curtainShown.inputLocked === true, 'Expected inputLocked === true during curtain');
 
+    // A player must first dismiss the curtain. A real keypress also wakes
+    // Web Audio on browsers that require activation. Keep the programmatic
+    // path for isolated render runs and the explicit cold-device stress test.
+    const coldTap = !!process.env.MV_COLD_TAP;
+    if (coldTap || process.env.MV_VIEWS || process.env.MV_BENCH || process.env.MV_PLAYBENCH || process.env.MV_INTERRUPTS) {
+      await cdp.evalJs('window.gameInstance.dismissCurtain()');
+    } else {
+      for (const type of ['keyDown','keyUp']) {
+        await cdp.send('Input.dispatchKeyEvent',{type,key:'Enter',code:'Enter'});
+      }
+    }
     const curtainDismissed = await cdp.evalJs(`(() => {
       const g = window.gameInstance;
-      g.dismissCurtain();
       return {
         curtainVisible: document.getElementById('chapter-curtain')?.classList.contains('visible'),
         curtainActive: g.curtainActive,
@@ -279,9 +317,31 @@ async function run() {
     assert(curtainDismissed.inputLocked === false, 'Expected inputLocked === false after dismiss');
     assert(curtainDismissed.hudHidden === false, 'Expected HUD visible after dismiss');
 
+    if (process.env.MV_INTERRUPTS) {
+      const { interruptInputs } = await import('./interruptions.mjs');
+      await interruptInputs(cdp,process.env.MV_INTERRUPTS);
+      assert(!pageExceptions.length && !consoleErrors.length,
+        'Interruption errors: ' + JSON.stringify({pageExceptions, consoleErrors}));
+      return;
+    }
+    if (process.env.MV_PLAYBENCH) {
+      const { playBenchmark } = await import('./benchmark.mjs');
+      await playBenchmark(cdp, process.env.MV_PLAYBENCH);
+      assert(!pageExceptions.length && !consoleErrors.length,
+        'Gameplay errors: ' + JSON.stringify({pageExceptions, consoleErrors}));
+      return;
+    }
+    if (process.env.MV_BENCH) {
+      const { benchmark } = await import('./benchmark.mjs');
+      await benchmark(cdp, process.env.MV_BENCH);
+      return;
+    }
+
     if (process.env.MV_VIEWS) {
       const { captureViews } = await import("./visual.mjs");
       await captureViews(cdp, process.env.MV_VIEWS);
+      assert(!pageExceptions.length && !consoleErrors.length,
+        'Visual test errors: ' + JSON.stringify({pageExceptions, consoleErrors}));
       return;
     }
 
@@ -289,12 +349,14 @@ async function run() {
     const peaks = await cdp.evalJs(`(async () => {
       const live = window.gameInstance.levelFlow.sound;
       const peaks = [];
-      for (const cue of ['playPathTap','playDetent']) {
+      for (const cue of ['playPathTap','playDetent','playStep','playTotemMove','playActTransition','playCrowSquawk']) {
         for (const muted of [false, true]) {
           const sound = new live.constructor();
           const ctx = new OfflineAudioContext(1, 13230, 44100);
           sound.ctx = ctx;
-          sound.masterGain = ctx.destination;
+          // Crow calls use the wet bus exclusively. Exercise both buses.
+          sound.muted = false;
+          sound.setupAudioGraph();
           sound.pendingAmbient = null;
           sound.muted = muted;
           sound[cue](1);
@@ -304,7 +366,7 @@ async function run() {
       }
       return peaks;
     })()`);
-    assert(peaks.every((p,i) => i % 2 ? p === 0 : p > 0.03 && p < 1), 'Invalid cue peaks: ' + peaks);
+    assert(peaks.every((p,i) => i % 2 ? p === 0 : p > (i===10 ? .001 : .03) && p < 1), 'Invalid cue peaks: ' + peaks);
 
     // c. Load all 10 levels (1..10) and check geometry stability
     const geoCounts = [];
@@ -353,6 +415,36 @@ async function run() {
       return null;
     })()`);
     assert(walkTarget !== null, 'Expected a walkable neighbor from startNodeId in Level 1');
+    const lastTap = await cdp.evalJs('window.gameInstance.levelFlow.sound._lastTap ?? null');
+    const audioBefore = await cdp.evalJs('window.gameInstance.levelFlow.sound.ctx?.state ?? null');
+    assert(coldTap ? audioBefore !== 'running' : audioBefore === 'running',
+      'Unexpected audio state before path click: '+audioBefore);
+    if (coldTap) await cdp.evalJs(`(()=>{
+      const s = window.gameInstance.levelFlow.sound;
+      const log = window.coldTrace = [];
+      let start;
+      const sample = tag => {
+        const c = s.ctx || s.preparedContext;
+        log.push([tag,Math.round(performance.now()-start),c?.state,c?.currentTime,
+          !!s.readyContext,!!s.resuming,!!s.pendingTap,s._lastTap]);
+      };
+      window.addEventListener('pointerdown',()=>{
+        start = performance.now();
+        sample('contact');
+      },{capture:true,once:true});
+      window.addEventListener('pointerdown',()=>{
+        sample('init');
+        s.ctx?.addEventListener('statechange',()=>sample('device'),{once:true});
+      },{once:true});
+      window.addEventListener('pointerup',()=>{
+        sample('tap');
+        const frame = () => {
+          sample('frame');
+          if (s.resuming && log.length<20) requestAnimationFrame(frame);
+        };
+        requestAnimationFrame(frame);
+      },{once:true});
+    })()`);
 
     await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: walkTarget.x, y: walkTarget.y });
     await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: walkTarget.x, y: walkTarget.y, button: 'left', clickCount: 1 });
@@ -372,8 +464,14 @@ async function run() {
     }
     assert(walked, `Expected Ida to walk to ${walkTarget.targetId} and record _levelSteps >= 1`);
 
-    assert(await cdp.evalJs('Number.isFinite(window.gameInstance.levelFlow.sound._lastTap)'),
-      'Path click should trigger the audio cue');
+    const audioTap = await cdp.evalJs(`(() => {
+      const s = window.gameInstance.levelFlow.sound;
+      return { state:s.ctx?.state, clock:s.ctx?.currentTime, tap:s._lastTap };
+    })()`);
+    if (coldTap) console.log('cold audio [event, elapsedMs, state, audioTime, prepared, resuming, pending, playedAt]',
+      JSON.stringify(await cdp.evalJs('window.coldTrace')));
+    assert(Number.isFinite(audioTap.tap) && audioTap.tap !== lastTap && audioTap.state === 'running',
+      'Path click should trigger the audio cue: ' + JSON.stringify(audioTap));
 
     // e. Mechanism interaction on Level 1: click must NOT trigger; real CDP drag must rotate
     const handleTarget = await cdp.evalJs(`(() => {
@@ -561,6 +659,7 @@ async function run() {
       const { createLevelContext } = await import('/src/systems/LevelFlow.js');
       const ctx = createLevelContext({
         effects: { spawnPulse: () => {} },
+        occupies: () => false,
         cameraRig: { reframe: () => {}, shiftAtmosphere: () => {}, getViewIndex: () => 0 },
         acts: { transition: () => {} }
       });
@@ -568,7 +667,7 @@ async function run() {
     })()`);
     assert(ctxCheck.frozen === true, 'Expected createLevelContext to return a frozen object');
     assert(
-      JSON.stringify(ctxCheck.keys) === JSON.stringify(['spawnPulse', 'reframe', 'shiftAtmosphere', 'transitionAct', 'getViewIndex']),
+      JSON.stringify(ctxCheck.keys) === JSON.stringify(['occupies', 'spawnPulse', 'reframe', 'shiftAtmosphere', 'transitionAct', 'getViewIndex']),
       `Expected exact 5 LevelContext keys, got ${JSON.stringify(ctxCheck.keys)}`
     );
 
