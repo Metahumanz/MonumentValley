@@ -867,40 +867,55 @@ const WATER_FRAG = `
   uniform float uOpacity;
   varying vec2 vUv;
   varying vec3 vWorld;
-  void main(){
-    float w1 = sin(vWorld.x * 1.15 + uTime * 0.55);
-    float w2 = sin(vWorld.z * 0.95 - uTime * 0.42);
-    float w3 = sin((vWorld.x + vWorld.z) * 0.62 + uTime * 0.34);
-    float w4 = cos((vWorld.x - vWorld.z) * 1.4 - uTime * 0.52);
+  uniform vec2 uShift;
+  uniform vec2 uNextShift;
+  uniform vec2 uNextCenter;
+  uniform vec3 uNextDeep;
+  uniform vec3 uNextShallow;
+  uniform float uPassage;
+
+  vec3 surface(vec2 point, vec2 center, vec3 deep, vec3 shallow) {
+    float w1 = sin(point.x * 1.15 + uTime * 0.55);
+    float w2 = sin(point.y * 0.95 - uTime * 0.42);
+    float w3 = sin((point.x + point.y) * 0.62 + uTime * 0.34);
+    float w4 = cos((point.x - point.y) * 1.4 - uTime * 0.52);
     float ripple = (w1 + w2 + w3 + w4 * 0.5) / 3.5;
     float band = smoothstep(-0.52, 0.90, ripple);
     float glint = smoothstep(0.68, 0.92, ripple);
-    float sheenBand = smoothstep(0.55, 0.96, sin((vWorld.x - vWorld.z) * 0.28 + uTime * 0.14));
+    float sheenBand = smoothstep(0.55, 0.96, sin((point.x - point.y) * 0.28 + uTime * 0.14));
 
-    vec3 col = mix(uDeep, uShallow, band * 0.105 + 0.18);
-    col = mix(col, min(uShallow * 1.18, vec3(1.0)), glint * 0.07 + sheenBand * 0.045);
+    vec3 col = mix(deep, shallow, band * 0.105 + 0.18);
+    col = mix(col, min(shallow * 1.18, vec3(1.0)), glint * 0.07 + sheenBand * 0.045);
     if (uSeaStyle > 1.5) {
-      // Sparse reflections anchored in world space. Each flickers at its own phase.
-      vec2 cell = vWorld.xz * 0.38;
+      // Sparse reflections anchored to the court. Each flickers at its own phase.
+      vec2 cell = point * 0.38;
       float seed = fract(sin(dot(floor(cell), vec2(37.21, 61.17))) * 4125.77);
       vec2 star = fract(cell) - vec2(0.2 + 0.6 * seed, 0.2 + 0.6 * fract(seed * 11.3));
       float blink = smoothstep(0.25, 1.0, sin(uTime * 1.4 + seed * 53.0));
       float spark = 1.0 - smoothstep(0.0, 0.037, length(star));
       col += vec3(0.53, 0.45, 0.32) * spark * blink * step(0.54, seed);
     } else if (uSeaStyle > 0.5) {
-      float crest = sin((vWorld.x + vWorld.z) * 3.4 + w4 * 0.52 - uTime * 0.63);
+      float crest = sin((point.x + point.y) * 3.4 + w4 * 0.52 - uTime * 0.63);
       float lace = smoothstep(0.94, 1.0, crest) * smoothstep(0.32, 0.72, ripple);
-      col = mix(col, uShallow, 0.34 * lace);
+      col = mix(col, shallow, 0.34 * lace);
     }
 
-    vec2 rel = vWorld.xz - uCenter;
+    vec2 rel = point - center;
     float dist = length(rel);
     float radialGlow = exp(-dist * 0.085) * 0.24;
-    col = mix(col, min(uShallow * 1.12, vec3(1.0)), radialGlow);
+    col = mix(col, min(shallow * 1.12, vec3(1.0)), radialGlow);
     float d = dist * 0.055;
-    col = mix(col, uShallow, clamp(d, 0.0, 0.36));
+    col = mix(col, shallow, clamp(d, 0.0, 0.36));
     float farBlend = smoothstep(16.0, 72.0, dist) * 0.72;
     col = mix(col, uHorizon, farBlend);
+    return col;
+  }
+  void main(){
+    vec3 col = surface(vWorld.xz - uShift, uCenter, uDeep, uShallow);
+    if (uPassage > 0.0) {
+      vec3 incoming = surface(vWorld.xz - uNextShift, uNextCenter, uNextDeep, uNextShallow);
+      col = mix(col, incoming, uPassage);
+    }
     gl_FragColor = vec4(col, uOpacity);
   }
 `;
@@ -915,7 +930,13 @@ export function water({ size = 30, deep = 0x2f9c96, shallow = 0x8fe2d8, opacity 
       uShallow: { value: new THREE.Color(shallow) },
       uHorizon: sharedAtmo.uFogColor,
       uSeaStyle: { value: 0 },
-      uCenter: { value: new THREE.Vector2(0, 0) },
+      uCenter: { value: new THREE.Vector2() },
+      uShift: { value: new THREE.Vector2() },
+      uNextShift: { value: new THREE.Vector2() },
+      uNextCenter: { value: new THREE.Vector2() },
+      uNextDeep: { value: new THREE.Color() },
+      uNextShallow: { value: new THREE.Color() },
+      uPassage: { value: 0 },
       uTime: timeUniform || { value: 0 },
       uOpacity: { value: opacity }
     },

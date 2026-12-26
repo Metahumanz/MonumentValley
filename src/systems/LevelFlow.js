@@ -267,7 +267,7 @@ export class LevelFlow {
     this.cameraRig.flyCameraTo(settleTarget, settleZoom * 1.05, 0);
     if (gen === this._levelGen) this.cameraRig.flyCameraTo(settleTarget, settleZoom, 520);
 
-    this.sound?.startAmbient(data.ambientFreq || 146.83, data.ambientMode || 'lydian');
+    this.sound?.startAmbient(data.ambientFreq || 146.83, data.ambientMode || 'lydian', data.id);
 
     const hasCurtainDom = this.callbacks.hasCurtainDom();
     const shouldShowCurtain = showCurtain !== undefined

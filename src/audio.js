@@ -1,9 +1,9 @@
-// Monument Valley — Harmonic Generative Sound & Music Engine
-// Pure Web Audio API synthesis inspired by Stafford Bawler & Obfusc:
-//   • Chapter-keyed evolving ambient pad progressions (slow breathing chords)
-//   • Generative celesta / harp motifs in the chapter's modal scale
-//   • Melodic marimba footsteps, pitched brass ratchet clicks, singing-bowl
-//     alignment chords, temple bronze switches, and sacred-geometry victory swells.
+// Original recorded loops and foley. Keep the Web Audio instruments for
+// responsive cold starts, unavailable media and pitch-linked puzzle cues.
+const SCORES = [
+  ['garden',0], ['garden',0], ['garden',18], ['dusk',3], ['garden',32],
+  ['dusk',15], ['dusk',0], ['garden',9], ['dusk',27], ['stars',18], ['stars',0]
+];
 
 // Shared by the victory harp and the ten speaking pipes in the last court.
 export const WIN_NOTES = Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
@@ -98,6 +98,9 @@ function* makeImpulse(rate, makeBuffer) {
 
 class SoundEngine {
   constructor() {
+    this.chapter = 1;
+    this.samples = new Map();
+    this.loading = new Map();
     this.ctx = null;
     this.muted = false;
     this.masterGain = null;
@@ -121,6 +124,48 @@ class SoundEngine {
     this.stepPattern = [0, 1, 2, 3, 4, 5, 4, 3, 2, 1];
     this.stepCursor = 0;
     this.rotateCursor = 0;
+  }
+
+  // The offline edition embeds the same MP3s as data URLs.
+  async prepareSamples(ctx, chapter = this.chapter) {
+    if (!ctx?.decodeAudioData) return;
+    const score = SCORES[chapter][0];
+    await Promise.all(['steps', 'gear', 'bell', 'passage-' + chapter, score].map(name => {
+      if (!this.loading.has(name)) {
+        const load = async () => {
+          const url = globalThis.mvAudio?.[name] ?? new URL('./sound/' + name + '.mp3', import.meta.url);
+          const response = await fetch(url);
+          if (!response.ok) throw Error(response.status);
+          const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+          this.samples.set(name, buffer);
+          if (name === SCORES[this.chapter][0] && this.ambientStarted && !this.scoreSource) {
+            this._launchAmbient(this.rootHz, this.modeName);
+          }
+        };
+        this.loading.set(name, load().catch(() => this.loading.delete(name)));
+      }
+      return this.loading.get(name);
+    }));
+  }
+
+  _sample(name, volume, rate = 1, offset = 0, length = Infinity) {
+    const buffer = this.samples.get(name);
+    if (!buffer) return false;
+    const ctx = this.ctx, now = ctx.currentTime;
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    const duration = Math.min(length, (buffer.duration - offset) / rate);
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(volume, now + .002);
+    gain.gain.setValueAtTime(volume, now + duration * .72);
+    gain.gain.linearRampToValueAtTime(0, now + duration);
+    src.connect(gain);
+    gain.connect(this.masterGain);
+    gain.connect(this.reverbInput);
+    src.start(now, offset);
+    src.stop(now + duration);
+    return true;
   }
 
   // A suspended realtime context never reaches scheduled stop times.
@@ -173,6 +218,7 @@ class SoundEngine {
       if (first && this.ctx) {
         if (this.readyContext !== this.ctx) this.setupAudioGraph();
         this.readyContext = null;
+        this.prepareSamples(this.ctx);
       }
       this._syncAmbient();
     } catch (_) {
@@ -276,6 +322,7 @@ class SoundEngine {
         try {
           if (!this.preparedContext) {
             const ctx = this.preparedContext = new AudioCtx();
+            this.prepareSamples(ctx);
             this.impulseBlocks = makeImpulse(ctx.sampleRate, ctx.createBuffer.bind(ctx));
           }
           // A busy renderer may never have an idle frame. On timeout,
@@ -362,6 +409,7 @@ class SoundEngine {
     const now = this.ctx.currentTime;
     if (now - this._lastTap < 0.065) return;
     this._lastTap = now;
+    if (this._sample('bell', .09, 1.45 + Math.min(8, distance || 0)*.035, 0, .16)) return;
     const pitch = this.noteHz(Math.min(3, Math.floor(distance / 2)), 2);
     this._strike(pitch * 1.03, pitch, 0.085, 0.24);
     this._strike(pitch * 2, pitch * 2, 0.021, 0.105, 0.012);
@@ -371,6 +419,7 @@ class SoundEngine {
     if (this.muted) return;
     this.init();
     if (!this._canSchedule()) return;
+    if (this._sample('gear', changed ? .22 : .13, 1.7, .875, .12)) return;
     this._strike(1450, 460, 0.055, 0.044, 0, 'triangle');
     this._strike(265, 104, changed ? 0.13 : 0.065, 0.115, 0.029);
   }
@@ -387,6 +436,8 @@ class SoundEngine {
     const weight = (this.stepCursor % 2 ? .86 : 1) * (surface === 'stair' ? .8 : 1);
     const deg = this.stepPattern[this.stepCursor % this.stepPattern.length];
     this.stepCursor++;
+    const rate = surface === 'wall' ? 1.19 : surface === 'stair' ? 1.1 : 1;
+    if (this._sample('steps', .22 * weight, rate + .018*(this.stepCursor%3), this.stepCursor%2 ? 0 : 1, .18)) return;
     const freq = this.noteHz(deg, 1) * (surface === 'wall' ? 1.5 : 1);
 
     // 1. Warm wooden body transient
@@ -427,6 +478,14 @@ class SoundEngine {
     if (this.muted) return;
     this.init();
     if (!this._canSchedule()) return;
+    if (this.samples.has('gear')) {
+      const now = this.ctx.currentTime;
+      if (now - (this.lastSlide ?? -1) >= .18) {
+        this.lastSlide = now;
+        this._sample('gear', .20, 1.05, .035, .24);
+      }
+      return;
+    }
 
     const now = this.ctx.currentTime;
     const deg = this.rotateCursor % 5;
@@ -463,6 +522,7 @@ class SoundEngine {
     if (this.muted) return;
     this.init();
     if (!this._canSchedule()) return;
+    if (this._sample('gear', .26, 1.03, .875, .4)) return;
 
     const now = this.ctx.currentTime;
     const degrees = [0, 2, 4, 7]; // Root, 3rd/4th, 5th, Octave+
@@ -494,6 +554,7 @@ class SoundEngine {
     if (this.muted) return;
     this.init();
     if (!this._canSchedule()) return;
+    if (this._sample('bell', .42)) return;
     const hz = this.noteHz(0, 2);
     this._strike(hz, hz, .15, 1.4);
     this._strike(hz*2.01, hz*2, .068, .8);
@@ -501,9 +562,15 @@ class SoundEngine {
   }
 
   playSwitch() {
+    // The garden changes scene by raising the two terraces in place.
+    if (this.chapter === 1) return this.playActTransition();
     if (this.muted) return;
     this.init();
     if (!this._canSchedule()) return;
+    if (this._sample('bell', .32, .82)) {
+      this._sample('gear', .28, .89, .875, .4);
+      return;
+    }
 
     const now = this.ctx.currentTime;
     const root = this.rootHz;
@@ -544,29 +611,22 @@ class SoundEngine {
     });
   }
 
-  // Mystical ascending crystal chime when Ida traverses a Portal Door
-  playPortal() {
+  // The three cues share the chapter's timbre. Separate slices keep a
+  // short door traversal or a route change from playing the full arrival.
+  _passageCue(offset, duration, volume) {
     if (this.muted) return;
     this.init();
     if (!this._canSchedule()) return;
+    if (this._sample('passage-' + this.chapter, volume, 1, offset, duration)) return;
 
-    const now = this.ctx.currentTime;
-    [0, 3, 5, 7].forEach((deg, idx) => {
-      const t0 = now + idx * 0.045;
-      const freq = this.noteHz(deg, 2);
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, t0);
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.linearRampToValueAtTime(0.055, t0 + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.00008, t0 + 1.2);
-      osc.connect(gain);
-      gain.connect(this.masterGain);
-      gain.connect(this.reverbInput);
-      osc.start(t0);
-      osc.stop(t0 + 1.25);
-    });
+    // Cold start or unavailable asset: a soft rising fifth without a bass sweep.
+    const pitch = this.noteHz(0, 2);
+    this._strike(pitch, pitch, .062, .34);
+    this._strike(pitch * 1.5, pitch * 1.5, .045, .42, Math.min(.18, duration / 4));
+  }
+
+  playPortal() {
+    this._passageCue(0, .78, .25);
   }
 
   // Soft musical woodwind call for Crow
@@ -609,6 +669,15 @@ class SoundEngine {
     if (this.muted) return;
     this.init();
     if (!this._canSchedule()) return;
+    if (this.samples.has('gear')) {
+      // One scrape per stroke. The stop already has its own latch sound.
+      const now = this.ctx.currentTime;
+      if (now - (this.lastGlide ?? -1) > .4) {
+        this.lastGlide = now;
+        this._sample('gear', .18, .86, .045, .55);
+      }
+      return;
+    }
 
     const now = this.ctx.currentTime;
     const f0 = this.noteHz(0, 0);
@@ -633,42 +702,8 @@ class SoundEngine {
     osc.stop(now + 0.35);
   }
 
-  // Grand multi-act transition swell + ascending modal shimmer
   playActTransition() {
-    if (this.muted) return;
-    this.init();
-    if (!this._canSchedule()) return;
-
-    const now = this.ctx.currentTime;
-    const gong = this.ctx.createOscillator();
-    const gongGain = this.ctx.createGain();
-    gong.type = 'sine';
-    gong.frequency.setValueAtTime(this.rootHz * 0.5, now);
-    gong.frequency.exponentialRampToValueAtTime(this.rootHz * 0.25, now + 1.1);
-    gongGain.gain.setValueAtTime(0.001, now);
-    gongGain.gain.linearRampToValueAtTime(0.125, now + 0.03);
-    gongGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.4);
-    gong.connect(gongGain);
-    gongGain.connect(this.masterGain);
-    gong.start(now);
-    gong.stop(now + 1.45);
-
-    [0, 2, 4, 7, 9].forEach((deg, idx) => {
-      const t0 = now + 0.09 + idx * 0.115;
-      const freq = this.noteHz(deg, 1);
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, t0);
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.linearRampToValueAtTime(0.06, t0 + 0.025);
-      gain.gain.exponentialRampToValueAtTime(0.00008, t0 + 1.9);
-      osc.connect(gain);
-      gain.connect(this.masterGain);
-      gain.connect(this.reverbInput);
-      osc.start(t0);
-      osc.stop(t0 + 2.0);
-    });
+    this._passageCue(1, 3, .32);
   }
 
   // Deep tidal ebb / flood resonance
@@ -702,6 +737,7 @@ class SoundEngine {
     if (this.muted) return;
     this.init();
     if (!this._canSchedule()) return;
+    if (this._sample('bell', .16, on ? 1.75 : 1.25, 0, .3)) return;
 
     const now = this.ctx.currentTime;
     const pair = on ? [2, 5] : [5, 2];
@@ -722,28 +758,8 @@ class SoundEngine {
     });
   }
 
-  // Crystalline 3-note triad when a Portal Router Prism shifts target
   playPrismShift() {
-    if (this.muted) return;
-    this.init();
-    if (!this._canSchedule()) return;
-
-    const now = this.ctx.currentTime;
-    [0, 4, 7].forEach((deg, idx) => {
-      const t0 = now + idx * 0.035;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(this.noteHz(deg, 2), t0);
-      gain.gain.setValueAtTime(0.0001, t0);
-      gain.gain.linearRampToValueAtTime(0.05, t0 + 0.014);
-      gain.gain.exponentialRampToValueAtTime(0.00008, t0 + 1.25);
-      osc.connect(gain);
-      gain.connect(this.masterGain);
-      gain.connect(this.reverbInput);
-      osc.start(t0);
-      osc.stop(t0 + 1.3);
-    });
+    this._passageCue(4.1, .44, .19);
   }
 
   // Sacred Geometry victory cascade: choir pad swell + modal harp arpeggio
@@ -751,6 +767,7 @@ class SoundEngine {
     if (this.muted) return;
     this.init();
     if (!this._canSchedule()) return;
+    this._sample('bell', .32, .68);
 
     const now = this.ctx.currentTime;
 
@@ -808,6 +825,7 @@ class SoundEngine {
     if (this.muted) return;
     this.init();
     if (!this._canSchedule()) return;
+    if (this._sample('gear', .27, .7, .875, .22)) return;
 
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -837,7 +855,9 @@ class SoundEngine {
    * If AudioContext is not yet created (before first user gesture), queues it
    * so music begins immediately upon the first click/tap/keypress.
    */
-  startAmbient(baseFreq = 146.83, mode = 'lydian') {
+  startAmbient(baseFreq = 146.83, mode = 'lydian', chapter = this.chapter) {
+    this.chapter = chapter;
+    this.prepareSamples(this.ctx ?? this.preparedContext);
     this.rootHz = baseFreq;
     this.modeName = MODES[mode] ? mode : 'lydian';
     this.scale = MODES[this.modeName];
@@ -868,6 +888,8 @@ class SoundEngine {
   }
 
   _launchAmbient(baseFreq, modeName) {
+    // A change of sky within one chapter must not restart the music.
+    if (this.scoreSource && this.scoreChapter === this.chapter && this._canSchedule()) return;
     this.stopAmbient();
     if (!this._canSchedule()) return;
 
@@ -883,6 +905,23 @@ class SoundEngine {
     bus.gain.linearRampToValueAtTime(1.0, now + 1.8);
     bus.connect(this.masterGain);
     this.ambientBus = bus;
+
+    const [scoreName, offset] = SCORES[this.chapter];
+    const buffer = this.samples.get(scoreName);
+    if (buffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      src.connect(bus);
+      bus.gain.cancelScheduledValues(now);
+      bus.gain.setValueAtTime(0, now);
+      bus.gain.linearRampToValueAtTime(.68, now + .95);
+      src.start(now, offset);
+      this.scoreSource = src;
+      this.scoreChapter = this.chapter;
+      this.ambientNodes.add(src);
+      return;
+    }
 
     // Subtle hall air texture (filtered noise floor for acoustic stillness)
     if (ctx.createBuffer) {
@@ -1089,6 +1128,7 @@ class SoundEngine {
   }
 
   stopAmbient() {
+    this.scoreSource = null;
     this.ambientStarted = false;
     this._ambientGen++;
     if (this.chordTimer) {

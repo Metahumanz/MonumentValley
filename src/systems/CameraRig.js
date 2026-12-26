@@ -422,6 +422,7 @@ export class CameraRig {
     // world target. Turning the camera must not swing the rider back.
     const left = ride && ride.start.clone().sub(from).dot(this.getCamRight());
     const path = this.crossing = {
+      get target() { return frame.target; },
       width: () => FRUSTUM * this.aspect / Math.min(fromZoom,toZoom),
       resize: () => {
         const offset = next.group.position.clone();

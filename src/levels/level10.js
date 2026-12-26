@@ -620,25 +620,24 @@ export const level10 = {
           tube(islands,gold,.26,.026,x,y+.01,z);
           tube(islands,key===id?ink:wood,.214,.032,x,y+.012,z);
         }
-        const layers=Array.from({length:3},()=>new THREE.Group());
+        // Keep the sea visible behind the final two tiles after the court vanishes.
+        const sea=c.group.children.find(part=>part.userData.isSea);
+        const waterY=sea.position.y;
+        sea.material.userData.lockWaterCenter=true;
+        const retreat=new THREE.Group();
         for(const part of [...c.group.children]){
-          if(part===islands || part.userData.isSea)continue;
-          const row=part.name.startsWith('ScenicVista')?2:spans.some(m=>part===m.group)?0:1;
-          layers[row].add(part);
+          if(part!==islands && !part.userData.isSea)retreat.add(part);
         }
-        for(const layer of layers){
-          c.group.add(layer);
-          layer.userData.pickDisabled=true;
-          layer.userData.noFrame=true;
-        }
+        c.group.add(retreat);
+        retreat.userData.pickDisabled=true;
+        retreat.userData.noFrame=true;
         for(const m of b.mechanisms)m.locked=true;
         new TWEEN.Tween({u:0}).to({u:1},2150).onUpdate(({u})=>{
-          layers.forEach((layer,i)=>{
-            const p=THREE.MathUtils.smoothstep(u,i*.14,.72+i*.14);
-            layer.position.y=-16*p;
-            layer.scale.y=1-.94*p;
-            if(p===1)layer.visible=false;
-          });
+          const p=THREE.MathUtils.smoothstep(u,0,1);
+          retreat.position.y=-16*p;
+          retreat.scale.y=1-.94*p;
+          sea.position.y=retreat.position.y+waterY*retreat.scale.y;
+          if(p===1)retreat.visible=false;
         }).onComplete(done).start();
       },
       puzzleState: () => [primed,voiced,coupled,summitArmed],

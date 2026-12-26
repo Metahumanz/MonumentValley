@@ -57,7 +57,7 @@ export async function captureViews(cdp, dir) {
       const frames = await cdp.evalJs(`(${motionFrames})(${id},${JSON.stringify(routes[id - 1])},${pointer},${probe},${movie},false,${!!process.env.MV_MOUSE},${!!process.env.MV_STROKES})`);
       if (movie) {
         writeFileSync(join(dir,id+'.json'),JSON.stringify(await cdp.evalJs('window.movieLog')));
-        const pcm = await cdp.evalJs(`(${renderCues})()`);
+        const pcm = await cdp.evalJs(`(${renderCues})(${id})`);
         writeFileSync(join(dir,id+'.pcm'),Buffer.from(pcm,'base64'));
       }
       if (probe) {
@@ -162,7 +162,7 @@ async function captureStride(cdp, dir) {
 // against the live renderer. Stop at each mechanism's first moving pose.
 // Synthesize the same game cues against the recorded frame clock.
 // Real time on a software renderer is unrelated to the simulated game time.
-async function renderCues() {
+async function renderCues(chapter) {
   const audio = new window.gameInstance.levelFlow.sound.constructor();
   const ctx = new OfflineAudioContext(1,window.movieLog.length*960,24000);
   let seconds = 0;
@@ -175,6 +175,12 @@ async function renderCues() {
   });
   audio.init = () => {};
   audio.setupAudioGraph();
+  await audio.prepareSamples(ctx, chapter);
+  audio.startAmbient(146.83, 'lydian', chapter);
+  if (!audio.scoreSource || !audio.samples.has('passage-' + chapter) || audio.samples.size < 5) throw Error('Missing audio assets for chapter '+chapter);
+  const end = ctx.length / ctx.sampleRate;
+  audio.masterGain.gain.setValueAtTime(.88, end - .55);
+  audio.masterGain.gain.linearRampToValueAtTime(0, end);
   for (const [t,method,args,root,scale] of window.movieCues) {
     seconds=t;
     audio.rootHz=root;
@@ -515,6 +521,11 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     // subsequent tap can recover from a missed landing and hide the miss.
     const crossing = /^act[12]?_portal$/.test(action);
     const act = g.activeAct + (crossing ? 1 : 0);
+    const vistas = crossing ? [act-1, act].map(key =>
+      g.builder.acts.get(key).group.getObjectByName('ScenicVista_'+key)) : [];
+    const seas = vistas.map(v => v.parent.children.find(o => o.userData.isSea));
+    const seaBases = seas.map(o => o.position.y);
+    let waterMix = 0;
     const headingError = () => Math.abs(Math.atan2(Math.sin(g.cameraRig.orbitAngle),Math.cos(g.cameraRig.orbitAngle)));
     let remaining = headingError();
     const landing = crossing ? g.levelRuntime.actEntries?.[act]?.entryNodeId ?? 'a'+act+'_entry' :
@@ -635,12 +646,36 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       g.syncMechanismHandles(false);
       if (walked && walked.at(-1)!==g.ida.currentTileId) walked.push(g.ida.currentTileId);
       if (crossing) {
+        // A compensating local offset pins the skyline while its court moves.
+        for (const vista of vistas) {
+          if (vista.position.lengthSq() > 1e-10) throw Error('Detached skyline at '+id+' '+action);
+        }
+        if (g.cameraRig.crossing) {
+          const [sea, dest] = seas;
+          const u = sea.material.uniforms;
+          if (!sea.visible || dest.visible || u.uPassage.value < waterMix)
+            throw Error('Water handoff at '+id+' '+action);
+          waterMix = u.uPassage.value;
+          const y = sea.parent.position.y + sea.position.y;
+          // A texture point and its court must project onto the same pixel.
+          [u.uShift.value, u.uNextShift.value].forEach((shift,i) => {
+            if ((i ? waterMix : 1-waterMix) === 0) return;
+            const delta = new THREE.Vector3(shift.x,y-seaBases[i],shift.y).sub(seas[i].parent.position);
+            if (delta.cross(g.cameraRig.getCamDir()).lengthSq() > 1e-10)
+              throw Error('Detached water at '+id+' '+action);
+          });
+        }
         const nextAngle=headingError();
         if (nextAngle>remaining+1e-5) throw Error('Camera doubled back at '+id+' '+action);
         remaining=nextAngle;
       }
       if (movie && n%2===1) record(action);
       const names = [];
+      if (id===10 && g.levelRuntime.withdrawn && g.inputLocked && !g.levelFlow.victoryFired) {
+        const tick = (age.get('withdraw') || 0)+1;
+        age.set('withdraw',tick);
+        if (tick%24===1) names.push('withdraw-'+tick);
+      }
       if (strokes && g.ida.nextTileId && /^(goal|toe|lip|sky_roof|gate_stone|keystone|db_tile|a2_db|sum_db|l1|gallery_end|reed_key_0)$/.test(g.ida.nextTileId)) {
         const key='contact-'+g.ida.nextTileId;
         const tick=(age.get(key)||0)+1;

@@ -2,7 +2,53 @@
 // courts have equal rates at mirrored points without a dead stop.
 const passageTime=t=>t*(.72+t*(.84-.56*t));
 
-// Multi-act visibility switching and isometric slide transitions.
+// Keep a single depth surface at the shared waterline. Project each
+// court's motion onto it along the orthographic view ray, so even sinking
+// and orbiting courts carry their reflections without a join or z-fighting.
+function blendScenery(prev, next, rig, crossing) {
+  const sea = prev?.group.children.find(o => o.userData.isSea);
+  const dest = next.group.children.find(o => o.userData.isSea);
+  const mat = sea && dest && sea.userData.waterMat;
+  const u = mat?.uniforms;
+  const startY = sea?.position.y;
+  if (mat) {
+    dest.visible = false;
+    mat.userData.lockWaterCenter = true;
+    u.uCenter.value.set(rig.cameraTarget.x, rig.cameraTarget.z);
+    u.uNextDeep.value.copy(dest.material.uniforms.uDeep.value);
+    u.uNextShallow.value.copy(dest.material.uniforms.uShallow.value);
+  }
+  const outgoing = prev?.group.getObjectByName('ScenicVista_' + prev.id);
+  const incoming = next.group.getObjectByName('ScenicVista_' + next.id);
+  return {
+    sample(p) {
+      if (outgoing) outgoing.userData.flightOpacity = 1 - p;
+      if (incoming) incoming.userData.flightOpacity = p;
+      if (!mat) return;
+      const y = THREE.MathUtils.lerp(startY, dest.position.y, p);
+      sea.position.y = y - prev.group.position.y;
+      const ray = rig.getCamDir();
+      const project = (shift, pos, base) => {
+        const depth = (y - base - pos.y) / ray.y;
+        shift.set(pos.x + depth * ray.x, pos.z + depth * ray.z);
+      };
+      project(u.uShift.value, prev.group.position, startY);
+      project(u.uNextShift.value, next.group.position, dest.position.y);
+      u.uNextCenter.value.set(crossing.target.x, crossing.target.z);
+      u.uPassage.value = THREE.MathUtils.smoothstep(p, 0, 1);
+    },
+    finish() {
+      if (outgoing) delete outgoing.userData.flightOpacity;
+      if (incoming) delete incoming.userData.flightOpacity;
+      if (!mat) return;
+      dest.visible = true;
+      sea.position.y = startY;
+      u.uShift.value.set(0, 0);
+      u.uPassage.value = 0;
+      delete mat.userData.lockWaterCenter;
+    }
+  };
+}
 
 export class ActDirector {
   constructor({ flow, ida, cameraRig, picker, input, effects = {}, callbacks = {}, sound } = {}) {
@@ -64,11 +110,6 @@ export class ActDirector {
     const sea = prev.group.children.find(o => o.userData.isSea);
     const waterOrigin = sea?.position.clone();
     const nextSea = next.group.children.find(o => o.userData.isSea);
-    const blend = sea && nextSea ? ['uDeep', 'uShallow'].map(key => {
-      const color = sea.userData.waterMat.uniforms[key].value;
-      return { color, from: color.clone(), to: nextSea.userData.waterMat.uniforms[key].value };
-    }) : [];
-    if (nextSea) nextSea.visible = false;
     prev.group.userData.noFrame = true;
     next.group.visible = true;
     next.group.userData.noFrame = false;
@@ -78,13 +119,7 @@ export class ActDirector {
     const crossing = rig.beginCrossing(builder,next,frameOpts,{start,end,breakwater:carrier.breakwater});
     const tint=rig.blendPassage(atmosphere,this.flow.currentLevel);
     const launch = carrier.launch;
-    const horizon = prev.group.getObjectByName('ScenicVista_' + this.flow.activeAct);
-    const arrival = next.group.getObjectByName('ScenicVista_' + toAct);
-    const origin = horizon?.position.clone();
-    // A shared skyline prevents a second moon rising with the incoming tower.
-    const fadeSky = horizon && arrival;
-    const arrivalOrigin = arrival?.position.clone();
-    if (horizon && arrival) arrival.visible = !!fadeSky;
+    const scenery = blendScenery(prev, next, this.cameraRig, crossing);
     // The two palaces pass beside one another. Sinking them through the
     // water left flags and domes floating after their walls had disappeared.
     const travel = u => Math.max(16,crossing.width()/2+12)*u;
@@ -115,18 +150,6 @@ export class ActDirector {
         prev.group.position.y = -9.5*depart;
         next.group.position.y = -9.5*arrive;
       }
-      if (sea) {
-        for (const { color, from, to } of blend) color.copy(from).lerp(to, flight);
-        sea.position.copy(waterOrigin).sub(prev.group.position);
-        if (nextSea) sea.position.y += (nextSea.position.y-waterOrigin.y)*flight;
-      }
-      if (horizon) horizon.position.copy(origin).sub(prev.group.position);
-      if (fadeSky) {
-        // Switch skies during the flight, never on the final docking frame.
-        horizon.userData.flightOpacity = 1 - THREE.MathUtils.smoothstep(t,.25,.51);
-        arrival.userData.flightOpacity = THREE.MathUtils.smoothstep(t,.51,.80);
-        arrival.position.copy(arrivalOrigin).sub(next.group.position);
-      }
       carrier.position.lerpVectors(start, end, flight);
       if (raft) {
         carrier.userData.spread?.(THREE.MathUtils.smoothstep(t,.30,.42) *
@@ -140,7 +163,6 @@ export class ActDirector {
         carrier.breakwater.position.y=-5.5*(1-THREE.MathUtils.smoothstep(t,.93,1));
         const waterline = THREE.MathUtils.lerp(waterOrigin.y, nextSea.position.y, flight);
         next.group.position.y = waterline - nextSea.position.y;
-        if (horizon) horizon.position.y += waterline - waterOrigin.y;
         carrier.position.y = THREE.MathUtils.lerp(start.y, waterline+.22, lower)
           + rise*dock + .022;
         carrier.position.z = THREE.MathUtils.lerp(start.z, end.z, flight);
@@ -154,6 +176,7 @@ export class ActDirector {
       this.ida.group.position.copy(carrier.position);
       rig.orbitAngle = angle * (1-flight);
       crossing.sample(flight,carrier.position);
+      scenery.sample(flight);
       if(!raft){
         rig.cameraTarget.y+=1.7*THREE.MathUtils.smoothstep(Math.min(clock,1-clock),0,.16);
         rig._syncCameraPose();
@@ -164,16 +187,8 @@ export class ActDirector {
       .onUpdate(({t}) => { if (gen === this.flow._levelGen) pose(t); })
       .onComplete(() => {
         if (gen !== this.flow._levelGen) return;
-        if (sea) sea.position.copy(waterOrigin);
-        for (const { color, from } of blend) color.copy(from);
         if (launch) launch.position.y = 0;
-        if (arrival) arrival.visible = true;
-        if (horizon) horizon.position.copy(origin);
-        if (fadeSky) {
-          arrival.position.copy(arrivalOrigin);
-          delete arrival.userData.flightOpacity;
-          delete horizon.userData.flightOpacity;
-        }
+        scenery.finish();
         (carrier.berth || next.group).add(carrier);
         rig.resetOrbit();
         this.setActImmediate(toAct);
@@ -200,17 +215,12 @@ export class ActDirector {
     next.group.userData.noFrame=false;
     const crossing=rig.beginCrossing(builder,next,frameOpts);
     const tint=rig.blendPassage(atmosphere,this.flow.currentLevel);
-    const sea=next.group.children.find(o=>o.userData.isSea);
-    if(sea)sea.visible=false;
-    const sky=next.group.getObjectByName('ScenicVista_'+toAct);
-    const oldSky=prev.group.getObjectByName('ScenicVista_'+this.flow.activeAct);
-    if(sky)sky.visible=true;
+    const scenery = blendScenery(prev, next, rig, crossing);
     const sections=carrier.userData.gallery;
     const valid=()=>gen===this.flow._levelGen;
     const pan=p=>{
       tint(p);
-      if(oldSky)oldSky.userData.flightOpacity=1-p;
-      if(sky)sky.userData.flightOpacity=p;
+      scenery.sample(p);
       crossing.sample(p);
       rig.cameraTarget.addScaledVector(offset,p);
       rig._syncCameraPose();
@@ -236,7 +246,7 @@ export class ActDirector {
     };
     const land=()=>{
       if(!valid())return;
-      if(sky)sky.visible=true;
+      scenery.finish();
       this.setActImmediate(toAct);
       crossing.sample(1);
       crossing.finish();
@@ -323,8 +333,6 @@ export class ActDirector {
       this.cameraRig.resetOrbit();
       const slideRight = this.cameraRig.getCamRight();
       const crossing = this.cameraRig.beginCrossing(curBuilder,next,frameOpts);
-      // Keep the two models close enough to share the frame. Moving the
-      // skyline with the outgoing model would sweep distant towers over Ida.
       const duration = passage ? 1560 : 1220;
       const rigDepth = new THREE.Vector3(-slideRight.z, 0, slideRight.x);
       const canal = passage === 'canal';
@@ -336,29 +344,9 @@ export class ActDirector {
         const runout = passage ? Math.max(0,viewW*.5+13-slideDist) : 0;
         return (slideDist+runout)*t;
       };
-      const horizon = prev?.group.getObjectByName('ScenicVista_' + fromAct);
-      const incoming = next.group.getObjectByName('ScenicVista_' + toAct);
-      const origin = horizon?.position.clone();
-      const incomingOrigin = incoming?.position.clone();
-      if (incoming) incoming.userData.flightOpacity = 0;
+      const scenery = blendScenery(prev, next, this.cameraRig, crossing);
+      scenery.sample(0);
       const startAngle = Math.atan2(Math.sin(fromAngle),Math.cos(fromAngle));
-
-      const prevSea = prev ? prev.group.children.find(c => c.userData && c.userData.isSea) : null;
-      const nextSea = next.group.children.find(c => c.userData && c.userData.isSea);
-      const prevSeaSaved = prevSea ? {
-        x: prevSea.position.x,
-        y: prevSea.position.y,
-        z: prevSea.position.z,
-        deep: prevSea.userData.waterMat.uniforms.uDeep.value.clone(),
-        shallow: prevSea.userData.waterMat.uniforms.uShallow.value.clone()
-      } : null;
-      const nextSeaTarget = nextSea ? {
-        y: nextSea.position.y,
-        deep: nextSea.userData.waterMat.uniforms.uDeep.value.clone(),
-        shallow: nextSea.userData.waterMat.uniforms.uShallow.value.clone()
-      } : null;
-
-      if (prevSea && nextSea) nextSea.visible = false;
 
       next.group.position.copy(slideRight).multiplyScalar(offset(1));
       next.group.updateMatrixWorld(true);
@@ -407,42 +395,14 @@ export class ActDirector {
             prev.group.position.y = -1.25*p;
             next.group.position.y = -1.25*(1-p);
           }
-          if (horizon) {
-            horizon.position.copy(origin).sub(prev.group.position);
-            horizon.userData.flightOpacity = 1-THREE.MathUtils.smoothstep(p,.12,.5);
-          }
-          if (incoming) {
-            incoming.position.copy(incomingOrigin).sub(next.group.position);
-            incoming.userData.flightOpacity = THREE.MathUtils.smoothstep(p,.5,.9);
-          }
-
-          if (prevSea && prevSeaSaved) {
-            prevSea.position.x = prevSeaSaved.x - (prev ? prev.group.position.x : 0);
-            prevSea.position.z = prevSeaSaved.z - (prev ? prev.group.position.z : 0);
-            if (nextSeaTarget) {
-              prevSea.position.y = THREE.MathUtils.lerp(prevSeaSaved.y, nextSeaTarget.y, p) - (prev?.group.position.y || 0);
-              prevSea.userData.waterMat.uniforms.uDeep.value.copy(prevSeaSaved.deep).lerp(nextSeaTarget.deep, slideObj.p);
-              prevSea.userData.waterMat.uniforms.uShallow.value.copy(prevSeaSaved.shallow).lerp(nextSeaTarget.shallow, slideObj.p);
-            }
-          }
+          scenery.sample(p);
         })
         .onComplete(() => {
           const doneBuilder = this.flow.builder;
           if (gen !== this.flow._levelGen || !doneBuilder) return;
-          if (prevSea && prevSeaSaved) {
-            prevSea.position.set(prevSeaSaved.x, prevSeaSaved.y, prevSeaSaved.z);
-            prevSea.userData.waterMat.uniforms.uDeep.value.copy(prevSeaSaved.deep);
-            prevSea.userData.waterMat.uniforms.uShallow.value.copy(prevSeaSaved.shallow);
-          }
-          if (horizon) horizon.position.copy(origin);
-          if (horizon) delete horizon.userData.flightOpacity;
-          if (incoming) {
-            incoming.position.copy(incomingOrigin);
-            delete incoming.userData.flightOpacity;
-          }
+          scenery.finish();
           if (passage) this.cameraRig.resetOrbit();
           crossing.finish();
-          if (nextSea) nextSea.visible = true;
           if (prev) {
             prev.group.visible = false;
             prev.group.userData.noFrame = true;

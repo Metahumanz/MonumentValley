@@ -319,7 +319,7 @@ export class GameApp {
       }
       for (const wm of builder.waterMeshes) {
         wm.uniforms.uTime.value = t * (builder.theme.breeze ?? 1);
-        if (wm.uniforms.uCenter) {
+        if (wm.uniforms.uCenter && !wm.userData.lockWaterCenter) {
           wm.uniforms.uCenter.value.set(this.cameraRig.cameraTarget.x, this.cameraRig.cameraTarget.z);
         }
       }

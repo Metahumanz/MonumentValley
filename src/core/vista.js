@@ -398,6 +398,7 @@ export function buildScenicVista(builder, {
     ornaments.push({anchor,rotor,sails,i});
   }
 
+  const facing = new THREE.Matrix4(), zero = new THREE.Vector3();
   const discOpacity = discMat.opacity, haloOpacity = haloMat.opacity;
   // ---- Animator: orient mist/celestial toward camera & fade foreground clusters ----
   builder.animators.push((t) => {
@@ -412,6 +413,8 @@ export function buildScenicVista(builder, {
     const camDir = typeof getCamDir === 'function'
       ? getCamDir()
       : new THREE.Vector3(1, 1, 1).normalize();
+    // World-space lookAt targets based on local positions tilt during slides.
+    facing.lookAt(camDir, zero, vista.up);
     const lenXZ = Math.hypot(camDir.x, camDir.z) || 1;
     const camX = camDir.x / lenXZ;
     const camZ = camDir.z / lenXZ;
@@ -476,7 +479,7 @@ export function buildScenicVista(builder, {
         b.baseY + Math.cos(t * 0.18 + b.phase) * 0.08,
         b.baseZ + driftRightZ * shift
       );
-      b.mesh.lookAt(b.mesh.position.x + camDir.x, b.mesh.position.y + camDir.y, b.mesh.position.z + camDir.z);
+      b.mesh.quaternion.setFromRotationMatrix(facing);
     }
 
     celestial.position.set(
@@ -484,7 +487,7 @@ export function buildScenicVista(builder, {
       waterY + 8.6 + Math.sin(t * 0.25) * 0.12,
       cz - camZ * celRadius
     );
-    celestial.lookAt(celestial.position.x + camDir.x, celestial.position.y + camDir.y, celestial.position.z + camDir.z);
+    celestial.quaternion.setFromRotationMatrix(facing);
   });
 
   return vista;

@@ -654,12 +654,13 @@ async function run() {
     assert(eventsResult.levelChanged && eventsResult.levelChanged.levelId === 1 && eventsResult.levelChanged.total === 10, 'Expected levelChanged detail { levelId: 1, total: 10 }');
     assert(eventsResult.titleScreenShown && eventsResult.titleScreenShown.summary && Array.isArray(eventsResult.titleScreenShown.summary.levels), 'Expected titleScreenShown detail.summary.levels');
 
-    // i. Frozen 5-method LevelContext contract
+    // i. Frozen LevelContext contract
     const ctxCheck = await cdp.evalJs(`(async () => {
       const { createLevelContext } = await import('/src/systems/LevelFlow.js');
       const ctx = createLevelContext({
         effects: { spawnPulse: () => {} },
         occupies: () => false,
+        walking: () => false,
         cameraRig: { reframe: () => {}, shiftAtmosphere: () => {}, getViewIndex: () => 0 },
         acts: { transition: () => {} }
       });
@@ -667,8 +668,8 @@ async function run() {
     })()`);
     assert(ctxCheck.frozen === true, 'Expected createLevelContext to return a frozen object');
     assert(
-      JSON.stringify(ctxCheck.keys) === JSON.stringify(['occupies', 'spawnPulse', 'reframe', 'shiftAtmosphere', 'transitionAct', 'getViewIndex']),
-      `Expected exact 5 LevelContext keys, got ${JSON.stringify(ctxCheck.keys)}`
+      JSON.stringify(ctxCheck.keys) === JSON.stringify(['occupies', 'walking', 'spawnPulse', 'reframe', 'shiftAtmosphere', 'transitionAct', 'getViewIndex']),
+      `Unexpected LevelContext keys: ${JSON.stringify(ctxCheck.keys)}`
     );
 
     assert(consoleErrors.length === 0, `Console errors observed: ${consoleErrors.join('; ')}`);
