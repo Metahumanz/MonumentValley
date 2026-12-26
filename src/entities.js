@@ -619,14 +619,14 @@ export class Ida {
    *  • Mid-walk redirection if the player taps a new destination while walking
    *  • Dynamic link validation before each step
    */
-  walkPath(steps, onEnter, onDone, graph = null, getViewSigns = null) {
+  walkPath(steps, onEnter, onDone, graph = null, getViewSigns = null, onBlocked = null) {
     if (!steps || steps.length < 2) {
       if (onDone) onDone();
       return false;
     }
 
     if (this.isMoving) {
-      this._pendingRequest = { steps, onEnter, onDone, graph, getViewSigns };
+      this._pendingRequest = { steps, onEnter, onDone, graph, getViewSigns, onBlocked };
       return true;
     }
 
@@ -673,6 +673,7 @@ export class Ida {
             steps = freshPath.map(id => ({ id, position: graph.pos(id).clone() }));
             onEnter = req.onEnter;
             onDone = req.onDone;
+            onBlocked = req.onBlocked;
             getViewSigns = req.getViewSigns || getViewSigns;
             i = 0;
           }
@@ -702,6 +703,7 @@ export class Ida {
           return;
         }
         finish(false);
+        onBlocked?.(curStep.id,nextStep.id);
         return;
       }
 
@@ -1161,12 +1163,6 @@ export class Ida {
     this.stopImmediate({ keepFacing: true });
     this._celebrating = true;
     sound.playWin();
-    const t1 = new TWEEN.Tween(this.hatRig.position)
-      .to({ y: 0.30 }, 700)
-      .onUpdate(({ y }) => this._fadeBrimShadow(THREE.MathUtils.smoothstep(y, .10, .22)))
-      .easing(TWEEN.Easing.Back.Out)
-      .start();
-    // The crown clears the lifted hat before the body floats off the dais.
     if (artifact) {
       artifact.userData.rise = 0;
       this._activeTweens.push(new TWEEN.Tween(artifact.userData)
@@ -1182,7 +1178,7 @@ export class Ida {
       .to({ y: this.group.rotation.y + Math.PI * 2.5 }, 1800)
       .easing(TWEEN.Easing.Quadratic.InOut)
       .start();
-    this._activeTweens.push(t1, t2, t3);
+    this._activeTweens.push(t2, t3);
   }
 }
 

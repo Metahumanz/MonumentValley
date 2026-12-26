@@ -32,11 +32,15 @@ export class WalkGraph {
     this.refresh();
   }
 
-  isNodeActive(node) {
+  isNodeStructural(node) {
     if (!node || node.owner?.inTransit) return false;
-    if (this.blocked.has(node.id) || this.occupants.has(node.id)) return false;
+    if (this.blocked.has(node.id)) return false;
     if (this.activeAct && node.act && node.act !== this.activeAct) return false;
     return true;
+  }
+
+  isNodeActive(node) {
+    return this.isNodeStructural(node) && !this.occupants.has(node.id);
   }
 
   // Use the live structural edges even when the starting tile is held
@@ -203,10 +207,10 @@ export class WalkGraph {
       const list = [...this.nodes.values()];
       for (let i = 0; i < list.length; i++) {
         const a = list[i];
-        if (!this.isNodeActive(a)) continue;
+        if (!this.isNodeStructural(a)) continue;
         for (let j = i + 1; j < list.length; j++) {
           const b = list[j];
-          if (!this.isNodeActive(b)) continue;
+          if (!this.isNodeStructural(b)) continue;
           if (a.act && b.act && a.act !== b.act) continue;
           if (a.neighbors.has(b.id)) continue;
           const dx = Math.abs(a.position.x - b.position.x);

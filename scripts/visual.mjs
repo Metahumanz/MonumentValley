@@ -196,7 +196,6 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
   }
   g.loadLevel(id, {showCurtain: false});
   if (!live) g.levelFlow._fx.clearTimers();
-  if(g.levelFlow.album)await g.levelFlow.album.ready;
   const next = () => new Promise(requestAnimationFrame);
   if (live) await new Promise(resolve => setTimeout(resolve, 1200));
   const frames = [], seen = new Set(), age = new Map();
@@ -223,17 +222,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     const actor = g.ida.group;
     const screen = g.worldToScreen(actor.position);
     const up = new THREE.Vector3(0,1,0).applyQuaternion(actor.quaternion);
-    const album=g.levelFlow.album?.canvas;
-    let shot=canvas;
-    if(album?.isConnected && album.width){
-      shot=document.createElement('canvas');
-      shot.width=canvas.width;shot.height=canvas.height;
-      const pen=shot.getContext('2d');
-      pen.drawImage(canvas,0,0);
-      pen.globalAlpha=Number(album.style.opacity);
-      pen.drawImage(album,0,0,shot.width,shot.height);
-    }
-    window.saveMovieFrame(JSON.stringify([id,log.length,shot.toDataURL('image/jpeg',.91).split(',')[1]]));
+    window.saveMovieFrame(JSON.stringify([id,log.length,canvas.toDataURL('image/jpeg',.91).split(',')[1]]));
     log.push([action,g.ida.currentTileId,screen.x,screen.y,up.y,g.cameraRig.camera.zoom,
       ...g.cameraRig.cameraTarget.toArray(),...actor.quaternion.toArray(),g.activeAct]);
   }
@@ -556,6 +545,23 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
         throw Error('Orbit did not settle at '+action+' in chapter '+id);
       }
     }
+    if(id===6){
+      const tokens=route.split(' '), nextAction=tokens[step-1], previousAction=tokens[step-3];
+      let dest={'#side_span':'span_tip','-outer':'outer_deck','#outer':'seal'}[action];
+      if(action.endsWith('choir'))dest='choir_deck';
+      if(previousAction==='act2_portal')dest='bow';
+      if(nextAction==='bow')dest='anchor';
+      const observe=dest==='seal'?85:dest==='outer_deck'?55:action==='belfry_deck'?34:0;
+      const aim={sun_hub:['sun',1],east_deck:['sun',0],moon_hub:['moon',0],spire_deck:['moon',1]}[action];
+      for(let i=0;i<1000;i++){
+        const ready=!aim||mechanisms.find(m=>m.id===aim[0]).stepIndex%2===aim[1];
+        if(i>=observe&&ready&&!mechanisms.some(m=>m.inTransit)&&(!dest||g.levelRuntime.footing()===dest))break;
+        if(live){await new Promise(resolve=>setTimeout(resolve,40));continue;}
+        window.motionTick();window.motionTick();time+=.04;
+        if(movie)record('observe');else g._onFrame(time,.04);
+      }
+      if(dest&&g.levelRuntime.footing()!==dest)throw Error('No crossing to '+dest);
+    }
     const aroundCorner = id===4 && action==='lift_b_top' && g.ida.currentTileId==='belf_1';
     const walked = aroundCorner ? ['belf_1'] : null;
     phase = action.startsWith('@') ? 'orbit' : /^[#-]/.test(action) ? 'mechanism' : 'walk';
@@ -563,7 +569,7 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       const [name, station] = action.slice(1).split(':');
       const m = mechanisms.find(m => m.id === name);
       if ((movie || live) && id===6) {
-        // Close the crossing only after the sentry has reached the pressure plate.
+        // Allow an ongoing step across a moving seam to land before replay.
         const ready = () => g.input.canOperateMechanism(m);
         for (let i=0;i<200 && !ready();i++) {
           if (live) { await new Promise(resolve=>setTimeout(resolve,40)); continue; }
@@ -575,7 +581,8 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
       if (pointer) {
         control = m;
         stop = await drag(m, action, station);
-      } else if (station !== undefined) m.goTo(Number(station));
+      } else if (station !== undefined && m.positions) m.step(Number(station)-m.index);
+      else if (station !== undefined) m.goTo(Number(station));
       else m.step(action[0] === '-' ? -1 : 1);
     }
     else if (action.startsWith('@')) {
@@ -721,10 +728,6 @@ export async function motionFrames(id, route, pointer, probe, movie, live=false,
     }
     if (/^[#@-]/.test(action) || /^act[12]?_portal$/.test(action)) stroke('dock');
     if (movie) record(action,0);
-    if (probe && id===6 && action==='sh_e') {
-      for(let i=0;i<300;i++){window.motionTick();time+=.02;g.levelRuntime.update(time,.02);}
-      if(!g.builder.graph.blocked.has('hold_plate')) throw Error('Crow abandoned its roost');
-    }
     if(probe && ['top_w','crown_bar0'].includes(action)){
       const bridge=mechanisms.find(m=>m.id===(id===4?'top_arm':'crown_bar'));
       const p=g.worldToScreen(g.builder.graph.pos(action));
@@ -790,11 +793,8 @@ async function captureActors(cdp, dir) {
         for(let i=0;i<500 && g.ida.currentTileId!=='west_app';i++) tick();
         window.subject = g.ida.group;
       } else if (${id} === 6) {
-        g.tapTile('plate');
-        settle();
-        g.builder.mechanisms.find(m=>m.id==='east_shuttle').step();
-        window.subject = g.builder.acts.get(1).group.children.find(o=>o.name==='Crow' && o.position.z===6);
-        for(let i=0;i<1000 && window.subject.position.z===6;i++) tick();
+        window.subject = g.builder.group.children.find(o=>o.name==='Crow');
+        for(let i=0;i<15;i++) g.levelRuntime.update(i*.04,.04);
       } else {
         g.tapTile('totem_top');
         settle();

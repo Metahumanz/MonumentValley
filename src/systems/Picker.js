@@ -146,7 +146,7 @@ export class Picker {
   pickBody(builder, activeAct, hit) {
     let best = null;
     for (const m of builder.mechanisms || []) {
-      if (m.locked || m._handleHidden || !m.beginDrag || (activeAct && m.act && m.act !== activeAct)) continue;
+      if (m.automatic || m.locked || m._handleHidden || !m.beginDrag || (activeAct && m.act && m.act !== activeAct)) continue;
       const root = m.leaf || m.group;
       if (!root?.visible || !this.isPickerActive({object:root}, activeAct)) continue;
       const solid = this.raycaster.intersectObject(root,true).find(h =>

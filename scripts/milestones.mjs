@@ -4,7 +4,7 @@ export const milestones = [
   'seal_1 bell_seal prism_btn lift_seal sum_db north_lift_top goal',
   'lift_a_top arcade_walk east_seal clutch_tile keystone top_c goal',
   'bell_seal act_portal a2_mid a2_clutch idler_1 idler_2 a2_opt a2_top goal',
-  'plate west5 west2 gate_stone rf_c act_portal a2_la_tile a2_m3 dv_c a2_west_hub a2_bf_c goal',
+  'gallery causeway approach elbow_c west_deck belfry_deck sky_c counterspan_deck sky_walk act_portal porch sun_hub sun_lip east_deck fork_hub wing_key far_deck moon_lip moon_hub spire_deck act2_portal quay quay_mid quay_end stern bow crane_deck horn_hub cliff_key ridge_deck crown_walk crown_lip vane_hub goal',
   'shrine_seal e_roof_s nw_tower act_portal west_shrine e_top1 north_terrace act2_portal a3_west_shrine a3_east_shrine a3_wr_3 a3_roof_key goal',
   'high_seal plate act_portal fb_tile tide_toggle dry_2 dry_1 core_seal buoy_gate ca_c core_lift_top goal',
   'wall_e_seal west_wall_seal act_portal a2_wall_clutch ob_c a2_top act2_portal a3_cube_face a3_as_c a3_wall_seal a3_wu1 a3_spire_roof a3_spire_n a3_north_pier goal',
@@ -13,6 +13,7 @@ export const milestones = [
 
 // Count a second use of a landing even when the first use is a milestone.
 export const revisits = {
+  6: [['wing_key','far_deck','fork_hub'],['cliff_key','ridge_deck','horn_hub']],
   10: [['reed_key_0','summit_top','north_seal']]
 };
 
@@ -23,6 +24,7 @@ export const returnStrokes = {
   1: [['plate1','plate2','balance_pier']],
   2: [['high_w1','slide_high','dual_slider']],
   3: [['bell_seal','prism_btn','prism_slide']],
+  6: [['belfry_deck','sky_c','belfry'],['belfry_deck','counterspan_deck','sky_turn']],
   7: [
     ['west_shrine','north_terrace','west_wing2'],
     ['a3_west_shrine','a3_east_shrine','a3_east_wing'],

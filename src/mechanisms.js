@@ -414,7 +414,7 @@ class MechanismBase {
     const worldPos = new THREE.Vector3(x, y, z).add(this.group.position);
     this.b.graph.addNode(nodeId, worldPos, { act: this.act, normal: localNormal }).owner = this;
     // 'both' = tap to walk onto it, drag to work the mechanism
-    if (opts.gimbal) {
+    if (opts.gimbal || this.automatic) {
       this.b.pickers.push({ object, kind: 'tile', ref: object, act: this.act });
     } else {
       this.b.pickers.push({ object, kind: 'both', ref: object, mechanism: this, act: this.act });
@@ -515,6 +515,7 @@ export class Rotator extends MechanismBase {
     super(opts);
     this.dragMode = 'rotate';
     this.axis = opts.axis || 'y';
+    this.automatic = !!opts.automatic;
     this.carryGravity = !!opts.carryGravity;
     this.steps = opts.steps || 4;
     this.stepIndex = opts.initialStep || 0;
@@ -526,7 +527,7 @@ export class Rotator extends MechanismBase {
     this.dragDelta = 0;
     this._lastNotch = this.stepIndex;
 
-    if (opts.dial !== false) {
+    if (!this.automatic && opts.dial !== false) {
       const radius = opts.dialRadius || 0.38;
       const spin = new THREE.Group();
       this.spin = spin;
@@ -611,7 +612,7 @@ export class Rotator extends MechanismBase {
   get snapAngle() { return (Math.PI * 2) / this.steps; }
 
   beginDrag() {
-    if (this.inTransit || this.locked || this.dragging) return;
+    if (this.automatic || this.inTransit || this.locked || this.dragging) return;
     this.dragging = true;
     this.dragAnchor = this.angle;
     this.turn = turnDrag(0, this.snapAngle, this.steps);

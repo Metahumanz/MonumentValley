@@ -42,9 +42,7 @@ export function browserRoutes(detours, reverse) {
       ['#top_arm t1', '#top_arm top_w top_c t1'],
       ['clutch_tile lift_a_top @1 m3 @0 #lift_b', 'clutch_tile #lift_b belf_1 @1 lift_b_top lift_a_top m3 lift_a_top m3 @0 -lift_b #lift_b']);
     routes[4] = reroute(routes[4], ['gb_c', 'gb_c #gear_b -gear_b']);
-    routes[5] = reroute(routes[5],
-      ['#a2_diverter -a2_diverter', '#a2_diverter #a2_diverter -a2_diverter -a2_diverter'],
-      ['west5', 'west5 #rook_pillar -rook_pillar']);
+    routes[5] = reroute(routes[5], ['-elbow #side_span', '#elbow -elbow -elbow #side_span']);
     routes[6] = reroute(routes[6],
       ['#west_wall', '#west_wall -west_wall #west_wall'],
       ['act2_portal a3_center_n', 'act2_portal a3_court_e a3_court_w a3_center_n'],

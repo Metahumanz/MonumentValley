@@ -97,7 +97,7 @@ export class InputController {
   }
 
   setActiveMechanism(m) {
-    if (m && !m.locked) this.activeMechanism = m;
+    if (m && !m.automatic && !m.locked) this.activeMechanism = m;
   }
 
   _setHoveredHandle(mech) {
@@ -112,7 +112,7 @@ export class InputController {
   }
 
   canOperateMechanism(mech) {
-    if (!mech || mech.locked || mech.inTransit || mech._shaking) return false;
+    if (!mech || mech.automatic || mech.locked || mech.inTransit || mech._shaking) return false;
     const { ida } = this.getContext();
     return !(mech.isBlockedByRider && mech.isBlockedByRider(ida && ida.currentTileId, ida && ida.isMoving, ida && ida.nextTileId));
   }

@@ -1,6 +1,5 @@
 // Level lifecycle, walking orchestration, orbit viewpoint sync, victory, and subtree disposal.
 
-import { prepareAlbum } from '../ui/Album.js';
 import { Builder, prepareRigidParts } from '../core/builder.js';
 import { setAtmosphere } from '../core/materials.js';
 import { buildScenicVista } from '../core/vista.js';
@@ -14,9 +13,9 @@ export { disposeSubtree };
 /**
  * Narrow, frozen LevelContext exposed to level modules.
  */
-export function createLevelContext({ effects, cameraRig, acts, occupies }) {
+export function createLevelContext({ effects, cameraRig, acts, occupies, walking }) {
   return Object.freeze({
-    occupies,
+    occupies, walking,
     spawnPulse: effects.spawnPulse,
     reframe: cameraRig.reframe,
     shiftAtmosphere: cameraRig.shiftAtmosphere,
@@ -168,6 +167,7 @@ export class LevelFlow {
     });
 
     const ctx = createLevelContext({
+      walking: () => this.ida.isMoving,
       occupies: id => this.ida.currentTileId === id || this.ida.nextTileId === id,
       effects: {
         spawnPulse: (pos, color, opts) => this.spawnPulse(pos, color, opts)
@@ -207,7 +207,6 @@ export class LevelFlow {
       if (o.userData && o.userData.compassRing) this.builder.compassRings.push(o);
     });
 
-    if(this.levelRuntime.withdraw)this.album=prepareAlbum(levels);
     const rotatable = this.isRotatable();
     this.cameraRig.setRotatable(rotatable);
     const vistaOpts = {
@@ -295,8 +294,6 @@ export class LevelFlow {
   }
 
   teardownLevel() {
-    this.album?.dispose();
-    this.album=null;
     this._levelGen++;
     this.activeAct = 0;
     this.callbacks.dismissCurtain({ silent: true });
@@ -383,7 +380,8 @@ export class LevelFlow {
           }
         },
         graph,
-        () => this.cameraRig.getViewSigns()
+        () => this.cameraRig.getViewSigns(),
+        (from,to) => this.levelRuntime.challenge?.(from,to,this.ida)
       );
     };
 
@@ -455,9 +453,7 @@ export class LevelFlow {
       });
       this.callbacks.setInputLocked(false);
     };
-    if(this.album){
-      new TWEEN.Tween({}).to({},1450).onComplete(()=>this.album?.play(finish)).start();
-    }else this.victoryTimer=setTimeout(finish,1450);
+    this.victoryTimer=setTimeout(finish,1450);
   }
 
   nextLevel() {

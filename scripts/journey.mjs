@@ -26,19 +26,6 @@ function plan(action) {
   const [name,station] = action.slice(1).split(':');
   const m = g.builder.mechanisms.find(m=>m.id===name);
   if (!g.input.canOperateMechanism(m)) return null;
-  // Verify each delivery stays put until the next player action.
-  let patrol;
-  if (g.currentLevel.id===6) {
-    if (action==='-east_shuttle') patrol = ['hold_plate',true];
-    if (action==='-rook_pillar') patrol = ['pil_low_n',false];
-    if (action==='-a2_lift_a') patrol = ['a2_lb_tile',false];
-    if (name==='a2_diverter') {
-      const [bird] = g.levelRuntime.puzzleState().at(-2);
-      if (m.stepIndex===2 && bird!=='north_roost') patrol = ['dv_c',true];
-      if (m.stepIndex===1 && bird==='a2_south_hold') patrol = ['a2_south_hold',true];
-    }
-    if (patrol && graph.blocked.has(patrol[0])!==patrol[1]) return null;
-  }
   const grip = m._viewHidden ? g.builder.pickers.find(p=>p.mechanism===m && p.kind==='handle' &&
     !p.faceOnly && !p.opaque && p.object.visible && !p.object.userData.pickDisabled)?.object : m.handle;
   if (!grip && !m.stations) return null;
@@ -65,20 +52,7 @@ function plan(action) {
   const room = (at,delta,extent) => !delta ? Infinity :
     (delta>0 ? extent-1-at : at)/Math.abs(delta);
   const travel = Math.min(scale,room(x,dx,innerWidth),room(y,dy,innerHeight));
-  return {x,y,dx:dx*travel,dy:dy*travel,grip:name,stop,patrol};
-}
-
-// A long pause must preserve the delivered bird and the open route.
-function observePatrol(grip, tile) {
-  const g = window.gameInstance;
-  const mechanism = g.builder.mechanisms.find(m=>m.id===grip);
-  if (!g.input.canOperateMechanism(mechanism)) return null;
-  return {
-    occupied:g.builder.graph.blocked.has(tile),
-    birds:g.levelRuntime.puzzleState().slice(-2).map(([cell])=>cell),
-    player:g.ida.currentTileId, stop:mechanism.stepIndex ?? mechanism.index,
-    time:performance.now()
-  };
+  return {x,y,dx:dx*travel,dy:dy*travel,grip:name,stop};
 }
 
 function snapshot() {
@@ -89,13 +63,13 @@ function snapshot() {
     id:g.currentLevel.id, act:g.activeAct, tile:g.ida.currentTileId,
     view:g.cameraRig.viewIndex, curtain:g.curtainActive, title:g.isOnTitleScreen,
     busy:g.inputLocked || g.ida.isMoving || g.cameraRig.isOrbiting ||
-      g.builder.mechanisms.some(m=>m.inTransit || m.isBusy),
+      g.builder.mechanisms.some(m=>m.inTransit || m.isBusy) || !!g.input._queuedRiderDrag,
     tweens:TWEEN.getAll().length, won:g.levelFlow.victoryFired,
-    audio:audio?.state, clock:audio?.currentTime
+    audio:audio?.state, clock:audio?.currentTime, hatY:g.ida.hatRig.position.y, withdrawn:!!g.levelRuntime.withdrawn
   };
 }
 
-export async function playJourney(cdp,url,dir) {
+export async function playJourney(cdp,url,dir,previewFinal=false) {
   const touch = !!process.env.MV_TOUCH;
   let [width,height] = (process.env.MV_VIEWPORT || (touch?'844x390':'938x702')).split('x').map(Number);
   assert.ok(Number.isInteger(width) && width>0 && Number.isInteger(height) && height>0);
@@ -137,7 +111,7 @@ export async function playJourney(cdp,url,dir) {
     if (grip) {
       const hit = await until('contact '+grip,()=>read(`(()=>{
         const g=window.gameInstance.input.gesture;
-        return g && {picked:g.mechanism?.id};
+        return g && {picked:(g.mechanism||g.blockedMechanism)?.id};
       })()`));
       const { picked } = hit;
       assert.equal(picked,grip,'Pickup at '+[x,y]+' expected '+grip+' got '+picked);
@@ -188,12 +162,12 @@ export async function playJourney(cdp,url,dir) {
   }
   const pad = n=>String(n).padStart(2,'0');
   let checkpoint = 'title';
-  const delayed = new Set();
   try {
     await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:touch});
     if (touch) await cdp.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:5});
     await cdp.send('Page.navigate',{url});
-    await title();
+    if(previewFinal)await until('preview menu',()=>read("!!document.querySelector('#level-modal.active .level-card')"));
+    else await title();
     const viewport = await read("({width:innerWidth,height:innerHeight,coarse:matchMedia('(pointer:coarse)').matches})");
     console.log('journey device',viewport);
     assert.equal(viewport.width,width);
@@ -201,11 +175,11 @@ export async function playJourney(cdp,url,dir) {
     if (touch) assert.ok(viewport.coarse);
     const fresh = await summary();
     assert.equal(fresh.clearedCount,0);
-    assert.equal(fresh.maxUnlockedLevelId,1);
+    assert.equal(fresh.maxUnlockedLevelId,previewFinal?10:1);
     await wait(850);
     await capture('00-title');
-    await button('#btn-start-journey');
-    for (let id=1;id<=routes.length;id++) {
+    await button(previewFinal?'#level-grid .level-card:nth-child(10)':'#btn-start-journey');
+    for (let id=previewFinal?10:1;id<=routes.length;id++) {
       const prefix = pad(id)+'-';
       checkpoint = prefix+'curtain';
       await until(checkpoint,async()=>{
@@ -222,30 +196,18 @@ export async function playJourney(cdp,url,dir) {
       let step=0,act=start.act;
       for (const action of routes[id-1].split(' ')) {
         checkpoint = prefix+pad(++step)+'-'+action.replace(/:/g,'-');
+        if(id===6){
+          const tokens=routes[5].split(' '), next=tokens[step];
+          let dest={'#side_span':'span_tip','-outer':'outer_deck','#outer':'seal'}[action];
+          if(action.endsWith('choir'))dest='choir_deck';
+          if(tokens[step-2]==='act2_portal')dest='bow';
+          if(next==='bow')dest='anchor';
+          const aim={sun_hub:['sun',1],east_deck:['sun',0],moon_hub:['moon',0],spire_deck:['moon',1]}[action];
+          if(aim)await until(checkpoint,()=>read(`window.gameInstance.builder.mechanisms.some(m=>m.id==='${aim[0]}'&&m.stepIndex%2===${aim[1]}&&!m.inTransit)`));
+          if(dest)await until(checkpoint,()=>read(`window.gameInstance.levelRuntime.footing()===${JSON.stringify(dest)}`));
+        }
         const target = ()=>read(`(${plan})(${JSON.stringify(action)})`);
         let point = await until(checkpoint,target);
-        if (process.env.MV_LATE_PATROL && point.patrol) {
-          const [tile,occupied] = point.patrol;
-          const trail = [];
-          for (const phase of ['ready','later']) {
-            if (phase==='later') await wait(3500);
-            const key = checkpoint+'-'+phase;
-            const row = await until(key,async()=>{
-              const s = await read(`(${observePatrol})(${JSON.stringify(point.grip)},${JSON.stringify(tile)})`);
-              return s && s.occupied===occupied && s;
-            });
-            trail.push(row);
-            appendFileSync(file('patrol.jsonl'),JSON.stringify({key,tile,...row})+'\n');
-            await capture(key);
-          }
-          for (const row of trail) {
-            assert.deepEqual(row.birds,trail[0].birds);
-            assert.equal(row.stop,trail[0].stop);
-            assert.equal(row.player,trail[0].player);
-          }
-          delayed.add(tile);
-          point = await until(checkpoint,target);
-        }
         await gesture(point);
         const end = await until(checkpoint,async elapsed=>{
           const s = await state();
@@ -264,6 +226,23 @@ export async function playJourney(cdp,url,dir) {
         assert.equal(end.act,act+Number(/^act[12]?_portal$/.test(action)),checkpoint);
         if (point.landing) assert.equal(end.tile,point.landing,checkpoint);
         if (point.grip) assert.equal(end.stop,point.stop,checkpoint);
+        if(id===10&&action==='east_reed0'){
+          assert.ok(end.withdrawn&&!end.won,'Final step must remain a separate click');
+          if(previewFinal){
+            await cdp.send('Emulation.setDeviceMetricsOverride',{width:1024,height:768,deviceScaleFactor:1,mobile:false});
+            await wait(550);
+            await capture('10-withdrawn-resize');
+            assert.ok((await state()).withdrawn&&!(await state()).won);
+            await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+            await wait(550);
+          }
+          await capture('10-last-step');
+        }
+        if(action==='goal'){
+          assert.equal(end.hatY,.10);
+          await wait(500);
+          assert.equal((await state()).hatY,.10);
+        }
         if (action.startsWith('@')) assert.equal(end.view,Number(action.slice(1)));
         if (end.act!==act || action.startsWith('@') || action==='goal' ||
             /seal|clutch|shrine|a3_wu1|tide_toggle|north_pier|prism_btn|reed_key/.test(action) ||
@@ -273,18 +252,23 @@ export async function playJourney(cdp,url,dir) {
         }
         act=end.act;
       }
-      const modal = id===routes.length ? '#finale-modal' : '#victory-modal';
-      if (id===6 && process.env.MV_LATE_PATROL) assert.equal(delayed.size,5);
+      const modal = id===routes.length&&!previewFinal ? '#finale-modal' : '#victory-modal';
       await until(modal,()=>read(`!!document.querySelector('${modal}.active')`));
       await wait(500);
       await capture(prefix+'clear');
+      assert.equal((await state()).hatY,.10);
       const result = await summary();
-      assert.equal(result.clearedCount,id);
+      assert.equal(result.clearedCount,previewFinal?1:id);
       assert.equal(result.maxUnlockedLevelId,Math.min(id+1,routes.length));
       assert.ok(result.levels[id-1].cleared);
       const audio = await state();
       assert.ok(audio.audio==='running' && audio.clock>start.clock);
       console.log('journey',id,'cleared',step,'inputs, audio',audio.clock);
+      if(previewFinal){
+        assert.equal(result.journeyCompleted,false);
+        writeFileSync(file('complete.json'),JSON.stringify(result,null,2));
+        return;
+      }
       if (id<routes.length) await button('#btn-next-level');
     }
     const done = await summary();
@@ -321,4 +305,202 @@ export async function playJourney(cdp,url,dir) {
     await capture('failed-'+checkpoint);
     throw err;
   }
+}
+
+// Dedicated, real-clock mouse acceptance for the shared rookery floor.
+export async function playRookery(cdp,url,dir) {
+  mkdirSync(dir,{recursive:true});
+  const read=cdp.evalJs;
+  const file=name=>join(dir,name);
+  const capture=async name=>{
+    const {data}=await cdp.send('Page.captureScreenshot');
+    writeFileSync(file(name+'.png'),Buffer.from(data,'base64'));
+  };
+  async function until(label,fn,ms=60000) {
+    const end=Date.now()+ms;
+    while(Date.now()<end){
+      const result=await fn();
+      if(result)return result;
+      await wait(40);
+    }
+    throw Error(label+' '+JSON.stringify(await state()));
+  }
+  const state=()=>read(`(()=>{
+    const g=window.gameInstance;
+    if(g?.currentLevel?.id!==6)return null;
+    const graph=g.builder.graph;
+    const [released,...birds]=g.levelRuntime.puzzleState();
+    return {released,birds,footing:g.levelRuntime.footing(),tile:g.ida.currentTileId,won:g.levelFlow.victoryFired,
+      busy:g.inputLocked||g.ida.isMoving||g.builder.mechanisms.some(m=>m.inTransit),
+      birdStops:birds.map(([id])=>graph.nodes.get(id).neighbors.size),
+      y:g.ida.group.position.y,hat:g.ida.hatRig.position.y};
+  })()`);
+  const mouse=(type,x,y,buttons)=>cdp.send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons,clickCount:1});
+  async function gesture({x,y,dx=0,dy=0}) {
+    await mouse('mouseMoved',x,y,0);
+    await mouse('mousePressed',x,y,1);
+    if(dx||dy)for(let i=1;i<=12;i++){
+      await mouse('mouseMoved',x+dx*i/12,y+dy*i/12,1);
+      await wait(15);
+    }
+    await mouse('mouseReleased',x+dx,y+dy,0);
+  }
+  const button=async selector=>{
+    const point=await until(selector,()=>read(`(()=>{
+      const e=document.querySelector(${JSON.stringify(selector)});
+      if(!e)return null;
+      const r=e.getBoundingClientRect();
+      return r.width&&r.height?{x:r.x+r.width/2,y:r.y+r.height/2}:null;
+    })()`));
+    await gesture(point);
+  };
+  const drag=async(action,when=()=>true)=>{
+    const point=await until(action,async()=>{
+      const s=await state();
+      if(!s||s.busy||!when(s))return null;
+      return read(`(${plan})(${JSON.stringify(action)})`);
+    });
+    await gesture(point);
+    await until(action+' settled',async()=>{
+      const s=await state();
+      const stop=await read(`(()=>{const m=window.gameInstance.builder.mechanisms.find(m=>m.id===${JSON.stringify(point.grip)});return m.stepIndex??m.index;})()`);
+      return !s.busy&&stop===point.stop;
+    });
+    await capture(action.replace(/[^a-z0-9_-]/gi,'_')+'-'+Date.now());
+  };
+  await cdp.send('Emulation.setDeviceMetricsOverride',{width:1280,height:720,deviceScaleFactor:1,mobile:false});
+  await cdp.send('Page.navigate',{url});
+  await button('#level-grid .level-card:nth-child(6)');
+  await until('level six',async()=>!!await state());
+  if(await read('window.gameInstance.curtainActive'))await button('#chapter-curtain.visible');
+  await until('ready',async()=>!(await state()).busy);
+  await capture('start');
+  const initial=await state();
+  await gesture(await read(`(${plan})('approach')`));
+  await until('fright response',async()=>(await state()).y>.04,1500);
+  await capture('frightened');
+  await wait(550);
+  const outside=new Set();
+  const observe=async(ms)=>{
+    const cells=new Set(),end=Date.now()+ms;
+    while(Date.now()<end){
+      const s=await state();
+      const id=s.birds[0][0];
+      cells.add(id);
+      outside.add(id);
+      await wait(90);
+    }
+    return cells;
+  };
+  const on=tile=>s=>s.footing===tile;
+  await drag('-elbow');
+  await drag('#side_span',on('approach'));
+  await wait(1200);
+  assert.equal((await state()).released,false);
+  await capture('too-early');
+  await drag('-side_span');
+  await drag('#side_span',on('span_tip'));
+  await drag('-elbow');
+  assert.deepEqual(await observe(5900),new Set(['side_span_deck','span_tip','outer_deck']));
+  await capture('catch');
+  await drag('-outer',on('outer_deck'));
+  assert.deepEqual(await observe(4900),new Set(['outer_deck','seal']));
+  assert.equal((await state()).released,false);
+  await capture('before-cut');
+  await drag('#outer',on('outer_deck'));
+  assert.equal((await state()).released,false);
+  await drag('-outer',on('outer_deck'));
+  await drag('#outer',on('seal'));
+  await wait(1600);
+  assert.equal((await state()).birdStops[0],0);
+  assert.equal((await state()).released,true);
+  await capture('trapped');
+  await drag('-outer');
+  assert.deepEqual(await observe(3800),new Set(['outer_deck','seal']));
+  await capture('released');
+  await drag('#outer',on('seal'));
+  await wait(1100);
+  const walkTo=async id=>{
+    await gesture(await read(`(${plan})(${JSON.stringify(id)})`));
+    await until(id,async()=>{const s=await state();return s.tile===id&&!s.busy;});
+  };
+  await walkTo('belfry_deck');
+  await drag('#belfry');
+  await drag('#sky_turn');
+  await walkTo('sky_c');
+  await drag('-belfry');
+  await drag('-sky_turn');
+  await gesture(await read(`(${plan})('act_portal')`));
+  await until('second court',async()=>{const s=await state();return s.tile==='a2_entry'&&!s.busy;});
+  await capture('bells');
+  const axes=()=>read("window.gameInstance.builder.mechanisms.filter(m=>['sun','moon'].includes(m.id)).map(m=>m.stepIndex)");
+  const facing=(i,parity)=>until('bridge '+i,async()=>{
+    const angles=await axes();
+    return angles[i]%2===parity&&!(await state()).busy;
+  });
+  const checkDrag=async name=>{
+    const p=await read(`window.gameInstance.worldToScreen(window.gameInstance.builder.graph.pos('${name}_hub'))`);
+    const before=await axes();
+    await gesture({...p,dx:115});
+    await wait(400);
+    const i=name==='sun'?0:1;
+    assert.equal((await axes())[i],before[i]);
+  };
+  await drag('-choir',on('choir_deck'));
+  await checkDrag('moon');
+  await facing(0,1);
+  await drag('#choir',on('sun_pad'));
+  await wait(2300);
+  assert.equal((await axes())[0]%2,1);
+  await checkDrag('sun');
+  await capture('gold-held');
+  await walkTo('sun_hub');
+  await drag('-choir');
+  await until('sun released',async()=> (await state()).footing!=='sun_pad');
+  assert.equal((await axes())[0]%2,1);
+  await facing(0,0);
+  await walkTo('east_deck');
+  await drag('#east');
+  await drag('-fork');
+  await walkTo('wing_key');
+  await capture('key');
+  await walkTo('fork_hub');
+  await drag('-east');
+  await drag('#fork');
+  await drag('#choir',on('choir_deck'));
+  await walkTo('moon_lip');
+  await facing(1,1);
+  await facing(1,0);
+  await drag('-choir',on('moon_pad'));
+  await walkTo('moon_hub');
+  await capture('jade-turn');
+  await drag('#choir');
+  await facing(1,1);
+  await walkTo('spire_deck');
+  await drag('#spire');
+  await gesture(await read(`(${plan})('act2_portal')`));
+  await until('harbor',async()=>{const s=await state();return s.tile==='a3_entry'&&!s.busy;});
+  await capture('port');
+  await drag('-keel',on('bow'));
+  await drag('#keel',on('anchor'));
+  await walkTo('bow');
+  await drag('#keel');
+  await walkTo('crane_deck');
+  await drag('#crane');
+  await drag('-horn');
+  await walkTo('cliff_key');
+  await walkTo('horn_hub');
+  await drag('#horn');
+  await drag('#horn');
+  await drag('-keel');
+  await drag('#vane');
+  await walkTo('vane_hub');
+  await drag('-vane');
+  await gesture(await read(`(()=>{const g=window.gameInstance;return g.worldToScreen(g.builder.graph.pos('goal'));})()`));
+  await until('clear',async()=>(await state()).won);
+  await wait(800);
+  assert.equal((await state()).hat,.10);
+  await capture('clear');
+  writeFileSync(file('result.json'),JSON.stringify({initial:initial.birds,publicRoads:[...outside],startedAndReleased:true,fright:true,completed:true},null,2));
+  console.log('rookery real mouse acceptance',JSON.stringify([...outside]));
 }

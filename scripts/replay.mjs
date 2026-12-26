@@ -750,6 +750,11 @@ const parseCtrl = token => {
   return { id, targetIdx: targetStr !== undefined ? Number(targetStr) : null };
 };
 const manualIds = plan => new Set(plan.filter(t => /^[#-]/.test(t)).map(t => parseCtrl(t).id));
+function rookLanding(action,next,last){
+  if(action.endsWith('choir'))return 'choir_deck';
+  if(last==='act2_portal')return 'bow';
+  if(next==='bow')return 'anchor';
+}
 const plans = routes.map((route, i) => [i+1, route]);
 for (const [id, route] of plans) {
   const plan = route.split(' ');
@@ -807,7 +812,7 @@ for (const [id, route] of plans) {
   }
   if (id === 8 || id === 10) console.log('single action omissions blocked', id, attempts.filter(t => t.omittedStep).length);
 }
-console.log('controls ok: all ten chapters, four retired bypasses blocked');
+console.log('controls ok: all ten chapters, retired bypasses blocked');
 
 // The final chapter alone must not complete the whole journal.
 const order = [routes.length - 1, ...routes.slice(0, -1).map((_, i) => i)];
@@ -818,7 +823,7 @@ if (audit) audit.trackStone((await import('../src/core/builder.js')).Terrain);
 const alternatives = [
   [4, reroute(routes[3], ['m3 @0', 'm3 @3'], ['t1 @3 goal', 't1 goal'])],
   [5, reroute(routes[4], ['act_portal #gear_a', 'act_portal -gear_a -gear_a -gear_a'])],
-  [6, reroute(routes[5], ['#roost_flip', '-roost_flip'], ['#a2_belfry_flip', '-a2_belfry_flip'])],
+  [6, reroute(routes[5], ['-elbow #side_span', '-outer #outer -elbow #side_span'])],
   [7, reroute(routes[6],
     ['#totem_ferry:1 #totem_ferry:2 nw_tower', '#totem_ferry:1 #totem_ferry:2 -west_wall #west_wall nw_tower'])],
   [7, reroute(routes[6],
@@ -849,9 +854,7 @@ const recovery = [
     ['prism_btn', 'prism_btn p1 prism_btn p1 prism_btn'])],
   [4, reroute(routes[3], ['clutch_tile', 'belf_1 -lift_a clutch_tile -lift_b'])],
   [5, reroute(routes[4], ['gb_c', 'gb_c #gear_b -gear_b'])],
-  [6, reroute(routes[5],
-    ['west5', 'west5 #rook_pillar -rook_pillar'],
-    ['a2_m1 -a2_lift_a', 'a2_m1 -a2_lift_a #a2_lift_a -a2_lift_a'])],
+  [6, reroute(routes[5], ['-elbow #side_span', '#elbow -elbow -elbow #side_span'])],
   [7, reroute(routes[6],
     ['#west_wall', '#west_wall -west_wall #west_wall'],
     ['-north_wing', '-north_wing #north_wing -north_wing'])],
@@ -1058,6 +1061,31 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
     }
     for (let idx = 0; idx < tokens.length; idx++) {
       const token = tokens[idx];
+      if(id===6){
+        const dest=token==='#side_span'?'span_tip':token==='-outer'&&idx?'outer_deck':
+          token==='#outer'&&idx>1?'seal':null;
+        if(dest){
+          for(let n=0;n<1000&&runtime.footing()!==dest;n++)runtime.update(n/25,.04);
+          assert.equal(runtime.footing(),dest);
+        }
+        const aim={sun_hub:['sun',1],east_deck:['sun',0],moon_hub:['moon',0],spire_deck:['moon',1]}[token];
+        if(aim){
+          const bridge=mechanisms.find(m=>m.id===aim[0]);
+          for(let n=0;n<500&&bridge.stepIndex%2!==aim[1];n++){
+            runtime.update(n/25,.04);
+            settleRoute();
+          }
+          assert.equal(bridge.stepIndex%2,aim[1]);
+        }
+        const target=rookLanding(token,tokens[idx+1],tokens[idx-1]);
+        if(target){
+          for(let i=0;i<500&&runtime.footing()!==target;i++){
+            runtime.update(i/25,.04);
+            settleRoute();
+          }
+          assert.equal(runtime.footing(),target);
+        }
+      }
       let checkDetent;
       if (token.startsWith('#') || token.startsWith('-')) {
         const { id: mechId, targetIdx } = parseCtrl(token);
@@ -1333,13 +1361,6 @@ for (const run of [...standard, ...alternatives, ...recovery]) {
         assert.equal(lvlGraph.isLinked('lift_a_top','m1'),false);
       }
 
-      if (id === 6 && token === 'west5' && !recovering) {
-        assert.ok(lvlGraph.blocked.has('pil_low_n'));
-        assert.equal(mechanisms.find(m => m.id === 'roost_flip').locked, true);
-      }
-      if (id === 6 && token === 'a2_m1') {
-        assert.equal(mechanisms.find(m => m.id === 'a2_belfry_flip').locked, true);
-      }
       if (id===1 && token==='plate1') {
         assert.equal(lvlGraph.isLinked('opt_land','t1'),false);
         assert.ok(lvlGraph.isLinked('west_app','west_s'));
@@ -1542,70 +1563,116 @@ game.reframe(game.levelRuntime.frame || {}, 0);
       `Ch5 Act2 View3 a2_mid occluded by ${s.name}`);
   }
 }
-// A player may leave any junction alone indefinitely.
+// Repeated visits, sustained weight, then removal of the load.
 {
-  game.loadLevel(6, { showCurtain: false });
+  game.loadLevel(6,{showCurtain:false});
   settle();
-  const advance = (secs, step = 0.2) => {
-    const steps = Math.round(secs / step);
-    for (let i = 0; i < steps; i++) {
-      game.levelRuntime.update(i * step, step);
-      TWEEN.update(TWEEN.now() + 220);
+  assert.equal(game.builder.solids.find(s=>s.name==='lamp')?.act,1);
+  game.setActImmediate(2);
+  const runtime=game.levelRuntime;
+  const control=id=>game.builder.mechanisms.find(m=>m.id===id);
+  const axes=()=>['sun','moon'].map(id=>control(id).stepIndex);
+  const tick=()=>{runtime.update(0,.04);settle();};
+  const until=predicate=>{
+    for(let n=0;n<250&&!predicate();n++)tick();
+    assert.ok(predicate());
+  };
+  game._handleResize(1280,720);
+  game._onFrame(1,0);
+  for(const [name,i,delta] of [['moon',1,-1],['sun',0,1]]){
+    const m=control(name), tile=name+'_pad';
+    assert.equal(game.input.canOperateMechanism(m),false);
+    assert.ok(!game.builder.pickers.some(p=>p.mechanism===m));
+    m.beginDrag();
+    assert.ok(!m.dragging);
+    const before=axes(), p=game.worldToScreen(game.builder.graph.pos(name+'_hub'));
+    const touch=dx=>({pointerType:'touch',pointerId:3,clientX:p.x+dx,clientY:p.y,preventDefault(){}});
+    game.input.onPointerDown(touch(0));
+    assert.equal(game.input.gesture?.pendingTap?.userData?.tileId,name+'_hub');
+    assert.ok(!game.input.gesture.mechanism);
+    game.input.onPointerMove(touch(110));
+    game.input.onPointerUp(touch(110));
+    settle();
+    assert.deepEqual(axes(),before);
+    for(let visit=0;visit<5;visit++){
+      const expected=axes();
+      expected[i]=(expected[i]+1)%4;
+      until(()=>runtime.footing()===tile);
+      assert.deepEqual(axes(),expected);
+      if(visit===2){
+        control('choir').step(delta);
+        settle();
+        for(let n=0;n<150;n++){
+          tick();
+          assert.equal(runtime.footing(),tile);
+          assert.deepEqual(axes(),expected);
+        }
+        control('choir').step(-delta);
+        settle();
+      }
+      until(()=>runtime.footing()!==tile);
+      assert.deepEqual(axes(),expected);
+    }
+    control('choir').step(delta);
+    settle();
+  }
+  console.log('Automatic bridges: input blocked, one quarter turn per visit, no reset');
+}
+// Check both sides// Check both sides of the physical seam, including an early lift and
+// a complete trip back off the pressure stone without any input.
+for(let phase=0;phase<12;phase++){
+  game.loadLevel(6,{showCurtain:false});
+  settle();
+  const runtime=game.levelRuntime, graph=game.builder.graph;
+  const drive=(id,delta)=>{
+    const m=game.builder.mechanisms.find(m=>m.id===id);
+    assert.ok(game.input.canOperateMechanism(m));
+    m.step(delta);
+    settle();
+    for(const a of graph.nodes.values())for(const next of a.neighbors){
+      assert.ok(graph.nodes.get(next).neighbors.has(a.id));
+      assert.ok(Math.abs(graph.pos(next).y-a.position.y)<.01);
+    }
+  };
+  const idle=frames=>{
+    const seen=new Set();
+    for(let i=0;i<frames;i++){
+      runtime.update(i/25,.04);
+      seen.add(runtime.footing());
     }
     settle();
+    return seen;
   };
-  const g6 = game.builder.graph;
-  const shuttle = game.builder.mechanisms.find(m => m.id === 'east_shuttle');
-  game.tapTile('plate'); settle();
-  shuttle.step(1); settle();
-  assert.ok(!g6.blocked.has('gate_stone'), 'Crow #1 should press hold_plate when shuttle connects');
-  const guide = game.builder.acts.get(1).group.children.find(o=>o.name==='Crow' && o.position.x===1);
-  const torso = guide.getObjectByName('CrowTorso');
-  assert.equal(torso.rotation.x,0);
-  advance(60);
-  assert.ok(g6.blocked.has('hold_plate') && !g6.blocked.has('gate_stone'));
-  shuttle.step(-1); settle();
-  advance(4.2);
-  assert.ok(!g6.blocked.has('gate_stone'), 'Crow #1 must remain trapped on hold_plate when shuttle is pulled away');
-  assert.equal(torso.rotation.x,0, 'Do not signal a return with a broken path');
-
-  game.setActImmediate(2);
-  const liftA = game.builder.mechanisms.find(m => m.id === 'a2_lift_a');
-  const div = game.builder.mechanisms.find(m => m.id === 'a2_diverter');
-  const flip2 = game.builder.mechanisms.find(m => m.id === 'a2_belfry_flip');
-  assert.ok(div.locked);
-  liftA.step(1); settle(); advance(60);
-  assert.ok(!g6.blocked.has('a2_lb_tile') && div.locked);
-  assert.ok(g6.blocked.has('a2_south_hold'));
-  assert.ok(Math.abs(g6.pos('a2_south_hold').y)<.001);
-  liftA.step(-1); settle();
-  assert.ok(!div.locked);
-  assert.ok(!g6.blocked.has('a2_south_hold'));
-  assert.ok(Math.abs(g6.pos('a2_south_hold').y-2)<.001);
-  div.step(1); settle(); advance(60);
-  assert.ok(g6.blocked.has('dv_c'));
-  const deckWalk=new Set();
-  for(let i=0;i<22;i++){
-    advance(.2);
-    deckWalk.add(game.levelRuntime.puzzleState()[6][0]);
-  }
-  assert.equal(deckWalk.size,3,'bird must walk across both arms of the rotating deck');
-  div.step(1); settle(); advance(60);
-  const patrolCells=new Set();
-  for(let i=0;i<30;i++){
-    advance(.12);
-    patrolCells.add(game.levelRuntime.puzzleState()[6][0]);
-  }
-  assert.ok(patrolCells.has('north_roost') && patrolCells.has('north_turn'),'bird stopped on the siding');
-  assert.ok(flip2.locked && !g6.blocked.has('a2_south_hold'));
-  div.step(-1); settle(); div.step(-1); settle(); advance(60);
-  assert.ok(g6.blocked.has('a2_south_hold') && flip2.locked);
-  for(const id of ['a2_south_hold','a2_west_hold'])
-    assert.equal(g6.nodes.get(id).neighbors.size,0,'raised stone still connected');
-  div.step(1); settle(); advance(60);
-  assert.ok(!flip2.locked);
+  const reach=tile=>{
+    for(let i=0;i<1000&&runtime.footing()!==tile;i++)idle(1);
+    assert.equal(runtime.footing(),tile);
+  };
+  idle(phase*9);
+  drive('elbow',-1);
+  const floor=idle(600);
+  for(const id of ['causeway','balcony','approach','span_tip'])assert.ok(floor.has(id));
+  reach('span_tip');
+  drive('side_span',1);
+  drive('elbow',-1);
+  assert.deepEqual(idle(180),new Set(['side_span_deck','span_tip','outer_deck']));
+  reach('outer_deck');
+  idle(phase);
+  drive('outer',-1);
+  assert.deepEqual(idle(180),new Set(['outer_deck','seal']));
+  assert.ok(!runtime.puzzleState()[0]);
+  reach('outer_deck');
+  drive('outer',1);
+  assert.ok(!runtime.puzzleState()[0]);
+  drive('outer',-1);
+  reach('seal');
+  idle(phase);
+  drive('outer',1);
+  assert.deepEqual(idle(120),new Set(['seal']));
+  assert.ok(runtime.puzzleState()[0]);
+  assert.ok(graph.findPath('start','belfry_deck'));
+  drive('outer',-1);
+  assert.ok(idle(100).has('outer_deck'));
 }
-
 game.teardownLevel();
 assert.equal(routes.length, levels.length);
 assert.equal(levels.length, 10);

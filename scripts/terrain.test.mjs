@@ -113,15 +113,18 @@ test('arched windows face outward on all sides and clear adjacent roofs', () => 
 runInThisContext(readFileSync('libs/tween.umd.js', 'utf8'));
 const { Ida } = await import('../src/entities.js');
 
-test('lifting the cap fades the brim shadow and a restart restores it', () => {
+test('celebration keeps the cap attached and its brim shadow throughout', () => {
   TWEEN.removeAll();
   const actor = new Ida();
   const colors = actor.head.geometry.attributes.color.array;
   const shaded = colors.slice();
   actor.celebrate();
-  const toss = actor._activeTweens[0];
-  toss.update(toss._startTime + toss._duration);
-  assert.ok(colors.some((v, i) => v > shaded[i]));
+  for (const fraction of [0,.5,1]) {
+    for (const tween of actor._activeTweens) tween.update(tween._startTime + tween._duration*fraction);
+    assert.equal(actor.hatRig.position.y,.10);
+    assert.equal(actor.hatRig.parent,actor.head.parent);
+    assert.deepEqual(colors,shaded);
+  }
   actor.stopImmediate();
   assert.deepEqual(colors, shaded);
 });

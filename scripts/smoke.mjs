@@ -218,10 +218,18 @@ async function run() {
     await cdp.send('Log.enable');
 
     const home = `http://127.0.0.1:${port}/index.html`;
+    if (process.env.MV_ROOKERY) {
+      const { playRookery } = await import('./journey.mjs');
+      await playRookery(cdp,home+'?preview',process.env.MV_ROOKERY);
+      assert(!pageExceptions.length && !consoleErrors.length,
+        'Rookery errors: '+JSON.stringify({pageExceptions,consoleErrors}));
+      return;
+    }
     // Exercise sequential unlocks before even visiting local free select.
-    if (process.env.MV_JOURNEY) {
+    if (process.env.MV_FINAL_PREVIEW || process.env.MV_JOURNEY) {
       const { playJourney } = await import('./journey.mjs');
-      await playJourney(cdp, new URL('/?journey', home).href, process.env.MV_JOURNEY);
+      const preview = !!process.env.MV_FINAL_PREVIEW;
+      await playJourney(cdp, new URL(preview?'/?preview':'/?journey', home).href, process.env.MV_FINAL_PREVIEW||process.env.MV_JOURNEY,preview);
       assert(!pageExceptions.length && !consoleErrors.length,
         'Journey errors: ' + JSON.stringify({pageExceptions, consoleErrors}));
       return;

@@ -46,8 +46,10 @@ const stand = tile => {
   game.ida.group.position.copy(graph().pos(tile));
 };
 const isPan = id => graph().nodes.get(id)?.owner?.tiles.some(t=>t.gimbal&&t.id===id);
-const switches = new Set(('plate1 plate2 plate a2_seal seal_1 bell_seal prism_btn lift_seal east_seal clutch_tile a2_clutch hold_plate gate_stone a2_south_hold shrine_seal west_shrine a3_west_shrine a3_east_shrine a3_roof_key high_seal core_seal tide_toggle core_lift_top wall_e_seal west_wall_seal a2_wall_clutch a3_wall_seal wind_seal choir_seal north_seal act_portal act1_portal act2_portal').split(' '));
-const leave = new Set('hold_plate gate_stone sh_w pil_low_n a2_south_hold dv_c dv_w dv_e a2_west_hub tide_toggle core_lift_top'.split(' '));
+const switches = new Set(('plate1 plate2 plate a2_seal seal_1 bell_seal prism_btn lift_seal east_seal clutch_tile a2_clutch shrine_seal west_shrine a3_west_shrine a3_east_shrine a3_roof_key high_seal core_seal tide_toggle core_lift_top wall_e_seal west_wall_seal a2_wall_clutch a3_wall_seal wind_seal choir_seal north_seal act_portal act1_portal act2_portal').split(' '));
+const leave = new Set('tide_toggle core_lift_top'.split(' '));
+switches.add('wing_key');
+switches.add('cliff_key');
 switches.add('sw_corner');
 leave.add('sw_corner');
 switches.add('summit_top');
@@ -69,7 +71,7 @@ function apply(action) {
     assert.ok(game.input.canOperateMechanism(m),control);
     m.step(delta);
   } else if (wait) {
-    runtime().patrolStep(wait-1);
+    runtime().update(0,1);
   } else {
     stand(to);
     runtime().onLeaveNode?.(from,to);
@@ -90,7 +92,8 @@ function drive(m,d) {
 function restore(id,world) {
   if (signature()===world.key) return;
   const [act,positions,,flags]=JSON.parse(world.key);
-  if(id===6 && game.activeAct===act) {
+  if(id===6) {
+    if(game.activeAct!==act)game.setActImmediate(act);
     controls().forEach((m,i)=>{
       const [stop,locked]=positions[i];
       m.locked=locked;
@@ -99,7 +102,7 @@ function restore(id,world) {
         m.group.position[m.axis]=m.value=m.positions[stop];
       }else{
         m.stepIndex=stop;
-        m.group.rotation[m.axis]=stop*m.snapAngle;
+        m.group.rotation[m.axis]=m.angle=stop*m.snapAngle;
       }
       m.updateNodes();
     });
@@ -164,7 +167,7 @@ function explore(id) {
               choices.set(symbol(action),action);
             }
           }
-          if(id===6) for(const wait of [1,2]) choices.set('wait'+wait,{from,view,wait});
+          if(id===6) for(const wait of [1]) choices.set('wait'+wait,{from,view,wait});
         }
 
         for(const target of node.neighbors){
@@ -188,7 +191,11 @@ function explore(id) {
     return node;
   }
   const root=state(capture([]),here());
+  // Chapter 6 transfers no detent, rider or switch to the second court.
+  // Keep its pristine entrance instead of reusing a later visit's machinery.
+  const entrances=new Map();
   function transition(w,a){
+    if(id===6&&entrances.has(a.to))return entrances.get(a.to);
     if(!a.control&&!a.wait&&!a.changes) return [w,a.to];
     const patrolTile = id===6 && (a.wait || leave.has(a.from)) ? a.from : '';
     const k=a.control||a.wait?patrolTile+'/'+symbol(a):a.from+'/'+symbol(a);
@@ -197,6 +204,7 @@ function explore(id) {
     apply(a);
     const tile=here();
     const dest=capture([...w.history,a]);
+    if(id===6&&['act_portal','act2_portal'].includes(a.to))entrances.set(a.to,[dest,tile]);
     w.changes.set(k,[dest,tile]);
     return [dest,tile];
   }
@@ -270,13 +278,19 @@ function explore(id) {
     requireBetween(start,end,'revisiting '+tile,({a,next})=>next.tile===tile || a.via===tile);
   }
   const skipped=[], reordered=[];
-  for(const tile of milestones[id-1]){
+  // A quarter turn can carry a rider across on either tip without visiting the hub.
+  const required=milestones[id-1].map(t=>id===6&&['sun_hub','moon_hub'].includes(t)?t.slice(0,-4):t);
+  const mark=n=>{
+    const surface=id===6 && n.world.surfaces.get(n.tile);
+    return ['sun','moon'].includes(surface)?surface:n.tile;
+  };
+  for(const tile of required){
     const reached=new Set([root]);
     for(const n of reached) for(const {next,a} of n.next)
-      if(next.tile!==tile && a.via!==tile) reached.add(next);
+      if(mark(next)!==tile && a.via!==tile) reached.add(next);
     if(terminal.some(t=>reached.has(t))) skipped.push(tile);
-    const later=milestones[id-1].slice(milestones[id-1].indexOf(tile)+1);
-    const early=[...reached].find(n=>live.has(n)&&later.includes(n.tile));
+    const later=required.slice(required.indexOf(tile)+1);
+    const early=[...reached].find(n=>live.has(n)&&later.includes(mark(n)));
     if(early)reordered.push([tile,early.tile]);
   }
   // Intern prefixes over the shortest-path DAG. Two orders of the same
